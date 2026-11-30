@@ -27,6 +27,8 @@ from excel_database import excel_db
 from warranty_checker import warranty_checker
 from notification_manager import notification_manager
 from device_manager import device_manager
+from claim_manager import claim_manager
+from machine_manager import machine_manager
 from reports import report_service
 
 # Set Streamlit Page Configuration
@@ -207,7 +209,132 @@ def handle_component_actions(event: dict):
         }
         st.rerun()
 
-    # 10. Clear Download Payload
+    # 10. Add Warranty Claim Action
+    elif action == "add_claim":
+        success, msg, new_claim = claim_manager.add_claim(payload, user_email)
+        if success:
+            st.session_state["toast"] = msg
+            st.session_state["error"] = None
+        else:
+            st.session_state["error"] = msg
+        st.rerun()
+
+    # 11. Update Warranty Claim Action
+    elif action == "update_claim":
+        claim_id = payload.get("Claim_ID")
+        success, msg, updated_claim = claim_manager.update_claim(claim_id, payload, user_email)
+        if success:
+            st.session_state["toast"] = msg
+            st.session_state["error"] = None
+        else:
+            st.session_state["error"] = msg
+        st.rerun()
+
+    # 12. Delete Warranty Claim Action
+    elif action == "delete_claim":
+        claim_id = payload.get("Claim_ID")
+        success, msg = claim_manager.delete_claim(claim_id, user_email)
+        if success:
+            st.session_state["toast"] = msg
+            st.session_state["error"] = None
+        else:
+            st.session_state["error"] = msg
+        st.rerun()
+
+    # 13. Add Machine & Licenses Action
+    elif action == "add_machine":
+        success, msg, new_machine = machine_manager.add_machine(payload, user_email)
+        if success:
+            st.session_state["toast"] = msg
+            st.session_state["error"] = None
+        else:
+            st.session_state["error"] = msg
+        st.rerun()
+
+    # 14. Update Machine & Licenses Action
+    elif action == "update_machine":
+        machine_id = payload.get("Machine_ID")
+        success, msg, updated_machine = machine_manager.update_machine(machine_id, payload, user_email)
+        if success:
+            st.session_state["toast"] = msg
+            st.session_state["error"] = None
+        else:
+            st.session_state["error"] = msg
+        st.rerun()
+
+    # 15. Delete Machine Action
+    elif action == "delete_machine":
+        machine_id = payload.get("Machine_ID")
+        success, msg = machine_manager.delete_machine(machine_id, user_email)
+        if success:
+            st.session_state["toast"] = msg
+            st.session_state["error"] = None
+        else:
+            st.session_state["error"] = msg
+        st.rerun()
+
+    # 16. Export Claims to Excel (.xlsx) with Date-Range Filter
+    elif action == "export_claims_excel":
+        start_date = payload.get("start_date") or None
+        end_date = payload.get("end_date") or None
+        claims = claim_manager.get_all_claims_enriched(start_date=start_date, end_date=end_date)
+        excel_bytes = report_service.generate_claims_excel_report(claims, start_date=start_date, end_date=end_date)
+        b64_data = base64.b64encode(excel_bytes).decode("utf-8")
+        date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
+        st.session_state["download_payload"] = {
+            "data": b64_data,
+            "filename": f"EquipGuard_Warranty_Claims{date_tag}.xlsx",
+            "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        }
+        st.rerun()
+
+    # 17. Export Claims to PDF (.pdf) with Date-Range Filter
+    elif action == "export_claims_pdf":
+        start_date = payload.get("start_date") or None
+        end_date = payload.get("end_date") or None
+        claims = claim_manager.get_all_claims_enriched(start_date=start_date, end_date=end_date)
+        summary = report_service.get_claims_analytics_summary(start_date=start_date, end_date=end_date)
+        pdf_bytes = report_service.generate_claims_pdf_report(claims, summary, start_date=start_date, end_date=end_date)
+        b64_data = base64.b64encode(pdf_bytes).decode("utf-8")
+        date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
+        st.session_state["download_payload"] = {
+            "data": b64_data,
+            "filename": f"EquipGuard_Warranty_Claims_Audit{date_tag}.pdf",
+            "mime": "application/pdf"
+        }
+        st.rerun()
+
+    # 18. Export Machines to Excel (.xlsx) with Date-Range Filter
+    elif action == "export_machines_excel":
+        start_date = payload.get("start_date") or None
+        end_date = payload.get("end_date") or None
+        machines = machine_manager.get_all_machines_enriched(start_date=start_date, end_date=end_date)
+        excel_bytes = report_service.generate_machines_excel_report(machines, start_date=start_date, end_date=end_date)
+        b64_data = base64.b64encode(excel_bytes).decode("utf-8")
+        date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
+        st.session_state["download_payload"] = {
+            "data": b64_data,
+            "filename": f"EquipGuard_Machines_Licenses{date_tag}.xlsx",
+            "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        }
+        st.rerun()
+
+    # 19. Export Machines to PDF (.pdf) with Date-Range Filter
+    elif action == "export_machines_pdf":
+        start_date = payload.get("start_date") or None
+        end_date = payload.get("end_date") or None
+        machines = machine_manager.get_all_machines_enriched(start_date=start_date, end_date=end_date)
+        pdf_bytes = report_service.generate_machines_pdf_report(machines, start_date=start_date, end_date=end_date)
+        b64_data = base64.b64encode(pdf_bytes).decode("utf-8")
+        date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
+        st.session_state["download_payload"] = {
+            "data": b64_data,
+            "filename": f"EquipGuard_Machines_Licenses_Audit{date_tag}.pdf",
+            "mime": "application/pdf"
+        }
+        st.rerun()
+
+    # 20. Clear Download Payload
     elif action == "clear_download_payload":
         st.session_state["download_payload"] = None
 
@@ -217,8 +344,11 @@ def main():
 
     # Prepare complete enriched state package for HTML frontend
     devices = device_manager.get_all_devices_enriched()
+    claims = claim_manager.get_all_claims_enriched()
+    machines = machine_manager.get_all_machines_enriched()
     notifications = notification_manager.get_notifications()
     analytics = report_service.get_analytics_summary()
+    claims_analytics = report_service.get_claims_analytics_summary()
     drive_configured = drive_service.is_configured()
     cloud_file_id = excel_db._drive_file_id or drive_service._cached_file_id
     cloud_sync_info = {
@@ -240,8 +370,11 @@ def main():
         "authenticated": st.session_state.get("authenticated", False),
         "user": st.session_state.get("user"),
         "devices": devices,
+        "claims": claims,
+        "machines": machines,
         "notifications": notifications,
         "analytics": analytics,
+        "claims_analytics": claims_analytics,
         "cloud_sync": cloud_sync_info,
         "toast": toast_to_send,
         "toast_id": toast_id,

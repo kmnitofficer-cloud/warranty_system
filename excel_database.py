@@ -108,30 +108,38 @@ class ExcelDatabase:
             self._init_done = True
 
     def _create_empty_workbook_memory(self) -> openpyxl.Workbook:
-        """Creates an empty workbook with styled sheets and default system settings, but ZERO seed devices."""
+        """Creates an empty workbook with styled sheets and default system settings, but ZERO seed devices/claims."""
         wb = openpyxl.Workbook()
         wb.remove(wb.active)
 
-        # 1. Devices Sheet (Empty - no fake devices!)
+        # 1. Claims Sheet (Warranty Claims & 14-Day SLA)
+        ws_claims = wb.create_sheet(title=config.SHEET_CLAIMS)
+        self._setup_sheet_headers(ws_claims, config.CLAIM_COLUMNS)
+
+        # 2. Machines Sheet (Hardware & Windows/Office Licenses)
+        ws_machines = wb.create_sheet(title=config.SHEET_MACHINES)
+        self._setup_sheet_headers(ws_machines, config.MACHINE_COLUMNS)
+
+        # 3. Devices Sheet (Legacy support)
         ws_devices = wb.create_sheet(title=config.SHEET_DEVICES)
         self._setup_sheet_headers(ws_devices, config.DEVICE_COLUMNS)
 
-        # 2. Notifications Sheet
+        # 4. Notifications Sheet
         ws_notifs = wb.create_sheet(title=config.SHEET_NOTIFICATIONS)
         self._setup_sheet_headers(ws_notifs, config.NOTIFICATION_COLUMNS)
 
-        # 3. Activity_Log Sheet
+        # 5. Activity_Log Sheet
         ws_activity = wb.create_sheet(title=config.SHEET_ACTIVITY_LOG)
         self._setup_sheet_headers(ws_activity, config.ACTIVITY_LOG_COLUMNS)
 
-        # 4. Settings Sheet
+        # 6. Settings Sheet
         ws_settings = wb.create_sheet(title=config.SHEET_SETTINGS)
         self._setup_sheet_headers(ws_settings, config.SETTINGS_COLUMNS)
 
         # Populate Default System Configuration Settings
         default_settings = [
             ("system_name", config.APP_NAME, "Display title for the warranty system", datetime.now().isoformat()),
-            ("notification_lead_days", "30,14,7,3,0", "Milestone alert days before expiration", datetime.now().isoformat()),
+            ("claim_sla_days", str(config.CLAIM_SLA_DAYS), "Handling period SLA days for warranty claims", datetime.now().isoformat()),
             ("currency_symbol", "$", "Currency symbol for purchase prices", datetime.now().isoformat()),
             ("company_name", "Acme Global Technologies", "Company name for PDF reports", datetime.now().isoformat()),
             ("admin_email", "admin@equipguard.io", "Primary administrator contact email", datetime.now().isoformat()),
@@ -147,9 +155,11 @@ class ExcelDatabase:
             "system",
             "Cloud Database Initialized",
             "SYSTEM",
-            "Google Drive cloud database schema created successfully."
+            "Google Drive cloud database schema created with Claims and Machines support."
         ])
 
+        self._auto_fit_columns(ws_claims)
+        self._auto_fit_columns(ws_machines)
         self._auto_fit_columns(ws_devices)
         self._auto_fit_columns(ws_notifs)
         self._auto_fit_columns(ws_activity)
@@ -180,13 +190,15 @@ class ExcelDatabase:
             ws.column_dimensions[col_letter].width = max(max_len + 4, 12)
 
     def _verify_and_repair_sheets_memory(self):
-        """Ensures all 4 required sheets exist in the in-memory workbook."""
+        """Ensures all required sheets exist in the in-memory workbook, migrating data if necessary."""
         if not self._in_memory_bytes:
             return
         try:
             wb = openpyxl.load_workbook(io.BytesIO(self._in_memory_bytes))
             changed = False
             sheets_map = {
+                config.SHEET_CLAIMS: config.CLAIM_COLUMNS,
+                config.SHEET_MACHINES: config.MACHINE_COLUMNS,
                 config.SHEET_DEVICES: config.DEVICE_COLUMNS,
                 config.SHEET_NOTIFICATIONS: config.NOTIFICATION_COLUMNS,
                 config.SHEET_ACTIVITY_LOG: config.ACTIVITY_LOG_COLUMNS,
@@ -197,6 +209,40 @@ class ExcelDatabase:
                     ws = wb.create_sheet(title=title)
                     self._setup_sheet_headers(ws, cols)
                     changed = True
+
+            # If Machines is empty and Devices has rows, migrate records
+            if config.SHEET_MACHINES in wb.sheetnames and config.SHEET_DEVICES in wb.sheetnames:
+                ws_m = wb[config.SHEET_MACHINES]
+                ws_d = wb[config.SHEET_DEVICES]
+                m_rows = list(ws_m.iter_rows(values_only=True))
+                d_rows = list(ws_d.iter_rows(values_only=True))
+                if len(m_rows) <= 1 and len(d_rows) > 1:
+                    logger.info("Migrating legacy Devices into Machines sheet...")
+                    d_headers = [str(h).strip() for h in d_rows[0]]
+                    for dr in d_rows[1:]:
+                        if not dr or not dr[0]:
+                            continue
+                        dev = {d_headers[i]: dr[i] for i in range(len(d_headers)) if i < len(dr)}
+                        loc = dev.get("Assigned_User") or dev.get("Department") or "IT Branch"
+                        mac_row = [
+                            dev.get("Device_ID", "").replace("DEV-", "MAC-") or f"MAC-{len(list(ws_m.iter_rows(values_only=True)))}",
+                            dev.get("Device_Name", "Unknown Machine"),
+                            dev.get("Category", "Laptop"),
+                            dev.get("Brand", ""),
+                            dev.get("Model_Number", ""),
+                            dev.get("Serial_Number", ""),
+                            loc,
+                            "",  # Windows_Key
+                            "",  # Office_Key
+                            dev.get("Purchase_Date", ""),
+                            dev.get("Notes", ""),
+                            dev.get("Created_At", datetime.now().isoformat()),
+                            dev.get("Updated_At", datetime.now().isoformat())
+                        ]
+                        ws_m.append(mac_row)
+                        changed = True
+                    self._auto_fit_columns(ws_m)
+
             if changed:
                 self._save_workbook(wb)
         except Exception as e:
@@ -238,7 +284,291 @@ class ExcelDatabase:
             return False
 
     # =========================================================================
-    # Device CRUD Operations
+    # Warranty Claims CRUD Operations (14-Day Handling SLA)
+    # =========================================================================
+
+    def get_claims(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Reads all warranty claims from the Claims sheet, optionally filtered by claim date range."""
+        self.init_database()
+        if not self.is_connected():
+            return []
+
+        with db_lock:
+            claims = []
+            try:
+                wb = self._load_workbook(data_only=True)
+                if not wb or config.SHEET_CLAIMS not in wb.sheetnames:
+                    return []
+                ws = wb[config.SHEET_CLAIMS]
+                rows = list(ws.iter_rows(values_only=True))
+                if len(rows) <= 1:
+                    return []
+
+                headers = [str(h).strip() for h in rows[0]]
+                for r in rows[1:]:
+                    if not r or not r[0]:
+                        continue
+                    item = {}
+                    for i, h in enumerate(headers):
+                        val = r[i] if i < len(r) else None
+                        if isinstance(val, (datetime, date)):
+                            val = val.isoformat()
+                        item[h] = val
+
+                    # Date Range Filter (Claim_Date)
+                    if start_date or end_date:
+                        c_date = str(item.get("Claim_Date", "")).split("T")[0]
+                        if start_date and c_date < str(start_date).split("T")[0]:
+                            continue
+                        if end_date and c_date > str(end_date).split("T")[0]:
+                            continue
+
+                    claims.append(item)
+            except Exception as e:
+                logger.error(f"Error reading claims from cloud: {e}")
+            return claims
+
+    def get_claim_by_id(self, claim_id: str) -> Optional[Dict[str, Any]]:
+        """Finds a claim by unique Claim_ID."""
+        claims = self.get_claims()
+        target = str(claim_id).strip().upper()
+        for c in claims:
+            if str(c.get("Claim_ID", "")).strip().upper() == target:
+                return c
+        return None
+
+    def save_claim(self, claim_data: Dict[str, Any], is_edit: bool = False) -> Tuple[bool, str]:
+        """Inserts or updates a claim record in Google Drive."""
+        self.init_database()
+        if not self.is_connected():
+            return False, "Google Drive is disconnected. Connect Google Drive service account to save claims."
+
+        with db_lock:
+            try:
+                wb = self._load_workbook(data_only=False)
+                if not wb:
+                    return False, "Could not open Google Drive database workbook."
+
+                if config.SHEET_CLAIMS not in wb.sheetnames:
+                    ws = wb.create_sheet(title=config.SHEET_CLAIMS)
+                    self._setup_sheet_headers(ws, config.CLAIM_COLUMNS)
+                else:
+                    ws = wb[config.SHEET_CLAIMS]
+
+                headers = [cell.value for cell in ws[1]]
+                claim_id = claim_data.get("Claim_ID")
+
+                row_idx_to_update = None
+                if is_edit or claim_id:
+                    for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+                        if row and row[0] and str(row[0]).strip().upper() == str(claim_id).strip().upper():
+                            row_idx_to_update = row_idx
+                            break
+
+                row_values = []
+                for h in headers:
+                    val = claim_data.get(h)
+                    if isinstance(val, (datetime, date)):
+                        val = val.isoformat()
+                    row_values.append(val)
+
+                if row_idx_to_update:
+                    for col_idx, val in enumerate(row_values, start=1):
+                        ws.cell(row=row_idx_to_update, column=col_idx, value=val)
+                    msg = f"Claim {claim_id} updated successfully in Google Drive."
+                else:
+                    ws.append(row_values)
+                    msg = f"Claim {claim_id} created successfully in Google Drive."
+
+                self._auto_fit_columns(ws)
+                saved = self._save_workbook(wb)
+                if not saved:
+                    return False, "Failed to upload updated database to Google Drive."
+                return True, msg
+            except Exception as e:
+                logger.error(f"Error saving claim: {e}")
+                return False, f"Failed to save claim: {str(e)}"
+
+    def delete_claim(self, claim_id: str) -> Tuple[bool, str]:
+        """Deletes a claim record by Claim_ID directly from Google Drive."""
+        self.init_database()
+        if not self.is_connected():
+            return False, "Google Drive is disconnected."
+
+        with db_lock:
+            try:
+                wb = self._load_workbook(data_only=False)
+                if not wb or config.SHEET_CLAIMS not in wb.sheetnames:
+                    return False, "Could not open Google Drive database."
+
+                ws = wb[config.SHEET_CLAIMS]
+                target_row = None
+                for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+                    if row and row[0] and str(row[0]).strip().upper() == str(claim_id).strip().upper():
+                        target_row = row_idx
+                        break
+
+                if not target_row:
+                    return False, f"Claim with ID {claim_id} not found."
+
+                ws.delete_rows(target_row, 1)
+                saved = self._save_workbook(wb)
+                if not saved:
+                    return False, "Failed to sync claim deletion to Google Drive."
+                return True, f"Claim {claim_id} deleted successfully from Google Drive."
+            except Exception as e:
+                logger.error(f"Error deleting claim: {e}")
+                return False, f"Failed to delete claim: {str(e)}"
+
+    # =========================================================================
+    # Machines & Software License Keys CRUD Operations
+    # =========================================================================
+
+    def get_machines(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Reads all machine records with Windows & Office product keys from the Machines sheet."""
+        self.init_database()
+        if not self.is_connected():
+            return []
+
+        with db_lock:
+            machines = []
+            try:
+                wb = self._load_workbook(data_only=True)
+                if not wb or config.SHEET_MACHINES not in wb.sheetnames:
+                    return []
+                ws = wb[config.SHEET_MACHINES]
+                rows = list(ws.iter_rows(values_only=True))
+                if len(rows) <= 1:
+                    return []
+
+                headers = [str(h).strip() for h in rows[0]]
+                for r in rows[1:]:
+                    if not r or not r[0]:
+                        continue
+                    item = {}
+                    for i, h in enumerate(headers):
+                        val = r[i] if i < len(r) else None
+                        if isinstance(val, (datetime, date)):
+                            val = val.isoformat()
+                        item[h] = val
+
+                    # Date Range Filter (Created_At or Purchase_Date)
+                    if start_date or end_date:
+                        m_date = str(item.get("Purchase_Date") or item.get("Created_At") or "").split("T")[0]
+                        if m_date:
+                            if start_date and m_date < str(start_date).split("T")[0]:
+                                continue
+                            if end_date and m_date > str(end_date).split("T")[0]:
+                                continue
+
+                    machines.append(item)
+            except Exception as e:
+                logger.error(f"Error reading machines from cloud: {e}")
+            return machines
+
+    def get_machine_by_id(self, machine_id: str) -> Optional[Dict[str, Any]]:
+        """Finds a machine by Machine_ID."""
+        machines = self.get_machines()
+        target = str(machine_id).strip().upper()
+        for m in machines:
+            if str(m.get("Machine_ID", "")).strip().upper() == target:
+                return m
+        return None
+
+    def get_machine_by_serial(self, serial_number: str) -> Optional[Dict[str, Any]]:
+        """Finds a machine by Serial_Number."""
+        machines = self.get_machines()
+        target = str(serial_number).strip().upper()
+        for m in machines:
+            if str(m.get("Serial_Number", "")).strip().upper() == target:
+                return m
+        return None
+
+    def save_machine(self, machine_data: Dict[str, Any], is_edit: bool = False) -> Tuple[bool, str]:
+        """Inserts or updates a machine record with Windows and Office license keys."""
+        self.init_database()
+        if not self.is_connected():
+            return False, "Google Drive is disconnected. Connect Google Drive service account to save machines."
+
+        with db_lock:
+            try:
+                wb = self._load_workbook(data_only=False)
+                if not wb:
+                    return False, "Could not open Google Drive database workbook."
+
+                if config.SHEET_MACHINES not in wb.sheetnames:
+                    ws = wb.create_sheet(title=config.SHEET_MACHINES)
+                    self._setup_sheet_headers(ws, config.MACHINE_COLUMNS)
+                else:
+                    ws = wb[config.SHEET_MACHINES]
+
+                headers = [cell.value for cell in ws[1]]
+                machine_id = machine_data.get("Machine_ID")
+
+                row_idx_to_update = None
+                if is_edit or machine_id:
+                    for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+                        if row and row[0] and str(row[0]).strip().upper() == str(machine_id).strip().upper():
+                            row_idx_to_update = row_idx
+                            break
+
+                row_values = []
+                for h in headers:
+                    val = machine_data.get(h)
+                    if isinstance(val, (datetime, date)):
+                        val = val.isoformat()
+                    row_values.append(val)
+
+                if row_idx_to_update:
+                    for col_idx, val in enumerate(row_values, start=1):
+                        ws.cell(row=row_idx_to_update, column=col_idx, value=val)
+                    msg = f"Machine {machine_id} updated successfully in Google Drive."
+                else:
+                    ws.append(row_values)
+                    msg = f"Machine {machine_id} added successfully to Google Drive."
+
+                self._auto_fit_columns(ws)
+                saved = self._save_workbook(wb)
+                if not saved:
+                    return False, "Failed to upload updated database to Google Drive."
+                return True, msg
+            except Exception as e:
+                logger.error(f"Error saving machine: {e}")
+                return False, f"Failed to save machine: {str(e)}"
+
+    def delete_machine(self, machine_id: str) -> Tuple[bool, str]:
+        """Deletes a machine record by Machine_ID directly from Google Drive."""
+        self.init_database()
+        if not self.is_connected():
+            return False, "Google Drive is disconnected."
+
+        with db_lock:
+            try:
+                wb = self._load_workbook(data_only=False)
+                if not wb or config.SHEET_MACHINES not in wb.sheetnames:
+                    return False, "Could not open Google Drive database."
+
+                ws = wb[config.SHEET_MACHINES]
+                target_row = None
+                for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+                    if row and row[0] and str(row[0]).strip().upper() == str(machine_id).strip().upper():
+                        target_row = row_idx
+                        break
+
+                if not target_row:
+                    return False, f"Machine with ID {machine_id} not found."
+
+                ws.delete_rows(target_row, 1)
+                saved = self._save_workbook(wb)
+                if not saved:
+                    return False, "Failed to sync machine deletion to Google Drive."
+                return True, f"Machine {machine_id} deleted successfully from Google Drive."
+            except Exception as e:
+                logger.error(f"Error deleting machine: {e}")
+                return False, f"Failed to delete machine: {str(e)}"
+
+    # =========================================================================
+    # Device CRUD Operations (Legacy Compatibility)
     # =========================================================================
 
     def get_devices(self) -> List[Dict[str, Any]]:

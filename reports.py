@@ -23,7 +23,7 @@ from reportlab.pdfgen import canvas
 import config
 from excel_database import excel_db
 from device_manager import device_manager
-from warranty_checker import parse_date
+from warranty_checker import parse_date, warranty_checker
 
 logger = logging.getLogger(__name__)
 
@@ -523,6 +523,518 @@ class ReportService:
                 f.write(pdf_bytes)
 
         return pdf_bytes
+
+    # =========================================================================
+    # Warranty Claims Analytics & Reports (14-Day SLA Tracking)
+    # =========================================================================
+
+    def get_claims_analytics_summary(
+        self,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        as_of_date: Optional[date] = None
+    ) -> Dict[str, Any]:
+        """Calculates executive KPIs and statistics for warranty claims and 14-day SLA monitoring."""
+        from claim_manager import claim_manager
+        from machine_manager import machine_manager
+
+        claims = claim_manager.get_all_claims_enriched(start_date=start_date, end_date=end_date, as_of_date=as_of_date)
+        total_claims = len(claims)
+
+        pending_count = 0
+        processing_count = 0
+        completed_count = 0
+        rejected_count = 0
+        overdue_count = 0
+        due_soon_count = 0
+        on_track_count = 0
+
+        total_days_elapsed = 0
+
+        for c in claims:
+            status = str(c.get("Claim_Status", "Pending")).strip().lower()
+            is_overdue = c.get("is_overdue", False)
+            is_due_soon = c.get("is_due_soon", False)
+            days_elapsed = c.get("days_elapsed", 0)
+
+            if isinstance(days_elapsed, (int, float)):
+                total_days_elapsed += days_elapsed
+
+            if status in ("completed", "resolved"):
+                completed_count += 1
+            elif status in ("rejected", "cancelled"):
+                rejected_count += 1
+            elif status == "processing":
+                processing_count += 1
+            else:
+                pending_count += 1
+
+            if is_overdue:
+                overdue_count += 1
+            elif is_due_soon:
+                due_soon_count += 1
+            elif status not in ("completed", "resolved", "rejected", "cancelled"):
+                on_track_count += 1
+
+        active_claims = pending_count + processing_count
+        sla_compliance_rate = round(((total_claims - overdue_count) / total_claims * 100), 1) if total_claims > 0 else 100.0
+        avg_handling_days = round(total_days_elapsed / total_claims, 1) if total_claims > 0 else 0.0
+
+        # Machines summary
+        machines = machine_manager.get_all_machines_enriched()
+        total_machines = len(machines)
+        machines_win = sum(1 for m in machines if m.get("has_windows_key"))
+        machines_off = sum(1 for m in machines if m.get("has_office_key"))
+        machines_both = sum(1 for m in machines if m.get("has_windows_key") and m.get("has_office_key"))
+        machines_none = sum(1 for m in machines if not m.get("has_windows_key") and not m.get("has_office_key"))
+
+        # Urgent overdue list (highest priority)
+        overdue_claims = [c for c in claims if c.get("is_overdue")]
+        due_soon_claims = [c for c in claims if c.get("is_due_soon")]
+
+        return {
+            "total_claims": total_claims,
+            "active_claims": active_claims,
+            "pending_claims": pending_count,
+            "processing_claims": processing_count,
+            "completed_claims": completed_count,
+            "rejected_claims": rejected_count,
+            "overdue_claims": overdue_count,
+            "due_soon_claims": due_soon_count,
+            "on_track_claims": on_track_count,
+            "sla_compliance_rate": sla_compliance_rate,
+            "avg_handling_days": avg_handling_days,
+            "status_distribution": {
+                "Pending": pending_count,
+                "Processing": processing_count,
+                "Completed": completed_count,
+                "Overdue": overdue_count
+            },
+            "overdue_urgent_list": overdue_claims[:8],
+            "due_soon_list": due_soon_claims[:8],
+            "recent_claims": claims[:6],
+            "total_machines": total_machines,
+            "machines_win": machines_win,
+            "machines_off": machines_off,
+            "machines_both": machines_both,
+            "machines_none": machines_none,
+            "overdue_count": overdue_count,
+            "completed_count": completed_count,
+            "pending_count": pending_count,
+            "activity_logs": excel_db.get_activity_logs(limit=8)
+        }
+
+    def generate_claims_excel_report(
+        self,
+        claims: List[Dict[str, Any]],
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None
+    ) -> bytes:
+        """Exports warranty claims and 14-day SLA deadline details to a styled Excel report."""
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Warranty_Claims"
+
+        title_font = Font(name="Calibri", size=16, bold=True, color="1E293B")
+        meta_font = Font(name="Calibri", size=10, italic=True, color="64748B")
+        header_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
+        header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+        zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+        overdue_fill = PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid")
+        overdue_font = Font(name="Calibri", size=10, bold=True, color="991B1B")
+        completed_fill = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
+        completed_font = Font(name="Calibri", size=10, bold=True, color="166534")
+
+        # Title Block
+        ws.merge_cells("A1:K1")
+        title_cell = ws["A1"]
+        title_cell.value = f"{config.APP_NAME} — Warranty Claims Audit Report"
+        title_cell.font = title_font
+        title_cell.alignment = Alignment(horizontal="left", vertical="center")
+        ws.row_dimensions[1].height = 34
+
+        # Metadata Subtitle
+        ws.merge_cells("A2:K2")
+        meta_cell = ws["A2"]
+        date_filter_str = f"Date Range: {start_date or 'Beginning'} to {end_date or 'Present'}" if (start_date or end_date) else "All Time Records"
+        meta_cell.value = f"{date_filter_str} • Generated: {datetime.now().strftime('%B %d, %Y %I:%M %p')} • Total Claims: {len(claims)}"
+        meta_cell.font = meta_font
+        meta_cell.alignment = Alignment(horizontal="left", vertical="center")
+        ws.row_dimensions[2].height = 20
+
+        # Empty row
+        ws.row_dimensions[3].height = 10
+
+        # Headers
+        headers = [
+            "Claim ID",
+            "Customer Name",
+            "Contact Details",
+            "Machine Name / Model",
+            "Serial Number",
+            "Claim Date",
+            "14-Day Deadline",
+            "SLA Remaining",
+            "Claim Status",
+            "Courier Details",
+            "Remarks"
+        ]
+        ws.append(headers)
+        header_row_idx = 4
+        ws.row_dimensions[header_row_idx].height = 28
+        for col_idx in range(1, len(headers) + 1):
+            cell = ws.cell(row=header_row_idx, column=col_idx)
+            cell.fill = header_fill
+            cell.font = header_font
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+            cell.border = THIN_BORDER
+
+        # Data Rows
+        for idx, c in enumerate(claims, start=5):
+            is_overdue = c.get("is_overdue", False)
+            is_completed = str(c.get("Claim_Status", "")).lower() == "completed"
+
+            row_data = [
+                c.get("Claim_ID", ""),
+                c.get("Customer_Name", ""),
+                c.get("Customer_Contact", ""),
+                c.get("Machine_Name", ""),
+                c.get("Serial_Number", ""),
+                str(c.get("Claim_Date", ""))[:10],
+                str(c.get("Deadline_Date", ""))[:10],
+                c.get("countdown_text", ""),
+                c.get("Claim_Status", "Pending"),
+                c.get("Courier_Details", ""),
+                c.get("Remarks", "")
+            ]
+            ws.append(row_data)
+            ws.row_dimensions[idx].height = 22
+
+            for col_idx in range(1, len(headers) + 1):
+                cell = ws.cell(row=idx, column=col_idx)
+                cell.border = THIN_BORDER
+                cell.font = Font(name="Calibri", size=10)
+
+                if is_overdue and col_idx in (8, 9):
+                    cell.fill = overdue_fill
+                    cell.font = overdue_font
+                elif is_completed and col_idx == 9:
+                    cell.fill = completed_fill
+                    cell.font = completed_font
+                elif idx % 2 == 0:
+                    cell.fill = zebra_fill
+
+                if col_idx in (1, 6, 7, 8, 9):
+                    cell.alignment = Alignment(horizontal="center", vertical="center")
+                else:
+                    cell.alignment = Alignment(horizontal="left", vertical="center")
+
+        # Auto-fit column widths
+        for col in ws.columns:
+            max_len = 0
+            col_letter = get_column_letter(col[0].column)
+            for cell in col:
+                val_str = str(cell.value or "")
+                if len(val_str) > max_len:
+                    max_len = len(val_str)
+            ws.column_dimensions[col_letter].width = max(max_len + 4, 14)
+
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+        return buf.getvalue()
+
+    def generate_machines_excel_report(
+        self,
+        machines: List[Dict[str, Any]],
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None
+    ) -> bytes:
+        """Exports machines and software license keys (Windows & Office) to a styled Excel report."""
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Machines_and_Licenses"
+
+        title_font = Font(name="Calibri", size=16, bold=True, color="1E293B")
+        meta_font = Font(name="Calibri", size=10, italic=True, color="64748B")
+        header_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
+        header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+        zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+
+        # Title Block
+        ws.merge_cells("A1:J1")
+        title_cell = ws["A1"]
+        title_cell.value = f"{config.APP_NAME} — Machine Inventory & License Keys Audit"
+        title_cell.font = title_font
+        title_cell.alignment = Alignment(horizontal="left", vertical="center")
+        ws.row_dimensions[1].height = 34
+
+        # Subtitle
+        ws.merge_cells("A2:J2")
+        meta_cell = ws["A2"]
+        date_filter_str = f"Date Range: {start_date or 'Beginning'} to {end_date or 'Present'}" if (start_date or end_date) else "All Time Records"
+        meta_cell.value = f"{date_filter_str} • Generated: {datetime.now().strftime('%B %d, %Y %I:%M %p')} • Total Machines: {len(machines)}"
+        meta_cell.font = meta_font
+        meta_cell.alignment = Alignment(horizontal="left", vertical="center")
+        ws.row_dimensions[2].height = 20
+
+        ws.row_dimensions[3].height = 10
+
+        headers = [
+            "Machine ID",
+            "Machine Name",
+            "Category",
+            "Brand / Model",
+            "Serial Number",
+            "Customer / Location",
+            "Windows Product Key",
+            "Office Product Key",
+            "License Status",
+            "Remarks / Notes"
+        ]
+        ws.append(headers)
+        header_row_idx = 4
+        ws.row_dimensions[header_row_idx].height = 28
+        for col_idx in range(1, len(headers) + 1):
+            cell = ws.cell(row=header_row_idx, column=col_idx)
+            cell.fill = header_fill
+            cell.font = header_font
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+            cell.border = THIN_BORDER
+
+        for idx, m in enumerate(machines, start=5):
+            brand_model = f"{m.get('Brand', '')} {m.get('Model_Number', '')}".strip() or "Standard"
+            row_data = [
+                m.get("Machine_ID", ""),
+                m.get("Machine_Name", ""),
+                m.get("Category", "Laptop"),
+                brand_model,
+                m.get("Serial_Number", ""),
+                m.get("Customer_Location", ""),
+                m.get("Windows_Key", "") or "—",
+                m.get("Office_Key", "") or "—",
+                m.get("license_status", "No Keys"),
+                m.get("Notes", "")
+            ]
+            ws.append(row_data)
+            ws.row_dimensions[idx].height = 22
+
+            for col_idx in range(1, len(headers) + 1):
+                cell = ws.cell(row=idx, column=col_idx)
+                cell.border = THIN_BORDER
+                cell.font = Font(name="Calibri", size=10)
+                if idx % 2 == 0:
+                    cell.fill = zebra_fill
+                if col_idx in (1, 3, 5, 7, 8, 9):
+                    cell.alignment = Alignment(horizontal="center", vertical="center")
+                else:
+                    cell.alignment = Alignment(horizontal="left", vertical="center")
+
+        for col in ws.columns:
+            max_len = 0
+            col_letter = get_column_letter(col[0].column)
+            for cell in col:
+                val_str = str(cell.value or "")
+                if len(val_str) > max_len:
+                    max_len = len(val_str)
+            ws.column_dimensions[col_letter].width = max(max_len + 4, 14)
+
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+        return buf.getvalue()
+
+    def generate_claims_pdf_report(
+        self,
+        claims: List[Dict[str, Any]],
+        summary: Dict[str, Any],
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None
+    ) -> bytes:
+        """Generates a PDF audit report for warranty claims and 14-day handling status."""
+        buf = io.BytesIO()
+        doc = SimpleDocTemplate(
+            buf,
+            pagesize=landscape(letter),
+            leftMargin=36,
+            rightMargin=36,
+            topMargin=45,
+            bottomMargin=45
+        )
+
+        styles = getSampleStyleSheet()
+        title_style = ParagraphStyle("ClaimTitle", parent=styles['Normal'], fontName="Helvetica-Bold", fontSize=18, textColor=colors.HexColor("#0F172A"), leading=22)
+        subtitle_style = ParagraphStyle("ClaimSub", parent=styles['Normal'], fontName="Helvetica", fontSize=9, textColor=colors.HexColor("#64748B"), leading=13)
+        section_style = ParagraphStyle("ClaimSec", parent=styles['Normal'], fontName="Helvetica-Bold", fontSize=12, textColor=colors.HexColor("#1E293B"), leading=16)
+        table_header = ParagraphStyle("TH", parent=styles['Normal'], fontName="Helvetica-Bold", fontSize=8.5, textColor=colors.white, alignment=1)
+        table_cell = ParagraphStyle("TD", parent=styles['Normal'], fontName="Helvetica", fontSize=8, textColor=colors.HexColor("#1E293B"), leading=10)
+
+        elements = []
+
+        elements.append(Paragraph(f"<b>{config.APP_NAME}</b> — Warranty Claims Report", title_style))
+        elements.append(Spacer(1, 4))
+        date_str = f"Date Filter: {start_date or 'Start'} to {end_date or 'Present'}" if (start_date or end_date) else "All Historical Records"
+        elements.append(Paragraph(f"{date_str} • Generated: {datetime.now().strftime('%B %d, %Y')} • Total Claims: {len(claims)}", subtitle_style))
+        elements.append(Spacer(1, 14))
+
+        kpi_data = [
+            [
+                Paragraph(str(summary.get("total_claims", len(claims))), ParagraphStyle("KPI1", fontName="Helvetica-Bold", fontSize=16, alignment=1, textColor=colors.HexColor("#2563EB"))),
+                Paragraph(str(summary.get("pending_claims", 0)), ParagraphStyle("KPI2", fontName="Helvetica-Bold", fontSize=16, alignment=1, textColor=colors.HexColor("#0284C7"))),
+                Paragraph(str(summary.get("processing_claims", 0)), ParagraphStyle("KPI3", fontName="Helvetica-Bold", fontSize=16, alignment=1, textColor=colors.HexColor("#D97706"))),
+                Paragraph(str(summary.get("overdue_claims", 0)), ParagraphStyle("KPI4", fontName="Helvetica-Bold", fontSize=16, alignment=1, textColor=colors.HexColor("#DC2626"))),
+                Paragraph(str(summary.get("completed_claims", 0)), ParagraphStyle("KPI5", fontName="Helvetica-Bold", fontSize=16, alignment=1, textColor=colors.HexColor("#16A34A"))),
+                Paragraph(f"{summary.get('sla_compliance_rate', 100)}%", ParagraphStyle("KPI6", fontName="Helvetica-Bold", fontSize=16, alignment=1, textColor=colors.HexColor("#0F172A")))
+            ],
+            [
+                Paragraph("TOTAL CLAIMS", ParagraphStyle("KL1", fontName="Helvetica", fontSize=8, alignment=1, textColor=colors.HexColor("#64748B"))),
+                Paragraph("PENDING", ParagraphStyle("KL2", fontName="Helvetica", fontSize=8, alignment=1, textColor=colors.HexColor("#64748B"))),
+                Paragraph("PROCESSING", ParagraphStyle("KL3", fontName="Helvetica", fontSize=8, alignment=1, textColor=colors.HexColor("#64748B"))),
+                Paragraph("OVERDUE (>14d)", ParagraphStyle("KL4", fontName="Helvetica-Bold", fontSize=8, alignment=1, textColor=colors.HexColor("#DC2626"))),
+                Paragraph("COMPLETED", ParagraphStyle("KL5", fontName="Helvetica", fontSize=8, alignment=1, textColor=colors.HexColor("#64748B"))),
+                Paragraph("14-DAY SLA RATE", ParagraphStyle("KL6", fontName="Helvetica", fontSize=8, alignment=1, textColor=colors.HexColor("#64748B")))
+            ]
+        ]
+        col_w = 720 / 6
+        kpi_table = Table(kpi_data, colWidths=[col_w] * 6)
+        kpi_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
+            ('BOX', (0, 0), (-1, -1), 1, colors.HexColor("#CBD5E1")),
+            ('INNERGRID', (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
+            ('TOPPADDING', (0, 0), (-1, -1), 6),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+        ]))
+        elements.append(kpi_table)
+        elements.append(Spacer(1, 16))
+
+        elements.append(Paragraph("<b>Warranty Claim Records & 14-Day Handling SLA Tracking</b>", section_style))
+        elements.append(Spacer(1, 8))
+
+        table_rows = [[
+            Paragraph("Claim ID", table_header),
+            Paragraph("Customer Name", table_header),
+            Paragraph("Contact", table_header),
+            Paragraph("Machine Model", table_header),
+            Paragraph("Serial No", table_header),
+            Paragraph("Claim Date", table_header),
+            Paragraph("Deadline", table_header),
+            Paragraph("Status", table_header),
+            Paragraph("14-Day SLA / Remaining", table_header)
+        ]]
+
+        for c in claims:
+            is_overdue = c.get("is_overdue", False)
+            status_text = c.get("Claim_Status", "Pending")
+            cd_text = c.get("countdown_text", "")
+            status_color = "#DC2626" if is_overdue else ("#16A34A" if status_text.lower() == "completed" else "#2563EB")
+
+            row = [
+                Paragraph(f"<b>{c.get('Claim_ID', '')}</b>", table_cell),
+                Paragraph(str(c.get("Customer_Name", ""))[:20], table_cell),
+                Paragraph(str(c.get("Customer_Contact", ""))[:18], table_cell),
+                Paragraph(str(c.get("Machine_Name", ""))[:22], table_cell),
+                Paragraph(str(c.get("Serial_Number", ""))[:16], table_cell),
+                Paragraph(str(c.get("Claim_Date", ""))[:10], table_cell),
+                Paragraph(str(c.get("Deadline_Date", ""))[:10], table_cell),
+                Paragraph(f"<font color='{status_color}'><b>{status_text}</b></font>", table_cell),
+                Paragraph(f"<font color='{status_color}'><b>{cd_text}</b></font>", table_cell)
+            ]
+            table_rows.append(row)
+
+        col_widths = [55, 95, 80, 110, 80, 65, 65, 65, 105]
+        t = Table(table_rows, colWidths=col_widths, repeatRows=1)
+        t.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#1E293B")),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+            ('TOPPADDING', (0, 0), (-1, -1), 4),
+            ('INNERGRID', (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
+            ('BOX', (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+        ]))
+        elements.append(t)
+
+        doc.build(elements, canvasmaker=NumberedCanvas)
+        buf.seek(0)
+        return buf.getvalue()
+
+    def generate_machines_pdf_report(
+        self,
+        machines: List[Dict[str, Any]],
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None
+    ) -> bytes:
+        """Generates a PDF audit report for machine hardware inventory and product license keys."""
+        buf = io.BytesIO()
+        doc = SimpleDocTemplate(
+            buf,
+            pagesize=landscape(letter),
+            leftMargin=36,
+            rightMargin=36,
+            topMargin=45,
+            bottomMargin=45
+        )
+
+        styles = getSampleStyleSheet()
+        title_style = ParagraphStyle("MacTitle", parent=styles['Normal'], fontName="Helvetica-Bold", fontSize=18, textColor=colors.HexColor("#0F172A"), leading=22)
+        subtitle_style = ParagraphStyle("MacSub", parent=styles['Normal'], fontName="Helvetica", fontSize=9, textColor=colors.HexColor("#64748B"), leading=13)
+        section_style = ParagraphStyle("MacSec", parent=styles['Normal'], fontName="Helvetica-Bold", fontSize=12, textColor=colors.HexColor("#1E293B"), leading=16)
+        table_header = ParagraphStyle("TH", parent=styles['Normal'], fontName="Helvetica-Bold", fontSize=8.5, textColor=colors.white, alignment=1)
+        table_cell = ParagraphStyle("TD", parent=styles['Normal'], fontName="Helvetica", fontSize=8, textColor=colors.HexColor("#1E293B"), leading=10)
+
+        elements = []
+
+        elements.append(Paragraph(f"<b>{config.APP_NAME}</b> — Machine & License Keys Audit", title_style))
+        elements.append(Spacer(1, 4))
+        date_str = f"Date Filter: {start_date or 'Start'} to {end_date or 'Present'}" if (start_date or end_date) else "All Historical Records"
+        elements.append(Paragraph(f"{date_str} • Generated: {datetime.now().strftime('%B %d, %Y')} • Total Machines: {len(machines)}", subtitle_style))
+        elements.append(Spacer(1, 14))
+
+        elements.append(Paragraph("<b>Registered Hardware & Software License Keys (Windows / Office)</b>", section_style))
+        elements.append(Spacer(1, 8))
+
+        table_rows = [[
+            Paragraph("Machine ID", table_header),
+            Paragraph("Machine Name", table_header),
+            Paragraph("Category", table_header),
+            Paragraph("Serial Number", table_header),
+            Paragraph("Customer / Location", table_header),
+            Paragraph("Windows Product Key", table_header),
+            Paragraph("Office Product Key", table_header),
+            Paragraph("License Status", table_header)
+        ]]
+
+        for m in machines:
+            row = [
+                Paragraph(f"<b>{m.get('Machine_ID', '')}</b>", table_cell),
+                Paragraph(str(m.get("Machine_Name", ""))[:24], table_cell),
+                Paragraph(str(m.get("Category", "Laptop")), table_cell),
+                Paragraph(str(m.get("Serial_Number", ""))[:18], table_cell),
+                Paragraph(str(m.get("Customer_Location", ""))[:22], table_cell),
+                Paragraph(f"<code>{m.get('Windows_Key') or '—'}</code>", table_cell),
+                Paragraph(f"<code>{m.get('Office_Key') or '—'}</code>", table_cell),
+                Paragraph(str(m.get("license_status", "No Keys")), table_cell)
+            ]
+            table_rows.append(row)
+
+        col_widths = [60, 110, 65, 85, 110, 115, 115, 60]
+        t = Table(table_rows, colWidths=col_widths, repeatRows=1)
+        t.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#1E293B")),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+            ('TOPPADDING', (0, 0), (-1, -1), 4),
+            ('INNERGRID', (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
+            ('BOX', (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+        ]))
+        elements.append(t)
+
+        doc.build(elements, canvasmaker=NumberedCanvas)
+        buf.seek(0)
+        return buf.getvalue()
 
 
 # Singleton instance
