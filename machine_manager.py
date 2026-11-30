@@ -101,28 +101,6 @@ class MachineManager:
         if not success:
             return False, save_msg, None
 
-        # Also sync to Devices sheet for backward compatibility
-        try:
-            device_legacy = {
-                "Device_ID": machine_id.replace("MAC-", "DEV-"),
-                "Device_Name": record["Machine_Name"],
-                "Category": record["Category"],
-                "Brand": record["Brand"],
-                "Model_Number": record["Model_Number"],
-                "Serial_Number": record["Serial_Number"],
-                "Assigned_User": record["Customer_Location"],
-                "Department": "IT",
-                "Purchase_Date": record["Purchase_Date"] or now_iso[:10],
-                "Warranty_Start_Date": record["Purchase_Date"] or now_iso[:10],
-                "Warranty_End_Date": "2030-01-01",
-                "Notes": record["Notes"],
-                "Created_At": now_iso,
-                "Updated_At": now_iso
-            }
-            excel_db.save_device(device_legacy, is_edit=False)
-        except Exception:
-            pass
-
         # Log in audit trail
         has_win = bool(record["Windows_Key"])
         has_off = bool(record["Office_Key"])

@@ -29,11 +29,11 @@ def test_database_initialization():
     print("Testing Cloud Excel Database initialization (Pure Cloud, Zero Local Files)...")
     wb = excel_db._create_empty_workbook_memory()
     assert wb is not None
-    assert config.SHEET_DEVICES in wb.sheetnames
-    assert config.SHEET_NOTIFICATIONS in wb.sheetnames
+    assert config.SHEET_CLAIMS in wb.sheetnames
+    assert config.SHEET_MACHINES in wb.sheetnames
     assert config.SHEET_ACTIVITY_LOG in wb.sheetnames
     assert config.SHEET_SETTINGS in wb.sheetnames
-    print("✓ Cloud schema initialized with all 4 required sheets.")
+    print("✓ Cloud schema initialized with all 4 clean sheets: Claims, Machines, Activity_Log, Settings.")
 
     # Initialize in-memory database buffer for subsequent test execution
     import io
@@ -45,9 +45,11 @@ def test_database_initialization():
     excel_db._drive_file_id = "test-mock-drive-file-id"
     drive_service.update_file_bytes = lambda fid, d: True
 
-    # Verify zero seed devices (no fake data)
-    devices = excel_db.get_devices()
-    assert len(devices) == 0, f"Expected 0 seed devices, got {len(devices)}"
+    # Verify zero seed claims and machines (no fake data)
+    claims = excel_db.get_claims()
+    machines = excel_db.get_machines()
+    assert len(claims) == 0, f"Expected 0 seed claims, got {len(claims)}"
+    assert len(machines) == 0, f"Expected 0 seed machines, got {len(machines)}"
     print("✓ Zero local/seed data verified (Clean Cloud Schema).")
 
     # Verify local file is NOT created
@@ -97,100 +99,14 @@ def test_warranty_calculation_and_deduplication():
     print("✓ De-duplication verified: 0 duplicates generated on subsequent evaluation.")
 
 
-def test_device_crud_and_validation():
-    print("\nTesting Device Manager CRUD & Validation...")
-    today = date.today()
-
-    # Add a valid new device
-    new_data = {
-        "Device_Name": "Surface Laptop Studio 2",
-        "Category": "Laptop",
-        "Brand": "Microsoft",
-        "Model_Number": "SLS-2024",
-        "Serial_Number": "SN-SURFACE-9988",
-        "Assigned_User": "Rachel Green",
-        "Department": "Operations",
-        "Purchase_Date": (today - timedelta(days=10)).isoformat(),
-        "Purchase_Price": 2399.00,
-        "Supplier": "Microsoft Direct",
-        "Warranty_Start_Date": today.isoformat(),
-        "Warranty_End_Date": (today + timedelta(days=365)).isoformat(),
-        "Notes": "Unit for operations coordinator."
-    }
-    success, msg, added = device_manager.add_device(new_data, "admin@equipguard.io")
-    assert success, f"Failed to add device: {msg}"
-    device_id = added["Device_ID"]
-    print(f"✓ Successfully added device: {device_id} ({added['Device_Name']})")
-
-    # Test duplicate serial rejection (must reject existing serial SN-SURFACE-9988)
-    invalid_data = {
-        "Device_Name": "Duplicate Tester",
-        "Category": "Laptop",
-        "Serial_Number": "SN-SURFACE-9988",
-        "Warranty_Start_Date": today.isoformat(),
-        "Warranty_End_Date": (today + timedelta(days=365)).isoformat()
-    }
-    valid, dup_msg = device_manager.validate_device_input(invalid_data)
-    assert not valid, "Failed to reject duplicate serial number!"
-    print(f"✓ Duplicate serial prevention passed: '{dup_msg}'")
-
-    # Verify device exists in database
-    retrieved = excel_db.get_device_by_id(device_id)
-    assert retrieved is not None
-    assert retrieved["Serial_Number"] == "SN-SURFACE-9988"
-    print(f"✓ Verified device {device_id} retrieved correctly from Excel.")
-
-    # Update device
-    update_data = dict(retrieved)
-    update_data["Department"] = "Finance"
-    success_up, msg_up, updated = device_manager.update_device(device_id, update_data, "admin@equipguard.io")
-    assert success_up, f"Failed to update device: {msg_up}"
-    assert excel_db.get_device_by_id(device_id)["Department"] == "Finance"
-    print(f"✓ Successfully updated device {device_id} department to Finance.")
-
-    # Delete device
-    success_del, msg_del = device_manager.delete_device(device_id, "admin@equipguard.io")
-    assert success_del, f"Failed to delete device: {msg_del}"
-    assert excel_db.get_device_by_id(device_id) is None
-    print(f"✓ Successfully deleted device {device_id} and verified removal.")
-
-
-def test_notifications_lifecycle():
-    print("\nTesting Notification Manager Lifecycle...")
-    count, notifs = notification_manager.run_check()
-    print(f"✓ Warranty check completed. New notifications saved: {count}")
-
-    unread = notification_manager.get_unread_count()
-    print(f"✓ Total unread notifications: {unread}")
-
-    if unread > 0:
-        notif_list = notification_manager.get_notifications(unread_only=True)
-        first_id = notif_list[0]["Notification_ID"]
-        marked = notification_manager.mark_as_read(first_id)
-        assert marked, f"Failed to mark notification {first_id} as read."
-        print(f"✓ Marked individual notification {first_id} as read.")
-
-    all_marked = notification_manager.mark_all_as_read()
-    print(f"✓ Marked all remaining notifications as read (count: {all_marked}).")
-    assert notification_manager.get_unread_count() == 0, "Expected 0 unread notifications after mark all."
-
-
-def test_reports_excel_and_pdf():
-    print("\nTesting Reports, Excel Export & PDF Generation (In-Memory, Zero Disk)...")
-    devices = device_manager.get_all_devices_enriched()
-    summary = report_service.get_analytics_summary()
-
-    print(f"✓ Analytics summary: Total Devices={summary['total_devices']}, Active={summary['active_warranties']} ({summary['active_percentage']}%), Expiring Soon={summary['expiring_soon']}, Expired={summary['expired_warranties']}.")
-
-    # Generate in-memory Excel Report
-    excel_bytes = report_service.generate_excel_report(devices)
-    assert len(excel_bytes) > 500, "Generated Excel report is empty or invalid!"
-    print(f"✓ In-memory Excel report generated successfully ({len(excel_bytes)} bytes).")
-
-    # Generate in-memory PDF Audit Report
-    pdf_bytes = report_service.generate_pdf_report(devices, summary)
-    assert len(pdf_bytes) > 500, "Generated PDF report is empty or invalid!"
-    print(f"✓ In-memory PDF report generated successfully ({len(pdf_bytes)} bytes).")
+def test_activity_log_audit():
+    print("\nTesting Activity Log Audit Trail...")
+    logs = excel_db.get_activity_logs()
+    assert len(logs) > 0, "Activity log must contain recorded audit entries!"
+    latest = logs[0]
+    assert "Action" in latest
+    assert "User_Email" in latest
+    print(f"✓ Activity log audit trail verified ({len(logs)} total events logged).")
 
 
 def test_authentication_service():
@@ -448,12 +364,10 @@ if __name__ == "__main__":
     try:
         test_database_initialization()
         test_warranty_calculation_and_deduplication()
-        test_device_crud_and_validation()
         test_claim_management_and_14_day_sla()
         test_machine_and_license_management()
         test_filtered_reports_export()
-        test_notifications_lifecycle()
-        test_reports_excel_and_pdf()
+        test_activity_log_audit()
         test_authentication_service()
         print("\n" + "=" * 70)
         print("ALL TESTS PASSED! APPLICATION IS 100% OPERATIONAL AND COMPLIANT.")

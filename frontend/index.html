@@ -124,14 +124,6 @@
             </span>
             <span class="nav-label">Reports & Export</span>
           </div>
-
-          <!-- 5. Legacy Device Inventory -->
-          <div class="nav-item" data-tab="devices" title="Device Assets">
-            <span class="nav-icon">
-              <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
-            </span>
-            <span class="nav-label">Device Assets</span>
-          </div>
         </nav>
 
         <!-- Sidebar Footer with User Profile and Live Online Dot -->
@@ -616,7 +608,6 @@
                   <select id="report-dataset-select" class="form-control">
                     <option value="claims">Warranty Claims (14-Day SLA & Courier)</option>
                     <option value="machines">Machines & Software License Keys</option>
-                    <option value="devices">Hardware Asset Inventory</option>
                   </select>
                 </div>
 
@@ -677,85 +668,6 @@
                 <div id="report-metric-total-keys" class="metric-value" style="color: var(--primary);">0</div>
                 <div class="metric-meta">Windows & Office keys</div>
               </div>
-            </div>
-          </section>
-
-          <!-- =================================================================
-               TAB 5: DEVICE ASSETS (LEGACY ASSET INVENTORY PRESERVED)
-               ================================================================= -->
-          <section id="tab-devices" class="tab-content" style="display: none;">
-            <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px;">
-              <div>
-                <h2 class="page-title">Device Asset Inventory</h2>
-                <p class="page-subtitle">Full enterprise hardware inventory records with warranty period calculations.</p>
-              </div>
-              <button type="button" class="btn-primary" onclick="openAddDeviceModal()">
-                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-                <span>Register Device</span>
-              </button>
-            </div>
-
-            <!-- Filter and Search Toolbar -->
-            <div class="filter-bar">
-              <div class="filter-controls-left">
-                <select id="device-filter-category" class="filter-select">
-                  <option value="all">All Categories</option>
-                  <option value="Laptop">Laptop</option>
-                  <option value="Desktop">Desktop</option>
-                  <option value="Printer">Printer</option>
-                  <option value="Monitor">Monitor</option>
-                  <option value="Router">Router</option>
-                  <option value="CCTV">CCTV</option>
-                  <option value="UPS">UPS</option>
-                  <option value="Mobile Phone">Mobile Phone</option>
-                  <option value="Other">Other</option>
-                </select>
-
-                <select id="device-filter-department" class="filter-select">
-                  <option value="all">All Departments</option>
-                  <option value="IT">IT</option>
-                  <option value="Finance">Finance</option>
-                  <option value="Human Resources">Human Resources</option>
-                  <option value="Operations">Operations</option>
-                  <option value="Sales & Marketing">Sales & Marketing</option>
-                  <option value="Customer Support">Customer Support</option>
-                  <option value="Executive">Executive</option>
-                  <option value="Warehouse">Warehouse</option>
-                  <option value="Legal">Legal</option>
-                </select>
-
-                <select id="device-filter-status" class="filter-select">
-                  <option value="all">All Warranty Statuses</option>
-                  <option value="Active">Active</option>
-                  <option value="Expiring Soon">Expiring Soon</option>
-                  <option value="Expired">Expired</option>
-                </select>
-              </div>
-
-              <div style="font-size: 13px; color: var(--text-muted);">
-                Showing <span id="devices-count-label" style="font-weight: 600; color: var(--text-primary);">0</span> devices
-              </div>
-            </div>
-
-            <!-- Devices Table -->
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Device</th>
-                    <th>Category</th>
-                    <th>Serial Number</th>
-                    <th>Assigned To</th>
-                    <th>Department</th>
-                    <th>Warranty Expiration</th>
-                    <th>Status</th>
-                    <th style="text-align: right;">Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="devices-table-body">
-                  <!-- Populated dynamically -->
-                </tbody>
-              </table>
             </div>
           </section>
 
@@ -1013,139 +925,6 @@
       <div class="modal-footer">
         <button type="button" class="btn-secondary" onclick="closeMachineDetailsModal()">Close</button>
         <button type="button" id="btn-edit-from-machine-details" class="btn-primary">Edit Machine</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- =========================================================================
-       MODAL 5: LEGACY DEVICE MODAL (PRESERVED)
-       ========================================================================= -->
-  <div id="device-modal" class="modal-backdrop">
-    <div class="modal-dialog">
-      <div class="modal-header">
-        <h3 id="device-modal-title" class="modal-title">Register New Device</h3>
-        <button type="button" class="modal-close-btn" onclick="closeDeviceModal()">&times;</button>
-      </div>
-
-      <form id="device-form">
-        <div class="modal-body">
-          <input type="hidden" id="form-is-edit" value="false">
-          
-          <div class="form-grid">
-            <div class="form-group">
-              <label class="form-label" for="form-device-id">Device ID</label>
-              <input type="text" id="form-device-id" class="form-control" disabled placeholder="Automatically Generated">
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="form-device-name">Device Name <span class="required">*</span></label>
-              <input type="text" id="form-device-name" class="form-control" placeholder="e.g. MacBook Pro 16 M3" required>
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="form-category">Category <span class="required">*</span></label>
-              <select id="form-category" class="form-control" required>
-                <option value="Laptop">Laptop</option>
-                <option value="Desktop">Desktop</option>
-                <option value="Printer">Printer</option>
-                <option value="Monitor">Monitor</option>
-                <option value="Router">Router</option>
-                <option value="CCTV">CCTV</option>
-                <option value="UPS">UPS</option>
-                <option value="Mobile Phone">Mobile Phone</option>
-                <option value="Other">Other</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="form-brand">Brand</label>
-              <input type="text" id="form-brand" class="form-control" placeholder="e.g. Apple, Dell, HP">
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="form-model">Model Number</label>
-              <input type="text" id="form-model" class="form-control" placeholder="e.g. A2991">
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="form-serial">Serial Number <span class="required">*</span></label>
-              <input type="text" id="form-serial" class="form-control" placeholder="e.g. C02G87Y9MD6R" required>
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="form-user">Assigned Employee / User</label>
-              <input type="text" id="form-user" class="form-control" placeholder="e.g. Alex Mercer">
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="form-department">Department / Location</label>
-              <select id="form-department" class="form-control">
-                <option value="IT">IT</option>
-                <option value="Finance">Finance</option>
-                <option value="Human Resources">Human Resources</option>
-                <option value="Operations">Operations</option>
-                <option value="Sales & Marketing">Sales & Marketing</option>
-                <option value="Customer Support">Customer Support</option>
-                <option value="Executive">Executive</option>
-                <option value="Warehouse">Warehouse</option>
-                <option value="Legal">Legal</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="form-purchase-date">Purchase Date</label>
-              <input type="date" id="form-purchase-date" class="form-control">
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="form-price">Purchase Price ($)</label>
-              <input type="number" step="0.01" min="0" id="form-price" class="form-control" placeholder="0.00">
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="form-supplier">Supplier / Vendor</label>
-              <input type="text" id="form-supplier" class="form-control" placeholder="e.g. CDW">
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="form-warranty-start">Warranty Start Date <span class="required">*</span></label>
-              <input type="date" id="form-warranty-start" class="form-control" required onchange="recalculateDuration()">
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="form-warranty-end">Warranty End Date <span class="required">*</span></label>
-              <input type="date" id="form-warranty-end" class="form-control" required onchange="recalculateDuration()">
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="form-duration">Warranty Duration (Months)</label>
-              <input type="number" id="form-duration" class="form-control" placeholder="12" readonly>
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="form-invoice">Invoice Number</label>
-              <input type="text" id="form-invoice" class="form-control" placeholder="e.g. INV-2025-098">
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="form-image-url">Device Image URL</label>
-              <input type="url" id="form-image-url" class="form-control" placeholder="https://...">
-            </div>
-            <div class="form-group full-width">
-              <label class="form-label" for="form-notes">Notes / Remarks</label>
-              <textarea id="form-notes" class="form-control" rows="3" placeholder="Notes..."></textarea>
-            </div>
-          </div>
-        </div>
-
-        <div class="modal-footer">
-          <button type="button" class="btn-secondary" onclick="closeDeviceModal()">Cancel</button>
-          <button type="submit" id="btn-save-device" class="btn-primary">Save Device</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- =========================================================================
-       MODAL 6: LEGACY DEVICE DETAILS (PRESERVED)
-       ========================================================================= -->
-  <div id="device-details-modal" class="modal-backdrop">
-    <div class="modal-dialog" style="max-width: 680px;">
-      <div class="modal-header">
-        <h3 class="modal-title">Device Specification & Warranty Card</h3>
-        <button type="button" class="modal-close-btn" onclick="closeDeviceDetailsModal()">&times;</button>
-      </div>
-      <div class="modal-body" id="device-details-body">
-        <!-- Rendered dynamically -->
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn-secondary" onclick="closeDeviceDetailsModal()">Close</button>
-        <button type="button" id="btn-edit-from-details" class="btn-primary">Edit Device</button>
       </div>
     </div>
   </div>

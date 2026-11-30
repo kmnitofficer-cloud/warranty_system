@@ -201,7 +201,6 @@ function applyServerState(serverState) {
     try { renderDashboard(); } catch (e) { console.warn("renderDashboard:", e); }
     try { renderClaimsTable(); } catch (e) { console.warn("renderClaimsTable:", e); }
     try { renderMachinesTable(); } catch (e) { console.warn("renderMachinesTable:", e); }
-    try { renderDevicesTable(); } catch (e) { console.warn("renderDevicesTable:", e); }
     try { renderNotificationsList(); } catch (e) { console.warn("renderNotificationsList:", e); }
     try { renderReportsView(); } catch (e) { console.warn("renderReportsView:", e); }
   } else {
@@ -357,8 +356,6 @@ function switchTab(tabName) {
     renderClaimsTable();
   } else if (tabName === "machines") {
     renderMachinesTable();
-  } else if (tabName === "devices") {
-    renderDevicesTable();
   } else if (tabName === "reports") {
     renderReportsView();
   }
@@ -1817,66 +1814,6 @@ function handleGlobalSearchInput(query) {
   dropdown.innerHTML = html;
   dropdown.classList.add("show");
 }
-
-// =========================================================================
-// LEGACY DEVICE PRESERVATION
-// =========================================================================
-
-function renderDevicesTable() {
-  const tbody = document.getElementById("devices-table-body");
-  const countLabel = document.getElementById("devices-count-label");
-  if (!tbody) return;
-
-  const devices = state.devices || [];
-  if (countLabel) countLabel.innerText = devices.length;
-
-  if (devices.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 30px; color: var(--text-muted);">No devices registered.</td></tr>`;
-    return;
-  }
-
-  const rows = devices.map(d => `
-    <tr>
-      <td style="font-weight: 600; color: var(--text-primary);">${escapeHtml(d.Device_Name || '')}</td>
-      <td>${escapeHtml(d.Category || '')}</td>
-      <td style="font-family: monospace;">${escapeHtml(d.Serial_Number || '')}</td>
-      <td>${escapeHtml(d.Assigned_User || '')}</td>
-      <td>${escapeHtml(d.Department || '')}</td>
-      <td>${escapeHtml(d.Warranty_End_Date || '')}</td>
-      <td><span class="badge-pending">${escapeHtml(d.status || 'Active')}</span></td>
-      <td style="text-align: right;">
-        <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openEditDeviceModal('${escapeHtml(d.Device_ID)}')">Edit</button>
-      </td>
-    </tr>`).join("");
-
-  tbody.innerHTML = rows;
-}
-
-function openAddDeviceModal() {
-  const modal = document.getElementById("device-modal");
-  if (modal) modal.classList.add("show");
-}
-
-function closeDeviceModal() {
-  const modal = document.getElementById("device-modal");
-  if (modal) modal.classList.remove("show");
-}
-
-function openEditDeviceModal(id) {
-  openAddDeviceModal();
-}
-
-function closeDeviceDetailsModal() {
-  const modal = document.getElementById("device-details-modal");
-  if (modal) modal.classList.remove("show");
-}
-
-function handleDeviceFormSubmit(e) {
-  e.preventDefault();
-  closeDeviceModal();
-}
-
-function recalculateDuration() {}
 
 // =========================================================================
 // NOTIFICATIONS LIST

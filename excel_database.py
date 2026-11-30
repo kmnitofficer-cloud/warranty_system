@@ -136,19 +136,11 @@ class ExcelDatabase:
         ws_machines = wb.create_sheet(title=config.SHEET_MACHINES)
         self._setup_sheet_headers(ws_machines, config.MACHINE_COLUMNS)
 
-        # 3. Devices Sheet (Legacy support)
-        ws_devices = wb.create_sheet(title=config.SHEET_DEVICES)
-        self._setup_sheet_headers(ws_devices, config.DEVICE_COLUMNS)
-
-        # 4. Notifications Sheet
-        ws_notifs = wb.create_sheet(title=config.SHEET_NOTIFICATIONS)
-        self._setup_sheet_headers(ws_notifs, config.NOTIFICATION_COLUMNS)
-
-        # 5. Activity_Log Sheet
+        # 3. Activity_Log Sheet
         ws_activity = wb.create_sheet(title=config.SHEET_ACTIVITY_LOG)
         self._setup_sheet_headers(ws_activity, config.ACTIVITY_LOG_COLUMNS)
 
-        # 6. Settings Sheet
+        # 4. Settings Sheet
         ws_settings = wb.create_sheet(title=config.SHEET_SETTINGS)
         self._setup_sheet_headers(ws_settings, config.SETTINGS_COLUMNS)
 
@@ -176,8 +168,6 @@ class ExcelDatabase:
 
         self._auto_fit_columns(ws_claims)
         self._auto_fit_columns(ws_machines)
-        self._auto_fit_columns(ws_devices)
-        self._auto_fit_columns(ws_notifs)
         self._auto_fit_columns(ws_activity)
         self._auto_fit_columns(ws_settings)
 
@@ -206,7 +196,7 @@ class ExcelDatabase:
             ws.column_dimensions[col_letter].width = max(max_len + 4, 12)
 
     def _verify_and_repair_sheets_memory(self):
-        """Ensures all required sheets exist in the in-memory workbook, migrating data if necessary."""
+        """Ensures clean 4-sheet schema (Claims, Machines, Activity_Log, Settings) and drops obsolete legacy sheets."""
         if not self._in_memory_bytes:
             return
         try:
@@ -215,8 +205,6 @@ class ExcelDatabase:
             sheets_map = {
                 config.SHEET_CLAIMS: config.CLAIM_COLUMNS,
                 config.SHEET_MACHINES: config.MACHINE_COLUMNS,
-                config.SHEET_DEVICES: config.DEVICE_COLUMNS,
-                config.SHEET_NOTIFICATIONS: config.NOTIFICATION_COLUMNS,
                 config.SHEET_ACTIVITY_LOG: config.ACTIVITY_LOG_COLUMNS,
                 config.SHEET_SETTINGS: config.SETTINGS_COLUMNS
             }
@@ -226,10 +214,10 @@ class ExcelDatabase:
                     self._setup_sheet_headers(ws, cols)
                     changed = True
 
-            # If Machines is empty and Devices has rows, migrate records
-            if config.SHEET_MACHINES in wb.sheetnames and config.SHEET_DEVICES in wb.sheetnames:
+            # If Machines is empty and legacy Devices exists, migrate records before removing Devices
+            if "Devices" in wb.sheetnames and config.SHEET_MACHINES in wb.sheetnames:
                 ws_m = wb[config.SHEET_MACHINES]
-                ws_d = wb[config.SHEET_DEVICES]
+                ws_d = wb["Devices"]
                 m_rows = list(ws_m.iter_rows(values_only=True))
                 d_rows = list(ws_d.iter_rows(values_only=True))
                 if len(m_rows) <= 1 and len(d_rows) > 1:
@@ -258,6 +246,25 @@ class ExcelDatabase:
                         ws_m.append(mac_row)
                         changed = True
                     self._auto_fit_columns(ws_m)
+
+            # Permanently remove obsolete sheets
+            obsolete = ["Devices", "Notifications"]
+            for obs in obsolete:
+                if obs in wb.sheetnames:
+                    wb.remove(wb[obs])
+                    changed = True
+                    logger.info(f"Removed obsolete legacy sheet '{obs}'.")
+
+            # Enforce clean sheet order: Claims first, then Machines, Activity_Log, Settings
+            desired_order = [config.SHEET_CLAIMS, config.SHEET_MACHINES, config.SHEET_ACTIVITY_LOG, config.SHEET_SETTINGS]
+            current_sheets = {ws.title: ws for ws in wb.worksheets}
+            ordered = [current_sheets[t] for t in desired_order if t in current_sheets]
+            for ws in wb.worksheets:
+                if ws not in ordered:
+                    ordered.append(ws)
+            if [ws.title for ws in wb.worksheets] != [ws.title for ws in ordered]:
+                wb._sheets = ordered
+                changed = True
 
             if changed:
                 self._save_workbook(wb)
@@ -651,6 +658,9 @@ class ExcelDatabase:
                 if not wb:
                     return False, "Could not open Google Drive database workbook."
 
+                if config.SHEET_DEVICES not in wb.sheetnames:
+                    return False, f"Sheet '{config.SHEET_DEVICES}' does not exist (migrated to Machines)."
+
                 ws = wb[config.SHEET_DEVICES]
                 headers = [cell.value for cell in ws[1]]
                 device_id = device_data.get("Device_ID")
@@ -698,6 +708,9 @@ class ExcelDatabase:
                 wb = self._load_workbook(data_only=False)
                 if not wb:
                     return False, "Could not open Google Drive database."
+
+                if config.SHEET_DEVICES not in wb.sheetnames:
+                    return False, f"Sheet '{config.SHEET_DEVICES}' does not exist (migrated to Machines)."
 
                 ws = wb[config.SHEET_DEVICES]
                 target_row = None
@@ -767,7 +780,7 @@ class ExcelDatabase:
             count = 0
             try:
                 wb = self._load_workbook(data_only=False)
-                if not wb:
+                if not wb or config.SHEET_NOTIFICATIONS not in wb.sheetnames:
                     return 0
                 ws = wb[config.SHEET_NOTIFICATIONS]
                 headers = [cell.value for cell in ws[1]]
@@ -796,7 +809,7 @@ class ExcelDatabase:
         with db_lock:
             try:
                 wb = self._load_workbook(data_only=False)
-                if not wb:
+                if not wb or config.SHEET_NOTIFICATIONS not in wb.sheetnames:
                     return False
                 ws = wb[config.SHEET_NOTIFICATIONS]
                 headers = [cell.value for cell in ws[1]]
@@ -825,7 +838,7 @@ class ExcelDatabase:
             updated_count = 0
             try:
                 wb = self._load_workbook(data_only=False)
-                if not wb:
+                if not wb or config.SHEET_NOTIFICATIONS not in wb.sheetnames:
                     return 0
                 ws = wb[config.SHEET_NOTIFICATIONS]
                 headers = [cell.value for cell in ws[1]]
