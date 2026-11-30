@@ -19,14 +19,14 @@ for directory in [CREDENTIALS_DIR, DATA_DIR, REPORTS_DIR, ASSETS_DIR]:
     directory.mkdir(parents=True, exist_ok=True)
 
 # Application Metadata
-APP_NAME = "EquipGuard Warranty Manager"
-APP_SUBTITLE = "Enterprise Device Warranty Management & Notification System"
-APP_VERSION = "1.0.0"
+APP_NAME = "EquipGuard Claim & License Manager"
+APP_SUBTITLE = "Enterprise Warranty Claim Tracking & Software License Management System"
+APP_VERSION = "2.0.0"
 
 # Database Configuration
 EXCEL_FILENAME = "Device_Warranty_Database.xlsx"
 LOCAL_DB_PATH = DATA_DIR / EXCEL_FILENAME
-GOOGLE_DRIVE_FOLDER_NAME = "Device_Warranty_System"
+GOOGLE_DRIVE_FOLDER_NAME = "Warranty_Claim_System"
 
 # Google Drive Service Account Credentials Path
 SERVICE_ACCOUNT_FILE = CREDENTIALS_DIR / "service_account.json"
@@ -122,6 +122,9 @@ FIREBASE_APP_ID = _load_secret("FIREBASE_APP_ID", "1:131012675015:web:57a73f89a5
 FIREBASE_MEASUREMENT_ID = _load_secret("FIREBASE_MEASUREMENT_ID", "G-V7WQEFKEHN")
 FIREBASE_SERVICE_ACCOUNT_FILE = CREDENTIALS_DIR / "firebase_admin.json"
 
+# Google Drive Cloud Database File ID (Optional override, defaults to existing shared file)
+GOOGLE_DRIVE_FILE_ID = _load_secret("GOOGLE_DRIVE_FILE_ID", "1GdiVLrnV38NvpQMziTDbUGtgDn3vZIcO")
+
 def get_firebase_config() -> dict:
     return {
         "apiKey": FIREBASE_WEB_API_KEY,
@@ -177,11 +180,67 @@ MILESTONE_URGENCY = {
     0: "critical"
 }
 
+# Claim Management & 14-Day SLA Configuration
+CLAIM_SLA_DAYS = 14
+CLAIM_STATUSES = [
+    "Pending",
+    "Processing",
+    "Completed",
+    "Rejected",
+    "Cancelled"
+]
+
+MACHINE_CATEGORIES = [
+    "Laptop",
+    "Desktop",
+    "Workstation",
+    "Server",
+    "POS Terminal",
+    "Monitor",
+    "Printer",
+    "Router / Network",
+    "Other"
+]
+
 # Excel Database Sheets
+SHEET_CLAIMS = "Claims"
+SHEET_MACHINES = "Machines"
 SHEET_DEVICES = "Devices"
 SHEET_NOTIFICATIONS = "Notifications"
 SHEET_ACTIVITY_LOG = "Activity_Log"
 SHEET_SETTINGS = "Settings"
+
+CLAIM_COLUMNS = [
+    "Claim_ID",
+    "Customer_Name",
+    "Customer_Contact",
+    "Machine_Name",
+    "Serial_Number",
+    "Claim_Date",
+    "Deadline_Date",
+    "Courier_Details",
+    "Claim_Status",
+    "Completed_Date",
+    "Remarks",
+    "Created_At",
+    "Updated_At"
+]
+
+MACHINE_COLUMNS = [
+    "Machine_ID",
+    "Machine_Name",
+    "Category",
+    "Brand",
+    "Model_Number",
+    "Serial_Number",
+    "Customer_Location",
+    "Windows_Key",
+    "Office_Key",
+    "Purchase_Date",
+    "Notes",
+    "Created_At",
+    "Updated_At"
+]
 
 DEVICE_COLUMNS = [
     "Device_ID",

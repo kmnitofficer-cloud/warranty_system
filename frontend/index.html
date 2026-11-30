@@ -6,8 +6,8 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <title>EquipGuard - Enterprise Warranty & Asset Management</title>
-  <link rel="stylesheet" href="style.css?v=2.4.0">
+  <title>EquipGuard - Enterprise Warranty Claims & Machine License Center</title>
+  <link rel="stylesheet" href="style.css?v=3.0.0">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -31,7 +31,7 @@
           <path d="M20 23.5L23 26.5L28.5 20.5" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         <h1 class="login-title">EquipGuard</h1>
-        <p class="login-subtitle">Enterprise Device Warranty & Asset Intelligence</p>
+        <p class="login-subtitle">Warranty Claims & Machine License Intelligence</p>
       </div>
 
       <div id="login-alert" class="alert-box alert-danger" style="display: none; margin-bottom: 16px;"></div>
@@ -79,10 +79,10 @@
             </div>
             <div class="sidebar-title">
               <h1>EquipGuard</h1>
-              <p>Warranty Center</p>
+              <p>Claims & Licenses</p>
             </div>
           </div>
-          <button type="button" id="btn-toggle-sidebar" class="sidebar-toggle-btn" title="Toggle Sidebar (Collapse / Expand)">
+          <button type="button" id="btn-toggle-sidebar" class="sidebar-toggle-btn" title="Toggle Sidebar">
             <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"/>
             </svg>
@@ -90,31 +90,39 @@
         </div>
 
         <nav class="sidebar-nav">
-          <div class="nav-section-title">Main Menu</div>
+          <div class="nav-section-title">Main Navigation</div>
+          
+          <!-- 1. Dashboard -->
           <div class="nav-item active" data-tab="dashboard" title="Dashboard">
             <span class="nav-icon">
               <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
             </span>
             <span class="nav-label">Dashboard</span>
           </div>
-          <div class="nav-item" data-tab="devices" title="Device Inventory">
+
+          <!-- 2. Warranty Claims (14-Day SLA) -->
+          <div class="nav-item" data-tab="claims" title="Warranty Claims">
+            <span class="nav-icon">
+              <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+            </span>
+            <span class="nav-label">Warranty Claims</span>
+            <span id="sidebar-overdue-badge" class="nav-badge badge-overdue-pill" style="display: none;">0</span>
+          </div>
+
+          <!-- 3. Machines & Licenses -->
+          <div class="nav-item" data-tab="machines" title="Machines & Licenses">
             <span class="nav-icon">
               <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
             </span>
-            <span class="nav-label">Device Inventory</span>
+            <span class="nav-label">Machines & Keys</span>
           </div>
-          <div class="nav-item" data-tab="warranties" title="Warranty Center">
-            <span class="nav-icon">
-              <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
-            </span>
-            <span class="nav-label">Warranty Center</span>
-            <span id="sidebar-expiring-badge" class="nav-badge" style="display: none;">0</span>
-          </div>
-          <div class="nav-item" data-tab="reports" title="Reports & Analytics">
+
+          <!-- 4. Reports & Export -->
+          <div class="nav-item" data-tab="reports" title="Reports & Export">
             <span class="nav-icon">
               <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
             </span>
-            <span class="nav-label">Reports & Analytics</span>
+            <span class="nav-label">Reports & Export</span>
           </div>
         </nav>
 
@@ -127,7 +135,7 @@
             </div>
             <div class="user-info">
               <div id="sidebar-user-name" class="user-name">Administrator</div>
-              <div id="sidebar-user-role" class="user-role">IT Operations</div>
+              <div id="sidebar-user-role" class="user-role">Claims Specialist</div>
             </div>
             <button class="btn-logout" id="btn-logout" title="Sign Out">
               <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
@@ -146,7 +154,7 @@
               <svg class="search-icon" width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
               </svg>
-              <input type="text" id="global-search-input" class="search-input" placeholder="Search devices by serial #, name, or model...">
+              <input type="text" id="global-search-input" class="search-input" placeholder="Search claims by ID, customer, serial #, or machines...">
               <kbd class="search-kbd">Ctrl K</kbd>
 
               <!-- Live Search Quick Results Dropdown -->
@@ -183,224 +191,230 @@
               <!-- Notifications Dropdown / Drawer -->
               <div id="notification-drawer" class="notification-drawer">
                 <div class="notif-header">
-                  <span class="notif-title">Warranty Alerts</span>
+                  <span class="notif-title">Warranty & Claim Alerts</span>
                   <button type="button" id="btn-mark-all-read" class="notif-mark-all-btn">Mark all read</button>
                 </div>
                 <div id="notif-items-list" class="notif-list">
-                  <div style="padding: 24px; text-align: center; color: var(--text-muted); font-size: 13px;">No unread notifications.</div>
+                  <div style="padding: 24px; text-align: center; color: var(--text-muted); font-size: 13px;">No unread alerts.</div>
                 </div>
               </div>
             </div>
 
-            <!-- Export Reports Dropdown -->
-            <div style="position: relative;">
-              <button type="button" id="btn-header-export" class="btn-secondary" title="Export Inventory & Warranty Reports">
-                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                <span>Export</span>
-              </button>
-            </div>
+            <!-- Export Hub Button -->
+            <button type="button" id="btn-header-export" class="btn-secondary" onclick="switchTab('reports')" title="Export Reports & Data">
+              <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+              <span>Export</span>
+            </button>
 
-            <!-- "+ Add Device" Button -->
-            <button type="button" id="btn-header-add-device" class="btn-primary" onclick="openAddDeviceModal()">
+            <!-- "+ New Claim" Button -->
+            <button type="button" id="btn-header-add-claim" class="btn-primary" onclick="openAddClaimModal()">
               <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-              <span>Add Device</span>
+              <span>+ New Claim</span>
+            </button>
+
+            <!-- "+ Machine" Button -->
+            <button type="button" id="btn-header-add-machine" class="btn-secondary" onclick="openAddMachineModal()">
+              <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+              <span>+ Machine</span>
             </button>
           </div>
         </header>
 
-        <!-- Dynamic Page Content -->
+        <!-- Dynamic Page Content Body -->
         <div class="page-body">
 
-          <!-- Action Required Alert Banner -->
+          <!-- Action Required Overdue SLA Banner (Appears when claims exceed 14 days) -->
           <div id="action-alert-banner" class="action-alert-banner" style="display: none;">
             <div class="action-alert-left">
               <svg class="alert-pulse-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
               </svg>
-              <span id="action-alert-text" class="action-alert-text">3 warranties expired, 1 expiring soon</span>
+              <span id="action-alert-text" class="action-alert-text">Warranty claims exceed the 14-day handling SLA period!</span>
             </div>
             <div class="action-alert-right">
-              <button type="button" class="btn-review-now" onclick="switchTab('warranties')">Review Now</button>
+              <button type="button" class="btn-review-now" onclick="switchTab('claims'); setClaimsFilterStatus('overdue');">Review Overdue Claims</button>
               <button type="button" class="btn-dismiss-alert" onclick="dismissActionAlert()" title="Dismiss">&times;</button>
             </div>
           </div>
 
-          <!-- TAB 1: EXECUTIVE DASHBOARD -->
+          <!-- =================================================================
+               TAB 1: EXECUTIVE DASHBOARD
+               ================================================================= -->
           <section id="tab-dashboard" class="tab-content">
             <div class="page-header">
               <div class="page-title-row">
                 <div>
-                  <h2 class="page-title">Executive Dashboard</h2>
-                  <p class="page-subtitle">Real-time warranty status distribution, upcoming expirations, and recent audit activity.</p>
+                  <h2 class="page-title">Warranty Claims & Assets Dashboard</h2>
+                  <p class="page-subtitle">14-day claim resolution SLA tracking, active hardware inventory, and license management.</p>
                 </div>
 
-                <!-- Warranty Health Score Gauge Pill -->
-                <div id="fleet-health-score-card" style="display: flex; align-items: center; gap: 14px; background: var(--bg-card); border: 1px solid var(--border-subtle); padding: 8px 18px; border-radius: var(--radius-card); box-shadow: var(--shadow-sm);">
+                <!-- 14-Day SLA Health Score Gauge -->
+                <div id="sla-health-card" style="display: flex; align-items: center; gap: 14px; background: var(--bg-card); border: 1px solid var(--border-subtle); padding: 8px 18px; border-radius: var(--radius-card); box-shadow: var(--shadow-sm);">
                   <div style="position: relative; width: 44px; height: 44px;">
                     <svg width="44" height="44" viewBox="0 0 36 36" style="transform: rotate(-90deg);">
                       <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="var(--bg-card-subtle)" stroke-width="3.5" />
-                      <path id="health-score-circle" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#10B981" stroke-width="3.5" stroke-dasharray="100, 100" stroke-dashoffset="25" stroke-linecap="round" style="transition: stroke-dashoffset 800ms ease;" />
+                      <path id="health-score-circle" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#10B981" stroke-width="3.5" stroke-dasharray="100, 100" stroke-dashoffset="0" stroke-linecap="round" style="transition: stroke-dashoffset 800ms ease;" />
                     </svg>
-                    <div id="health-score-label" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: var(--text-primary);">75%</div>
+                    <div id="health-score-label" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: var(--text-primary);">100%</div>
                   </div>
                   <div>
-                    <div style="font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em;">Fleet Health Score</div>
-                    <div id="health-score-status" style="font-size: 13.5px; font-weight: 700; color: #10B981;">Good Condition</div>
+                    <div style="font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em;">14-Day SLA Compliance</div>
+                    <div id="health-score-status" style="font-size: 13.5px; font-weight: 700; color: #10B981;">All Claims On Time</div>
                   </div>
                 </div>
               </div>
             </div>
 
-            <!-- 5 Summary KPI Cards with Sparklines -->
+            <!-- 5 Summary KPI Cards -->
             <div class="metrics-grid">
-              <!-- KPI 1: Total Devices -->
-              <div class="metric-card">
+              <!-- KPI 1: Total Claims -->
+              <div class="metric-card" onclick="switchTab('claims'); setClaimsFilterStatus('all');" style="cursor: pointer;">
                 <div class="metric-card-top">
-                  <span class="metric-label">Total Devices</span>
+                  <span class="metric-label">Total Claims</span>
                   <div class="metric-icon-box metric-icon-blue">
-                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
                   </div>
                 </div>
                 <div class="metric-middle">
-                  <div id="metric-total-devices" class="metric-value">0</div>
+                  <div id="metric-total-claims" class="metric-value">0</div>
                   <svg class="metric-sparkline" viewBox="0 0 80 30" fill="none">
                     <path d="M2 24 Q 20 8, 40 16 T 78 6" stroke="#2563EB" stroke-width="2.5" stroke-linecap="round"/>
                   </svg>
                 </div>
-                <div class="metric-meta">Across 9 office categories</div>
+                <div class="metric-meta">All logged warranty claims</div>
               </div>
 
-              <!-- KPI 2: Active Warranties -->
-              <div class="metric-card">
+              <!-- KPI 2: Pending Claims -->
+              <div class="metric-card" onclick="switchTab('claims'); setClaimsFilterStatus('Pending');" style="cursor: pointer;">
                 <div class="metric-card-top">
-                  <span class="metric-label">Active Warranties</span>
-                  <div class="metric-icon-box metric-icon-green">
-                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                  <span class="metric-label">Pending Claims</span>
+                  <div class="metric-icon-box metric-icon-amber">
+                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                   </div>
                 </div>
                 <div class="metric-middle">
-                  <div id="metric-active-warranties" class="metric-value">0</div>
+                  <div id="metric-pending-claims" class="metric-value" style="color: var(--warning);">0</div>
                   <svg class="metric-sparkline" viewBox="0 0 80 30" fill="none">
-                    <path d="M2 22 Q 22 24, 42 12 T 78 4" stroke="#10B981" stroke-width="2.5" stroke-linecap="round"/>
+                    <path d="M2 20 Q 22 10, 44 18 T 78 12" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round"/>
                   </svg>
                 </div>
-                <div id="metric-active-percent" class="metric-meta metric-trend-up">0% active coverage</div>
+                <div class="metric-meta">Awaiting processing or technician</div>
               </div>
 
-              <!-- KPI 3: Expiring Soon (Amber Accent Top) -->
-              <div class="metric-card metric-card-expiring">
+              <!-- KPI 3: Overdue Claims (>14 Days) - Red Accent -->
+              <div class="metric-card metric-card-expired" onclick="switchTab('claims'); setClaimsFilterStatus('overdue');" style="cursor: pointer;">
                 <div class="metric-card-top">
-                  <span class="metric-label">Expiring Soon</span>
-                  <div class="metric-icon-box metric-icon-amber">
+                  <span class="metric-label" style="color: var(--danger); font-weight: 700;">Overdue Claims (&gt;14d)</span>
+                  <div class="metric-icon-box metric-icon-red">
                     <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
                   </div>
                 </div>
                 <div class="metric-middle">
-                  <div id="metric-expiring-soon" class="metric-value" style="color: var(--warning);">0</div>
+                  <div id="metric-overdue-claims" class="metric-value" style="color: var(--danger);">0</div>
                   <svg class="metric-sparkline" viewBox="0 0 80 30" fill="none">
-                    <path d="M2 8 Q 20 22, 44 14 T 78 18" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round"/>
+                    <path d="M2 18 Q 22 6, 48 24 T 78 4" stroke="#EF4444" stroke-width="2.5" stroke-linecap="round"/>
                   </svg>
                 </div>
-                <div class="metric-meta">Within next 30 days</div>
+                <div class="metric-meta" style="color: var(--danger); font-weight: 600;">Immediate action required</div>
               </div>
 
-              <!-- KPI 4: Expired Warranties (Red Accent Top) -->
-              <div class="metric-card metric-card-expired">
+              <!-- KPI 4: Completed Claims -->
+              <div class="metric-card" onclick="switchTab('claims'); setClaimsFilterStatus('Completed');" style="cursor: pointer;">
                 <div class="metric-card-top">
-                  <span class="metric-label">Expired Warranties</span>
-                  <div class="metric-icon-box metric-icon-red">
-                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+                  <span class="metric-label">Completed Claims</span>
+                  <div class="metric-icon-box metric-icon-green">
+                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                   </div>
                 </div>
                 <div class="metric-middle">
-                  <div id="metric-expired-warranties" class="metric-value" style="color: var(--danger);">0</div>
+                  <div id="metric-completed-claims" class="metric-value" style="color: var(--success);">0</div>
                   <svg class="metric-sparkline" viewBox="0 0 80 30" fill="none">
-                    <path d="M2 18 Q 22 10, 48 20 T 78 24" stroke="#EF4444" stroke-width="2.5" stroke-linecap="round"/>
+                    <path d="M2 22 Q 22 24, 42 12 T 78 4" stroke="#10B981" stroke-width="2.5" stroke-linecap="round"/>
                   </svg>
                 </div>
-                <div class="metric-meta">Renewal required</div>
+                <div id="metric-resolution-rate" class="metric-meta metric-trend-up">100% resolution rate</div>
               </div>
 
-              <!-- KPI 5: Warranty Alerts -->
-              <div class="metric-card">
+              <!-- KPI 5: Registered Machines & Licenses -->
+              <div class="metric-card" onclick="switchTab('machines');" style="cursor: pointer;">
                 <div class="metric-card-top">
-                  <span class="metric-label">Warranty Alerts</span>
+                  <span class="metric-label">Machines & Licenses</span>
                   <div class="metric-icon-box metric-icon-purple">
-                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
                   </div>
                 </div>
                 <div class="metric-middle">
-                  <div id="metric-unread-notifs" class="metric-value">0</div>
+                  <div id="metric-total-machines" class="metric-value">0</div>
                   <svg class="metric-sparkline" viewBox="0 0 80 30" fill="none">
                     <path d="M2 14 Q 26 6, 50 20 T 78 8" stroke="#8B5CF6" stroke-width="2.5" stroke-linecap="round"/>
                   </svg>
                 </div>
-                <div class="metric-meta">Unread notifications</div>
+                <div id="metric-license-summary" class="metric-meta">0 Windows & 0 Office keys</div>
               </div>
             </div>
 
             <!-- Charts & Visual Analytics Grid -->
             <div class="dashboard-split-grid">
-              <!-- Chart 1: Donut with Centered Total -->
+              <!-- Chart 1: Claim Status Distribution -->
               <div class="card">
                 <div class="card-header">
                   <div>
-                    <h3 class="card-title">Warranty Status Distribution</h3>
-                    <p class="card-subtitle">Active, Expiring Soon (≤30d), and Expired breakdown</p>
+                    <h3 class="card-title">Warranty Claim Status Distribution</h3>
+                    <p class="card-subtitle">Pending, Processing, Completed, and Overdue breakdown</p>
                   </div>
                 </div>
                 <div class="card-body">
                   <div class="chart-wrapper">
-                    <canvas id="chart-warranty-status"></canvas>
+                    <canvas id="chart-claim-status"></canvas>
                   </div>
                 </div>
               </div>
 
-              <!-- Chart 2: Gradient Bar Chart -->
+              <!-- Chart 2: Machines by Category & License Keys -->
               <div class="card">
                 <div class="card-header">
                   <div>
-                    <h3 class="card-title">Devices by Category</h3>
-                    <p class="card-subtitle">Equipment breakdown across office categories</p>
+                    <h3 class="card-title">Hardware Machines & Software Keys</h3>
+                    <p class="card-subtitle">Machine categories and license coverage (Windows & Office)</p>
                   </div>
                 </div>
                 <div class="card-body">
                   <div class="chart-wrapper">
-                    <canvas id="chart-devices-category"></canvas>
+                    <canvas id="chart-machines-category"></canvas>
                   </div>
                 </div>
               </div>
             </div>
 
-            <!-- Split Grid 2: Upcoming Expirations & System Activity -->
+            <!-- Split Grid 2: Urgent / Active Claims & System Activity -->
             <div class="dashboard-split-grid">
-              <!-- Upcoming Expirations with Urgency Progress Bar -->
+              <!-- Urgent & Active Warranty Claims with 14-Day SLA Countdown -->
               <div class="card">
                 <div class="card-header">
                   <div>
-                    <h3 class="card-title">Upcoming Warranty Expirations</h3>
-                    <p class="card-subtitle">Urgent equipment requiring immediate renewal</p>
+                    <h3 class="card-title">Active & Overdue Claims (14-Day SLA)</h3>
+                    <p class="card-subtitle">Claims requiring action, courier dispatch, or closing</p>
                   </div>
                   <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
-                    <button type="button" class="btn-secondary upcoming-filter-btn active" data-filter="all" style="padding: 3px 8px; font-size: 11px;">All</button>
-                    <button type="button" class="btn-secondary upcoming-filter-btn" data-filter="soon" style="padding: 3px 8px; font-size: 11px;">Expiring</button>
-                    <button type="button" class="btn-secondary upcoming-filter-btn" data-filter="expired" style="padding: 3px 8px; font-size: 11px;">Expired</button>
-                    <button type="button" class="btn-secondary" style="padding: 3px 10px; font-size: 11px; margin-left: 2px;" onclick="switchTab('warranties')">View All</button>
+                    <button type="button" class="btn-secondary active-claim-filter active" data-filter="all" style="padding: 3px 8px; font-size: 11px;">All Active</button>
+                    <button type="button" class="btn-secondary active-claim-filter" data-filter="overdue" style="padding: 3px 8px; font-size: 11px; color: var(--danger);">Overdue</button>
+                    <button type="button" class="btn-secondary active-claim-filter" data-filter="due_soon" style="padding: 3px 8px; font-size: 11px; color: var(--warning);">Due Soon</button>
+                    <button type="button" class="btn-secondary" style="padding: 3px 10px; font-size: 11px; margin-left: 2px;" onclick="switchTab('claims')">View All Claims</button>
                   </div>
                 </div>
                 <div class="card-body" style="padding: 16px;">
-                  <div id="upcoming-expirations-list" class="expiring-list">
-                    <!-- Populated dynamically with progress bars -->
+                  <div id="urgent-claims-list" class="expiring-list">
+                    <!-- Populated dynamically with 14-day countdowns -->
                   </div>
                 </div>
               </div>
 
-              <!-- Recent Activity Connected Timeline -->
+              <!-- Recent Activity Audit Log -->
               <div class="card">
                 <div class="card-header">
                   <div>
                     <h3 class="card-title">Recent System Activity</h3>
-                    <p class="card-subtitle">Audit log of inventory additions, updates and alerts</p>
+                    <p class="card-subtitle">Audit trail of claims, machines, licenses, and authentication</p>
                   </div>
                 </div>
                 <div class="card-body" style="padding: 20px;">
@@ -412,189 +426,247 @@
             </div>
           </section>
 
-          <!-- TAB 2: DEVICE INVENTORY MANAGEMENT -->
-          <section id="tab-devices" class="tab-content" style="display: none;">
+          <!-- =================================================================
+               TAB 2: WARRANTY CLAIM MANAGEMENT (14-DAY SLA TRACKING)
+               ================================================================= -->
+          <section id="tab-claims" class="tab-content" style="display: none;">
             <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px;">
               <div>
-                <h2 class="page-title">Device Inventory</h2>
-                <p class="page-subtitle">Add, edit, inspect, and manage enterprise hardware devices and warranties.</p>
+                <h2 class="page-title">Warranty Claim Management</h2>
+                <p class="page-subtitle">Track customer warranty claims within the 14-day SLA handling period with courier details and resolution statuses.</p>
               </div>
-              <button type="button" class="btn-primary" onclick="openAddDeviceModal()">
-                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-                <span>Register New Device</span>
-              </button>
-            </div>
-
-            <!-- Filter and Search Toolbar -->
-            <div class="filter-bar">
-              <div class="filter-controls-left">
-                <select id="device-filter-category" class="filter-select">
-                  <option value="all">All Categories</option>
-                  <option value="Laptop">Laptop</option>
-                  <option value="Desktop">Desktop</option>
-                  <option value="Printer">Printer</option>
-                  <option value="Monitor">Monitor</option>
-                  <option value="Router">Router</option>
-                  <option value="CCTV">CCTV</option>
-                  <option value="UPS">UPS</option>
-                  <option value="Mobile Phone">Mobile Phone</option>
-                  <option value="Other">Other</option>
-                </select>
-
-                <select id="device-filter-department" class="filter-select">
-                  <option value="all">All Departments</option>
-                  <option value="IT">IT</option>
-                  <option value="Finance">Finance</option>
-                  <option value="Human Resources">Human Resources</option>
-                  <option value="Operations">Operations</option>
-                  <option value="Sales & Marketing">Sales & Marketing</option>
-                  <option value="Customer Support">Customer Support</option>
-                  <option value="Executive">Executive</option>
-                  <option value="Warehouse">Warehouse</option>
-                  <option value="Legal">Legal</option>
-                </select>
-
-                <select id="device-filter-status" class="filter-select">
-                  <option value="all">All Warranty Statuses</option>
-                  <option value="Active">Active</option>
-                  <option value="Expiring Soon">Expiring Soon</option>
-                  <option value="Expired">Expired</option>
-                </select>
-              </div>
-
-              <div style="font-size: 13px; color: var(--text-muted);">
-                Showing <span id="devices-count-label" style="font-weight: 600; color: var(--text-primary);">0</span> devices
+              <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                <button type="button" class="btn-secondary" onclick="exportClaimsFiltered('excel')">
+                  <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                  <span>Export Excel</span>
+                </button>
+                <button type="button" class="btn-secondary" onclick="exportClaimsFiltered('pdf')">
+                  <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                  <span>Export PDF</span>
+                </button>
+                <button type="button" class="btn-primary" onclick="openAddClaimModal()">
+                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                  <span>+ New Warranty Claim</span>
+                </button>
               </div>
             </div>
 
-            <!-- Devices Table -->
+            <!-- Date Range & Search Filter Toolbar -->
+            <div class="filter-bar" style="flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
+              <!-- Date Range Filter -->
+              <div class="date-range-filter-box" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span style="font-size: 12.5px; font-weight: 600; color: var(--text-muted);">Claim Date:</span>
+                <input type="date" id="claim-filter-start-date" class="form-control" style="width: auto; padding: 6px 10px; font-size: 13px;" title="Start Date">
+                <span style="font-size: 12px; color: var(--text-muted);">to</span>
+                <input type="date" id="claim-filter-end-date" class="form-control" style="width: auto; padding: 6px 10px; font-size: 13px;" title="End Date">
+                <button type="button" class="btn-secondary" style="padding: 6px 12px; font-size: 12.5px;" onclick="applyClaimsDateFilter()">Filter</button>
+                <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 12.5px;" onclick="resetClaimsDateFilter()">Reset</button>
+              </div>
+
+              <!-- Quick Status Buttons -->
+              <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                <button type="button" class="btn-secondary claim-quick-filter active" data-claim-status="all">All</button>
+                <button type="button" class="btn-secondary claim-quick-filter" data-claim-status="Pending">Pending</button>
+                <button type="button" class="btn-secondary claim-quick-filter" data-claim-status="Processing">Processing</button>
+                <button type="button" class="btn-secondary claim-quick-filter" data-claim-status="Completed">Completed</button>
+                <button type="button" class="btn-secondary claim-quick-filter" data-claim-status="overdue" style="border-color: rgba(239, 68, 68, 0.4); color: var(--danger);">⚠️ Overdue (&gt;14d)</button>
+                <button type="button" class="btn-secondary claim-quick-filter" data-claim-status="due_soon" style="border-color: rgba(245, 158, 11, 0.4); color: var(--warning);">⏱️ Due Soon (≤3d)</button>
+              </div>
+
+              <div style="margin-left: auto; font-size: 13px; color: var(--text-muted);">
+                Showing <span id="claims-count-label" style="font-weight: 600; color: var(--text-primary);">0</span> claims
+              </div>
+            </div>
+
+            <!-- Claims Table -->
             <div class="table-responsive">
-              <table class="data-table">
+              <table class="data-table" id="claims-table">
                 <thead>
                   <tr>
-                    <th>Device</th>
-                    <th>Category</th>
+                    <th>Claim ID</th>
+                    <th>Customer Name & Contact</th>
+                    <th>Machine Name / Model</th>
                     <th>Serial Number</th>
-                    <th>Assigned To</th>
-                    <th>Department</th>
-                    <th>Warranty Expiration</th>
-                    <th>Status</th>
+                    <th>Claim Date</th>
+                    <th>14-Day SLA / Remaining</th>
+                    <th>Courier Details</th>
+                    <th>Claim Status</th>
                     <th style="text-align: right;">Actions</th>
                   </tr>
                 </thead>
-                <tbody id="devices-table-body">
+                <tbody id="claims-table-body">
                   <!-- Populated dynamically -->
                 </tbody>
               </table>
             </div>
           </section>
 
-          <!-- TAB 3: WARRANTY CENTER -->
-          <section id="tab-warranties" class="tab-content" style="display: none;">
-            <div class="page-header">
-              <h2 class="page-title">Warranty Management Center</h2>
-              <p class="page-subtitle">Dedicated horizon tracking, countdown monitors, and warranty renewals.</p>
-            </div>
-
-            <!-- Quick Horizon Filters -->
-            <div style="display: flex; gap: 10px; margin-bottom: 24px; flex-wrap: wrap;">
-              <button type="button" class="btn-secondary warranty-quick-filter active" data-filter="all">All Warranties</button>
-              <button type="button" class="btn-secondary warranty-quick-filter" data-filter="7">Expiring within 7 Days</button>
-              <button type="button" class="btn-secondary warranty-quick-filter" data-filter="30">Expiring within 30 Days</button>
-              <button type="button" class="btn-secondary warranty-quick-filter" data-filter="expired">Expired Warranties</button>
-              <button type="button" class="btn-secondary warranty-quick-filter" data-filter="active">Healthy / Active</button>
-            </div>
-
-            <!-- Warranties Table -->
-            <div class="table-responsive">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Device</th>
-                    <th>Serial #</th>
-                    <th>Assigned User</th>
-                    <th>Warranty Period</th>
-                    <th>Countdown / Remaining</th>
-                    <th>Status</th>
-                    <th style="text-align: right;">Action</th>
-                  </tr>
-                </thead>
-                <tbody id="warranties-table-body">
-                  <!-- Populated dynamically -->
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <!-- TAB 4: REPORTS & ANALYTICS -->
-          <section id="tab-reports" class="tab-content" style="display: none;">
+          <!-- =================================================================
+               TAB 3: MACHINE & SOFTWARE LICENSE KEY MANAGEMENT
+               ================================================================= -->
+          <section id="tab-machines" class="tab-content" style="display: none;">
             <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px;">
               <div>
-                <h2 class="page-title">Reports & Audit Analytics</h2>
-                <p class="page-subtitle">Export compliance audits, horizon analyses, and inventory spreadsheets.</p>
+                <h2 class="page-title">Machine & Software License Management</h2>
+                <p class="page-subtitle">Manage hardware machines, serial numbers, customer locations, and independent Windows and Microsoft Office product keys.</p>
               </div>
-              <div style="display: flex; gap: 10px;">
-                <button type="button" id="btn-export-excel" class="btn-secondary">
-                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                  <span>Export to Excel (.xlsx)</span>
+              <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                <button type="button" class="btn-secondary" onclick="exportMachinesFiltered('excel')">
+                  <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                  <span>Export Excel</span>
                 </button>
-                <button type="button" id="btn-export-pdf" class="btn-primary">
-                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                  <span>Export Audit Report (.pdf)</span>
+                <button type="button" class="btn-secondary" onclick="exportMachinesFiltered('pdf')">
+                  <svg width="15" height="15" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                  <span>Export PDF</span>
+                </button>
+                <button type="button" class="btn-primary" onclick="openAddMachineModal()">
+                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                  <span>+ Register Machine</span>
                 </button>
               </div>
             </div>
 
-            <!-- Expiration Horizon Metrics Grid -->
+            <!-- Filter Toolbar -->
+            <div class="filter-bar" style="flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
+              <div class="filter-controls-left" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                <select id="machine-filter-category" class="filter-select" onchange="renderMachinesTable()">
+                  <option value="all">All Categories</option>
+                  <option value="Laptop">Laptop</option>
+                  <option value="Desktop">Desktop</option>
+                  <option value="Server">Server</option>
+                  <option value="Workstation">Workstation</option>
+                  <option value="Printer">Printer</option>
+                  <option value="Monitor">Monitor</option>
+                  <option value="Tablet">Tablet</option>
+                  <option value="Other">Other</option>
+                </select>
+
+                <select id="machine-filter-license" class="filter-select" onchange="renderMachinesTable()">
+                  <option value="all">All Licenses</option>
+                  <option value="both">Both Windows & Office Keys</option>
+                  <option value="windows">Has Windows Key</option>
+                  <option value="office">Has Office Key</option>
+                  <option value="none">No License Keys</option>
+                </select>
+
+                <!-- Date Range for Machine Registration / Purchase -->
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <span style="font-size: 12px; color: var(--text-muted);">Purchased:</span>
+                  <input type="date" id="machine-filter-start-date" class="form-control" style="width: auto; padding: 6px 8px; font-size: 12.5px;">
+                  <span style="font-size: 12px; color: var(--text-muted);">-</span>
+                  <input type="date" id="machine-filter-end-date" class="form-control" style="width: auto; padding: 6px 8px; font-size: 12.5px;">
+                  <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 12px;" onclick="renderMachinesTable()">Filter</button>
+                  <button type="button" class="btn-secondary" style="padding: 6px 8px; font-size: 12px;" onclick="resetMachineDateFilter()">Reset</button>
+                </div>
+              </div>
+
+              <div style="margin-left: auto; font-size: 13px; color: var(--text-muted);">
+                Showing <span id="machines-count-label" style="font-weight: 600; color: var(--text-primary);">0</span> machines
+              </div>
+            </div>
+
+            <!-- Machines Table -->
+            <div class="table-responsive">
+              <table class="data-table" id="machines-table">
+                <thead>
+                  <tr>
+                    <th>Machine ID</th>
+                    <th>Machine Name / Model</th>
+                    <th>Serial Number</th>
+                    <th>Customer / Location</th>
+                    <th>Category</th>
+                    <th>Windows Product Key</th>
+                    <th>Office Product Key</th>
+                    <th>Purchase Date</th>
+                    <th style="text-align: right;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="machines-table-body">
+                  <!-- Populated dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- =================================================================
+               TAB 4: REPORTS & EXPORT CENTER
+               ================================================================= -->
+          <section id="tab-reports" class="tab-content" style="display: none;">
+            <div class="page-header">
+              <h2 class="page-title">Reports & Export Center</h2>
+              <p class="page-subtitle">Select datasets, apply date-range filters, and export enterprise Excel spreadsheets or executive PDF audit reports.</p>
+            </div>
+
+            <!-- Dedicated Export Panel Card -->
+            <div class="card" style="margin-bottom: 28px; padding: 24px; border: 1px solid var(--border-subtle); background: var(--bg-card);">
+              <h3 style="font-size: 16px; font-weight: 700; color: var(--text-primary); margin-bottom: 16px;">Export Configuration</h3>
+              
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; align-items: end;">
+                <!-- Dataset Selector -->
+                <div class="form-group">
+                  <label class="form-label" for="report-dataset-select">Select Dataset <span class="required">*</span></label>
+                  <select id="report-dataset-select" class="form-control">
+                    <option value="claims">Warranty Claims (14-Day SLA & Courier)</option>
+                    <option value="machines">Machines & Software License Keys</option>
+                  </select>
+                </div>
+
+                <!-- Start Date -->
+                <div class="form-group">
+                  <label class="form-label" for="report-export-start-date">From Date (Optional)</label>
+                  <input type="date" id="report-export-start-date" class="form-control">
+                </div>
+
+                <!-- End Date -->
+                <div class="form-group">
+                  <label class="form-label" for="report-export-end-date">To Date (Optional)</label>
+                  <input type="date" id="report-export-end-date" class="form-control">
+                </div>
+
+                <!-- Export Action Buttons -->
+                <div style="display: flex; gap: 10px;">
+                  <button type="button" class="btn-primary" style="flex: 1; justify-content: center; background: #10B981; border-color: #10B981;" onclick="triggerReportExport('excel')">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                    <span>Export Excel (.xlsx)</span>
+                  </button>
+                  <button type="button" class="btn-primary" style="flex: 1; justify-content: center;" onclick="triggerReportExport('pdf')">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                    <span>Export PDF Report</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Quick Presets -->
+              <div style="display: flex; gap: 8px; margin-top: 14px; align-items: center; flex-wrap: wrap;">
+                <span style="font-size: 12px; color: var(--text-muted);">Quick Presets:</span>
+                <button type="button" class="btn-secondary" style="padding: 3px 10px; font-size: 11.5px;" onclick="setReportDatePreset('all')">All Time</button>
+                <button type="button" class="btn-secondary" style="padding: 3px 10px; font-size: 11.5px;" onclick="setReportDatePreset('this_month')">This Month</button>
+                <button type="button" class="btn-secondary" style="padding: 3px 10px; font-size: 11.5px;" onclick="setReportDatePreset('last_30')">Last 30 Days</button>
+                <button type="button" class="btn-secondary" style="padding: 3px 10px; font-size: 11.5px;" onclick="setReportDatePreset('ytd')">Year to Date</button>
+              </div>
+            </div>
+
+            <!-- Summary KPI Grid for Reports -->
             <div class="metrics-grid" style="margin-bottom: 28px;">
               <div class="metric-card">
-                <div class="metric-label">Expiring This Month</div>
-                <div id="report-metric-this-month" class="metric-value">0</div>
-                <div class="metric-meta">Current calendar month</div>
+                <div class="metric-label">Claims Logged</div>
+                <div id="report-metric-total-claims" class="metric-value">0</div>
+                <div class="metric-meta">Across all time</div>
               </div>
               <div class="metric-card">
-                <div class="metric-label">Next 30 Days</div>
-                <div id="report-metric-30d" class="metric-value">0</div>
-                <div class="metric-meta">Critical milestone</div>
+                <div class="metric-label">Overdue Claims (&gt;14d)</div>
+                <div id="report-metric-overdue" class="metric-value" style="color: var(--danger);">0</div>
+                <div class="metric-meta">SLA breach</div>
               </div>
               <div class="metric-card">
-                <div class="metric-label">Next 60 Days</div>
-                <div id="report-metric-60d" class="metric-value">0</div>
-                <div class="metric-meta">Upcoming budget horizon</div>
+                <div class="metric-label">Hardware Machines</div>
+                <div id="report-metric-total-mac" class="metric-value">0</div>
+                <div class="metric-meta">Registered fleet</div>
               </div>
               <div class="metric-card">
-                <div class="metric-label">Next 90 Days</div>
-                <div id="report-metric-90d" class="metric-value">0</div>
-                <div class="metric-meta">Quarterly renewal cycle</div>
-              </div>
-            </div>
-
-            <!-- Analytics Charts Grid -->
-            <div class="dashboard-split-grid">
-              <div class="card">
-                <div class="card-header">
-                  <h3 class="card-title">Warranty Status by Department</h3>
-                </div>
-                <div class="card-body">
-                  <div class="chart-wrapper">
-                    <canvas id="chart-department-status"></canvas>
-                  </div>
-                </div>
-              </div>
-
-              <div class="card">
-                <div class="card-header">
-                  <h3 class="card-title">Asset Value & Coverage Overview</h3>
-                </div>
-                <div class="card-body" style="padding: 24px;">
-                  <div style="margin-bottom: 20px;">
-                    <div style="font-size: 13px; color: var(--text-muted);">Total Monitored Asset Value</div>
-                    <div id="report-total-asset-val" style="font-size: 36px; font-weight: 800; color: var(--primary);">$0.00</div>
-                  </div>
-                  <div style="font-size: 13.5px; line-height: 1.6; color: var(--text-muted);">
-                    All reports are formatted according to enterprise audit standards with date-stamped compliance logs, active warranty percentages, and serialized hardware verification.
-                  </div>
-                </div>
+                <div class="metric-label">Software License Keys</div>
+                <div id="report-metric-total-keys" class="metric-value" style="color: var(--primary);">0</div>
+                <div class="metric-meta">Windows & Office keys</div>
               </div>
             </div>
           </section>
@@ -605,175 +677,259 @@
   </div>
 
   <!-- =========================================================================
-       MODAL 1: ADD / EDIT DEVICE MODAL (All 17 fields preserved)
+       MODAL 1: WARRANTY CLAIM MODAL (Add / Edit Claim Form)
        ========================================================================= -->
-  <div id="device-modal" class="modal-backdrop">
+  <div id="claim-modal" class="modal-backdrop">
     <div class="modal-dialog">
       <div class="modal-header">
-        <h3 id="device-modal-title" class="modal-title">Register New Device</h3>
-        <button type="button" class="modal-close-btn" onclick="closeDeviceModal()">&times;</button>
+        <h3 id="claim-modal-title" class="modal-title">Create Warranty Claim</h3>
+        <button type="button" class="modal-close-btn" onclick="closeClaimModal()">&times;</button>
       </div>
 
-      <form id="device-form">
+      <form id="claim-form">
         <div class="modal-body">
-          <input type="hidden" id="form-is-edit" value="false">
+          <input type="hidden" id="form-claim-is-edit" value="false">
           
           <div class="form-grid">
-            <!-- 1. Device ID -->
+            <!-- 1. Claim ID -->
             <div class="form-group">
-              <label class="form-label" for="form-device-id">Device ID</label>
-              <input type="text" id="form-device-id" class="form-control" disabled placeholder="Automatically Generated">
-              <span class="form-help">Auto-assigned unique identifier.</span>
+              <label class="form-label" for="form-claim-id">Claim ID</label>
+              <input type="text" id="form-claim-id" class="form-control" disabled placeholder="Auto-generated (e.g. CLM-1001)">
+              <span class="form-help">Unique sequential claim tracking code.</span>
             </div>
 
-            <!-- 2. Device Name -->
+            <!-- 2. Customer Name -->
             <div class="form-group">
-              <label class="form-label" for="form-device-name">Device Name <span class="required">*</span></label>
-              <input type="text" id="form-device-name" class="form-control" placeholder="e.g. MacBook Pro 16 M3" required>
+              <label class="form-label" for="form-claim-customer-name">Customer Name <span class="required">*</span></label>
+              <input type="text" id="form-claim-customer-name" class="form-control" placeholder="e.g. Acme Corp / John Doe" required>
             </div>
 
-            <!-- 3. Category -->
+            <!-- 3. Customer Contact Details -->
             <div class="form-group">
-              <label class="form-label" for="form-category">Category <span class="required">*</span></label>
-              <select id="form-category" class="form-control" required>
-                <option value="Laptop">Laptop</option>
-                <option value="Desktop">Desktop</option>
-                <option value="Printer">Printer</option>
-                <option value="Monitor">Monitor</option>
-                <option value="Router">Router</option>
-                <option value="CCTV">CCTV</option>
-                <option value="UPS">UPS</option>
-                <option value="Mobile Phone">Mobile Phone</option>
-                <option value="Other">Other</option>
+              <label class="form-label" for="form-claim-customer-contact">Customer Contact Details <span class="required">*</span></label>
+              <input type="text" id="form-claim-customer-contact" class="form-control" placeholder="e.g. +1 555-0199 or user@example.com" required>
+              <span class="form-help">Phone number or email address.</span>
+            </div>
+
+            <!-- 4. Machine Name / Model -->
+            <div class="form-group">
+              <label class="form-label" for="form-claim-machine-name">Machine Name / Model <span class="required">*</span></label>
+              <input type="text" id="form-claim-machine-name" class="form-control" placeholder="e.g. Lenovo ThinkPad T14 Gen 4" required>
+            </div>
+
+            <!-- 5. Machine Serial Number -->
+            <div class="form-group">
+              <label class="form-label" for="form-claim-serial-number">Machine Serial Number <span class="required">*</span></label>
+              <input type="text" id="form-claim-serial-number" class="form-control" placeholder="e.g. PF-3XYZ99" required>
+              <span class="form-help">Hardware serial number.</span>
+            </div>
+
+            <!-- 6. Claim Date -->
+            <div class="form-group">
+              <label class="form-label" for="form-claim-date">Warranty Claim Date <span class="required">*</span></label>
+              <input type="date" id="form-claim-date" class="form-control" required onchange="recalculateClaimDeadline()">
+            </div>
+
+            <!-- 7. 14-Day SLA Deadline (Auto-Calculated Preview) -->
+            <div class="form-group">
+              <label class="form-label" for="form-claim-deadline">14-Day SLA Deadline</label>
+              <input type="text" id="form-claim-deadline" class="form-control" disabled placeholder="Calculated automatically (+14 days)">
+              <span class="form-help" style="color: var(--primary);">Resolution expected within 14 calendar days.</span>
+            </div>
+
+            <!-- 8. Claim Status -->
+            <div class="form-group">
+              <label class="form-label" for="form-claim-status">Claim Status <span class="required">*</span></label>
+              <select id="form-claim-status" class="form-control" required>
+                <option value="Pending">Pending</option>
+                <option value="Processing">Processing</option>
+                <option value="Completed">Completed</option>
+                <option value="Rejected">Rejected</option>
+                <option value="Cancelled">Cancelled</option>
               </select>
             </div>
 
-            <!-- 4. Brand -->
-            <div class="form-group">
-              <label class="form-label" for="form-brand">Brand</label>
-              <input type="text" id="form-brand" class="form-control" placeholder="e.g. Apple, Dell, HP, Cisco">
-            </div>
-
-            <!-- 5. Model Number -->
-            <div class="form-group">
-              <label class="form-label" for="form-model">Model Number</label>
-              <input type="text" id="form-model" class="form-control" placeholder="e.g. A2991, Latitude 5540">
-            </div>
-
-            <!-- 6. Serial Number -->
-            <div class="form-group">
-              <label class="form-label" for="form-serial">Serial Number <span class="required">*</span></label>
-              <input type="text" id="form-serial" class="form-control" placeholder="e.g. C02G87Y9MD6R" required>
-              <span class="form-help">Unique hardware serial number. Duplicate checked.</span>
-            </div>
-
-            <!-- 7. Assigned User -->
-            <div class="form-group">
-              <label class="form-label" for="form-user">Assigned Employee / User</label>
-              <input type="text" id="form-user" class="form-control" placeholder="e.g. Alex Mercer, Unassigned">
-            </div>
-
-            <!-- 8. Department -->
-            <div class="form-group">
-              <label class="form-label" for="form-department">Department / Location</label>
-              <select id="form-department" class="form-control">
-                <option value="IT">IT</option>
-                <option value="Finance">Finance</option>
-                <option value="Human Resources">Human Resources</option>
-                <option value="Operations">Operations</option>
-                <option value="Sales & Marketing">Sales & Marketing</option>
-                <option value="Customer Support">Customer Support</option>
-                <option value="Executive">Executive</option>
-                <option value="Warehouse">Warehouse</option>
-                <option value="Legal">Legal</option>
-              </select>
-            </div>
-
-            <!-- 9. Purchase Date -->
-            <div class="form-group">
-              <label class="form-label" for="form-purchase-date">Purchase Date</label>
-              <input type="date" id="form-purchase-date" class="form-control">
-            </div>
-
-            <!-- 10. Purchase Price -->
-            <div class="form-group">
-              <label class="form-label" for="form-price">Purchase Price ($)</label>
-              <input type="number" step="0.01" min="0" id="form-price" class="form-control" placeholder="0.00">
-            </div>
-
-            <!-- 11. Supplier -->
-            <div class="form-group">
-              <label class="form-label" for="form-supplier">Supplier / Vendor</label>
-              <input type="text" id="form-supplier" class="form-control" placeholder="e.g. CDW, Apple Business">
-            </div>
-
-            <!-- 12. Warranty Start Date -->
-            <div class="form-group">
-              <label class="form-label" for="form-warranty-start">Warranty Start Date <span class="required">*</span></label>
-              <input type="date" id="form-warranty-start" class="form-control" required onchange="recalculateDuration()">
-            </div>
-
-            <!-- 13. Warranty End Date -->
-            <div class="form-group">
-              <label class="form-label" for="form-warranty-end">Warranty End Date <span class="required">*</span></label>
-              <input type="date" id="form-warranty-end" class="form-control" required onchange="recalculateDuration()">
-            </div>
-
-            <!-- 14. Warranty Duration -->
-            <div class="form-group">
-              <label class="form-label" for="form-duration">Warranty Duration (Months)</label>
-              <input type="number" id="form-duration" class="form-control" placeholder="12" readonly>
-              <span class="form-help">Calculated automatically from start & end dates.</span>
-            </div>
-
-            <!-- 15. Invoice Number -->
-            <div class="form-group">
-              <label class="form-label" for="form-invoice">Invoice Number</label>
-              <input type="text" id="form-invoice" class="form-control" placeholder="e.g. INV-2025-098">
-            </div>
-
-            <!-- 16. Image URL -->
-            <div class="form-group">
-              <label class="form-label" for="form-image-url">Device Image URL</label>
-              <input type="url" id="form-image-url" class="form-control" placeholder="https://...">
-            </div>
-
-            <!-- 17. Notes / Remarks -->
+            <!-- 9. Courier Details -->
             <div class="form-group full-width">
-              <label class="form-label" for="form-notes">Notes / Remarks</label>
-              <textarea id="form-notes" class="form-control" rows="3" placeholder="Condition, location details, special instructions..."></textarea>
+              <label class="form-label" for="form-claim-courier">Courier Details</label>
+              <input type="text" id="form-claim-courier" class="form-control" placeholder="e.g. DHL Express, Tracking #78901234, Dispatched on Nov 22">
+              <span class="form-help">Logistics carrier name, airway bill / tracking number, dispatch date.</span>
+            </div>
+
+            <!-- 10. Additional Remarks -->
+            <div class="form-group full-width">
+              <label class="form-label" for="form-claim-remarks">Additional Remarks</label>
+              <textarea id="form-claim-remarks" class="form-control" rows="3" placeholder="Customer issue description, diagnostics results, parts replaced, technician notes..."></textarea>
             </div>
           </div>
         </div>
 
         <div class="modal-footer">
-          <button type="button" class="btn-secondary" onclick="closeDeviceModal()">Cancel</button>
-          <button type="submit" id="btn-save-device" class="btn-primary">Save Device</button>
+          <button type="button" class="btn-secondary" onclick="closeClaimModal()">Cancel</button>
+          <button type="submit" id="btn-save-claim" class="btn-primary">Save Claim</button>
         </div>
       </form>
     </div>
   </div>
 
   <!-- =========================================================================
-       MODAL 2: DEVICE DETAILS & AUDIT INSPECTOR MODAL
+       MODAL 2: CLAIM DETAILS VIEWER
        ========================================================================= -->
-  <div id="device-details-modal" class="modal-backdrop">
+  <div id="claim-details-modal" class="modal-backdrop">
     <div class="modal-dialog" style="max-width: 680px;">
       <div class="modal-header">
-        <h3 class="modal-title">Device Specification & Warranty Card</h3>
-        <button type="button" class="modal-close-btn" onclick="closeDeviceDetailsModal()">&times;</button>
+        <h3 class="modal-title">Warranty Claim Details</h3>
+        <button type="button" class="modal-close-btn" onclick="closeClaimDetailsModal()">&times;</button>
       </div>
-      <div class="modal-body" id="device-details-body">
+      <div class="modal-body" id="claim-details-body">
         <!-- Rendered dynamically -->
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn-secondary" onclick="closeDeviceDetailsModal()">Close</button>
-        <button type="button" id="btn-edit-from-details" class="btn-primary">Edit Device</button>
+        <button type="button" class="btn-secondary" onclick="closeClaimDetailsModal()">Close</button>
+        <button type="button" id="btn-edit-from-claim-details" class="btn-primary">Edit Claim</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL 3: MACHINE & LICENSE KEYS MODAL (Add / Edit Machine)
+       ========================================================================= -->
+  <div id="machine-modal" class="modal-backdrop">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="machine-modal-title" class="modal-title">Register Machine & License Keys</h3>
+        <button type="button" class="modal-close-btn" onclick="closeMachineModal()">&times;</button>
+      </div>
+
+      <form id="machine-form">
+        <div class="modal-body">
+          <input type="hidden" id="form-machine-is-edit" value="false">
+          
+          <div class="form-grid">
+            <!-- 1. Machine ID -->
+            <div class="form-group">
+              <label class="form-label" for="form-machine-id">Machine ID</label>
+              <input type="text" id="form-machine-id" class="form-control" disabled placeholder="Auto-generated (e.g. MAC-1001)">
+              <span class="form-help">Unique sequential hardware identifier.</span>
+            </div>
+
+            <!-- 2. Machine Name / Model -->
+            <div class="form-group">
+              <label class="form-label" for="form-machine-name">Machine Name / Model <span class="required">*</span></label>
+              <input type="text" id="form-machine-name" class="form-control" placeholder="e.g. Dell Latitude 5540" required>
+            </div>
+
+            <!-- 3. Serial Number -->
+            <div class="form-group">
+              <label class="form-label" for="form-machine-serial">Serial Number <span class="required">*</span></label>
+              <input type="text" id="form-machine-serial" class="form-control" placeholder="e.g. 8G12XYZ" required>
+              <span class="form-help">Hardware serial number. Uniqueness enforced.</span>
+            </div>
+
+            <!-- 4. Customer or Assigned Location -->
+            <div class="form-group">
+              <label class="form-label" for="form-machine-location">Customer or Assigned Location <span class="required">*</span></label>
+              <input type="text" id="form-machine-location" class="form-control" placeholder="e.g. Apex Logistics / Colombo Branch" required>
+            </div>
+
+            <!-- 5. Category -->
+            <div class="form-group">
+              <label class="form-label" for="form-machine-category">Category <span class="required">*</span></label>
+              <select id="form-machine-category" class="form-control" required>
+                <option value="Laptop">Laptop</option>
+                <option value="Desktop">Desktop</option>
+                <option value="Server">Server</option>
+                <option value="Workstation">Workstation</option>
+                <option value="Printer">Printer</option>
+                <option value="Monitor">Monitor</option>
+                <option value="Tablet">Tablet</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+
+            <!-- 6. Brand -->
+            <div class="form-group">
+              <label class="form-label" for="form-machine-brand">Brand</label>
+              <input type="text" id="form-machine-brand" class="form-control" placeholder="e.g. Dell, HP, Lenovo, Apple">
+            </div>
+
+            <!-- 7. Model Number -->
+            <div class="form-group">
+              <label class="form-label" for="form-machine-model">Model Number</label>
+              <input type="text" id="form-machine-model" class="form-control" placeholder="e.g. 5540, 21H1000AUS">
+            </div>
+
+            <!-- 8. Purchase Date -->
+            <div class="form-group">
+              <label class="form-label" for="form-machine-purchase-date">Purchase Date</label>
+              <input type="date" id="form-machine-purchase-date" class="form-control">
+            </div>
+
+            <!-- SOFTWARE LICENSES SECTION (FULL WIDTH) -->
+            <div class="form-group full-width" style="background: var(--bg-card-subtle); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 18px; margin-top: 6px;">
+              <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+                <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="color: var(--primary);">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/>
+                </svg>
+                <h4 style="margin: 0; font-size: 14px; font-weight: 700; color: var(--text-primary);">Software License Keys</h4>
+              </div>
+              <p style="margin: 0 0 14px 0; font-size: 12.5px; color: var(--text-muted);">
+                Add Windows and/or Microsoft Office product keys. You can add both keys, only one key, or leave them empty.
+              </p>
+
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                <!-- Windows License Key -->
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="form-machine-windows-key">Windows Product Key</label>
+                  <input type="text" id="form-machine-windows-key" class="form-control" placeholder="e.g. W269N-WFGWX-YVC9B-4J6C9-T83GX" style="text-transform: uppercase; font-family: monospace;">
+                  <span class="form-help">25-character product key.</span>
+                </div>
+
+                <!-- Office License Key -->
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="form-machine-office-key">Microsoft Office Product Key</label>
+                  <input type="text" id="form-machine-office-key" class="form-control" placeholder="e.g. XQNVK-8JYDB-WJ9W3-YJ8YR-WFG99" style="text-transform: uppercase; font-family: monospace;">
+                  <span class="form-help">25-character product key.</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 9. Notes & Hardware Specs -->
+            <div class="form-group full-width">
+              <label class="form-label" for="form-machine-notes">Hardware Specs & Other Details</label>
+              <textarea id="form-machine-notes" class="form-control" rows="3" placeholder="RAM, Storage, Processor, GPU, assigned employee details, or maintenance notes..."></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" onclick="closeMachineModal()">Cancel</button>
+          <button type="submit" id="btn-save-machine" class="btn-primary">Save Machine</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL 4: MACHINE DETAILS & LICENSE KEYS VIEWER
+       ========================================================================= -->
+  <div id="machine-details-modal" class="modal-backdrop">
+    <div class="modal-dialog" style="max-width: 680px;">
+      <div class="modal-header">
+        <h3 class="modal-title">Machine & License Details</h3>
+        <button type="button" class="modal-close-btn" onclick="closeMachineDetailsModal()">&times;</button>
+      </div>
+      <div class="modal-body" id="machine-details-body">
+        <!-- Rendered dynamically -->
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" onclick="closeMachineDetailsModal()">Close</button>
+        <button type="button" id="btn-edit-from-machine-details" class="btn-primary">Edit Machine</button>
       </div>
     </div>
   </div>
 
   <!-- Main JavaScript App Logic -->
-  <script src="script.js?v=2.4.0"></script>
+  <script src="script.js?v=3.0.0"></script>
 </body>
 </html>

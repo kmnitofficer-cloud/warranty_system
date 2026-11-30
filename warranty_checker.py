@@ -6,7 +6,7 @@ Enforces strict de-duplication so no duplicate alert is generated for the same d
 
 import uuid
 import logging
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from typing import List, Dict, Any, Tuple, Optional
 
 import config
@@ -107,6 +107,112 @@ class WarrantyChecker:
             "is_expired": is_expired,
             "is_urgent": is_urgent,
             "formatted_end_date": end_date.strftime("%b %d, %Y")
+        }
+
+    @staticmethod
+    def calculate_claim_sla(claim_data: Dict[str, Any], as_of_date: Optional[date] = None) -> Dict[str, Any]:
+        """
+        Calculates 14-day handling SLA tracking for a warranty claim.
+        - 14 days from Claim_Date
+        - Displays remaining days
+        - Overdue claims (> 14 days) are highlighted in RED
+        - Approaching deadline (<= 3 days) highlighted in AMBER
+        - Completed claims are marked completed
+        """
+        target_today = as_of_date or date.today()
+        claim_date_val = claim_data.get("Claim_Date")
+        claim_date = parse_date(claim_date_val)
+        status = str(claim_data.get("Claim_Status", "Pending")).strip()
+        sla_days = config.CLAIM_SLA_DAYS
+
+        if not claim_date:
+            return {
+                "deadline_date": None,
+                "formatted_deadline": "N/A",
+                "days_remaining": None,
+                "days_elapsed": 0,
+                "is_overdue": False,
+                "is_due_soon": False,
+                "is_completed": status.lower() in ("completed", "resolved"),
+                "badge_class": "badge-secondary",
+                "countdown_text": "No claim date",
+                "sla_status": "unknown"
+            }
+
+        deadline_date = claim_date + timedelta(days=sla_days)
+        days_elapsed = (target_today - claim_date).days
+        days_remaining = (deadline_date - target_today).days
+
+        is_completed = status.lower() in ("completed", "resolved")
+        is_rejected = status.lower() in ("rejected", "cancelled")
+
+        if is_completed:
+            return {
+                "deadline_date": deadline_date.isoformat(),
+                "formatted_deadline": deadline_date.strftime("%b %d, %Y"),
+                "days_remaining": days_remaining,
+                "days_elapsed": days_elapsed,
+                "is_overdue": False,
+                "is_due_soon": False,
+                "is_completed": True,
+                "badge_class": "badge-success",
+                "countdown_text": "Completed",
+                "sla_status": "completed"
+            }
+
+        if is_rejected:
+            return {
+                "deadline_date": deadline_date.isoformat(),
+                "formatted_deadline": deadline_date.strftime("%b %d, %Y"),
+                "days_remaining": days_remaining,
+                "days_elapsed": days_elapsed,
+                "is_overdue": False,
+                "is_due_soon": False,
+                "is_completed": False,
+                "badge_class": "badge-secondary",
+                "countdown_text": status,
+                "sla_status": "closed"
+            }
+
+        # Active claim: Pending or Processing
+        if days_remaining < 0:
+            overdue_days = abs(days_remaining)
+            badge_class = "badge-danger"
+            countdown_text = f"Overdue by {overdue_days} day{'s' if overdue_days != 1 else ''}"
+            is_overdue = True
+            is_due_soon = False
+            sla_status = "overdue"
+        elif days_remaining == 0:
+            badge_class = "badge-danger"
+            countdown_text = "Deadline is today!"
+            is_overdue = False
+            is_due_soon = True
+            sla_status = "due_today"
+        elif days_remaining <= 3:
+            badge_class = "badge-warning"
+            countdown_text = f"Due in {days_remaining} day{'s' if days_remaining != 1 else ''}"
+            is_overdue = False
+            is_due_soon = True
+            sla_status = "due_soon"
+        else:
+            badge_class = "badge-primary"
+            countdown_text = f"{days_remaining} days remaining"
+            is_overdue = False
+            is_due_soon = False
+            sla_status = "on_track"
+
+        return {
+            "deadline_date": deadline_date.isoformat(),
+            "formatted_deadline": deadline_date.strftime("%b %d, %Y"),
+            "days_remaining": days_remaining,
+            "days_elapsed": days_elapsed,
+            "days_overdue": abs(days_remaining) if is_overdue else 0,
+            "is_overdue": is_overdue,
+            "is_due_soon": is_due_soon,
+            "is_completed": False,
+            "badge_class": badge_class,
+            "countdown_text": countdown_text,
+            "sla_status": sla_status
         }
 
     @staticmethod
