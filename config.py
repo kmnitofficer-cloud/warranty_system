@@ -24,7 +24,7 @@ APP_SUBTITLE = "Enterprise Warranty Claim Tracking & Software License Management
 APP_VERSION = "2.0.0"
 
 # Database Configuration
-EXCEL_FILENAME = "Warranty_Claim_License_Database.xlsx"
+EXCEL_FILENAME = "Device_Warranty_Database.xlsx"
 LOCAL_DB_PATH = DATA_DIR / EXCEL_FILENAME
 GOOGLE_DRIVE_FOLDER_NAME = "Warranty_Claim_System"
 
@@ -121,6 +121,9 @@ FIREBASE_MESSAGING_SENDER_ID = _load_secret("FIREBASE_MESSAGING_SENDER_ID", "131
 FIREBASE_APP_ID = _load_secret("FIREBASE_APP_ID", "1:131012675015:web:57a73f89a58e3330b305e2")
 FIREBASE_MEASUREMENT_ID = _load_secret("FIREBASE_MEASUREMENT_ID", "G-V7WQEFKEHN")
 FIREBASE_SERVICE_ACCOUNT_FILE = CREDENTIALS_DIR / "firebase_admin.json"
+
+# Google Drive Cloud Database File ID (Optional override, defaults to existing shared file)
+GOOGLE_DRIVE_FILE_ID = _load_secret("GOOGLE_DRIVE_FILE_ID", "1GdiVLrnV38NvpQMziTDbUGtgDn3vZIcO")
 
 def get_firebase_config() -> dict:
     return {

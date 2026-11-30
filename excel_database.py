@@ -76,8 +76,24 @@ class ExcelDatabase:
                 self._init_done = True
                 return
 
-            # Search for existing file in Google Drive
+            # 1. Check direct configured Google Drive File ID if present
+            cfg_file_id = getattr(config, "GOOGLE_DRIVE_FILE_ID", None)
+            if cfg_file_id:
+                logger.info(f"Loading database from Google Drive by configured ID: {cfg_file_id}...")
+                bytes_data = drive_service.download_file_bytes(cfg_file_id)
+                if bytes_data:
+                    self._in_memory_bytes = bytes_data
+                    self._drive_file_id = cfg_file_id
+                    self._verify_and_repair_sheets_memory()
+                    self._is_connected = True
+                    self._init_done = True
+                    return
+
+            # 2. Search for existing file in Google Drive by filename
             file_id = drive_service.find_file(self.excel_filename)
+            if not file_id and self.excel_filename != "Device_Warranty_Database.xlsx":
+                file_id = drive_service.find_file("Device_Warranty_Database.xlsx")
+
             if file_id:
                 logger.info(f"Loading database from Google Drive (ID: {file_id})...")
                 bytes_data = drive_service.download_file_bytes(file_id)
