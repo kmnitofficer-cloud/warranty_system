@@ -306,7 +306,7 @@ try:
     ]:
         assert forbidden not in claim_modal_text, f"Unnecessary field '{forbidden}' should not be in Claim Form!"
 
-    # Verify Bill Number, Courier Tracking ID, Send Date, Issue textarea, and Completion checkboxes exist
+    # Verify Bill Number, Courier Tracking ID, Send Date, Issue textarea, Trace Serial, and Completion checkboxes exist
     assert driver.find_element(By.ID, "form-claim-bill-number") is not None
     assert driver.find_element(By.ID, "form-claim-courier-tracking") is not None
     assert driver.find_element(By.ID, "form-claim-courier-send-date") is not None
@@ -316,6 +316,29 @@ try:
     assert "Issue" in claim_modal_text, "Claim modal must display the 'Issue' label!"
     issue_textarea.send_keys("System freezes randomly during boot")
     assert issue_textarea.get_attribute("value") == "System freezes randomly during boot"
+
+    # Verify Machine Serial Number Trace (prior claim detection & auto-fill)
+    serial_input = driver.find_element(By.ID, "form-claim-serial-number")
+    trace_serial_btn = driver.find_element(By.ID, "btn-trace-serial")
+    assert trace_serial_btn.is_displayed(), "Trace Serial button must be visible!"
+    serial_input.send_keys("SN-GLOB-1234")
+    trace_serial_btn.click()
+    time.sleep(0.2)
+    serial_preview = driver.find_element(By.ID, "claim-serial-lookup-preview")
+    assert serial_preview.is_displayed(), "Serial trace preview card must display when prior claim exists!"
+    preview_txt = serial_preview.text
+    assert "CLM-1002" in preview_txt and "Battery swollen" in preview_txt, f"Expected CLM-1002 & previous issue in trace card, got: {preview_txt}"
+    assert driver.find_element(By.ID, "form-claim-machine-name").get_attribute("value") == "Dell Latitude 5540"
+    assert driver.find_element(By.ID, "form-claim-customer-name").get_attribute("value") == "Global Finance Ltd"
+    assert driver.find_element(By.ID, "form-claim-bill-number").get_attribute("value") == "2086"
+    driver.save_screenshot(str(SCREENSHOTS_DIR / "4_claim_modal.png"))
+
+    serial_input.clear()
+    serial_input.send_keys("SN-UNUSED-999")
+    trace_serial_btn.click()
+    time.sleep(0.2)
+    assert "No previous claims" in serial_preview.text
+    print("✓ Machine Serial Number trace verified: prior claim history alert, auto-fill, and clean check.")
 
     # Verify two-condition Claim Status rule
     driver.execute_script("document.getElementById('form-claim-courier-complete').checked = true; syncClaimCompletionStatus();")

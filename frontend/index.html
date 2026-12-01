@@ -859,8 +859,16 @@
             <!-- 6. Machine Serial Number -->
             <div class="form-group">
               <label class="form-label" for="form-claim-serial-number">Machine Serial Number <span class="required">*</span></label>
-              <input type="text" id="form-claim-serial-number" class="form-control" placeholder="e.g. PF-3XYZ99" required>
+              <div style="display: flex; gap: 6px;">
+                <input type="text" id="form-claim-serial-number" class="form-control" list="claim-serials-datalist" placeholder="e.g. PF-3XYZ99" required oninput="lookupSerialForClaim()" onchange="lookupSerialForClaim()">
+                <datalist id="claim-serials-datalist"></datalist>
+                <button type="button" id="btn-trace-serial" class="btn-secondary" style="padding: 6px 10px; white-space: nowrap; font-size: 12px;" onclick="lookupSerialForClaim(true)">Trace Serial</button>
+              </div>
+              <span class="form-help">Enter Serial Number to trace previous claims, original sale &amp; machine details.</span>
             </div>
+
+            <!-- Serial Number Trace / Prior Claim History Preview Card -->
+            <div id="claim-serial-lookup-preview" class="form-group full-width bill-lookup-box" style="display: none;"></div>
 
             <!-- 7. Item in Date -->
             <div class="form-group">
@@ -1267,6 +1275,6 @@
   </div>
 
   <!-- Main JavaScript App Logic -->
-  <script src="script.js?v=4.8.0"></script>
+  <script src="script.js?v=4.9.0"></script>
 </body>
 </html>

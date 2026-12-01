@@ -2358,6 +2358,183 @@ function populateClaimModalLookups() {
       `<option value="${escapeHtml(s.Bill_Number)}">${escapeHtml(s.Customer_Name)} — ${escapeHtml(s.Invoice_Date || '')} (${formatLkr(s.Total_Amount)})</option>`
     ).join("");
   }
+
+  const serialsDl = document.getElementById("claim-serials-datalist");
+  if (serialsDl) {
+    const serialMap = new Map();
+    (state.claims || []).forEach(c => {
+      const sn = String(c.Serial_Number || "").trim();
+      if (sn && !serialMap.has(sn.toUpperCase())) {
+        serialMap.set(sn.toUpperCase(), { value: sn, label: `${c.Machine_Name || ''} • Claimed (${c.Claim_ID || ''})` });
+      }
+    });
+    (state.sales || []).forEach(s => {
+      (s.items || []).forEach(it => {
+        const sn = String(it.serial_number || "").trim();
+        if (sn && !serialMap.has(sn.toUpperCase())) {
+          serialMap.set(sn.toUpperCase(), { value: sn, label: `${it.description || ''} • Bill #${s.Bill_Number || ''}` });
+        }
+      });
+    });
+    (state.machines || []).forEach(m => {
+      const sn = String(m.Serial_Number || "").trim();
+      if (sn && !serialMap.has(sn.toUpperCase())) {
+        serialMap.set(sn.toUpperCase(), { value: sn, label: `${m.Machine_Name || ''} • ${m.Machine_ID || ''}` });
+      }
+    });
+    serialsDl.innerHTML = Array.from(serialMap.values()).map(item =>
+      `<option value="${escapeHtml(item.value)}">${escapeHtml(item.label)}</option>`
+    ).join("");
+  }
+}
+
+function lookupSerialForClaim(showFeedback = false) {
+  const serialNo = (document.getElementById("form-claim-serial-number")?.value || "").trim();
+  const preview = document.getElementById("claim-serial-lookup-preview");
+  if (!preview) return;
+
+  if (!serialNo) {
+    preview.style.display = "none";
+    preview.innerHTML = "";
+    return;
+  }
+
+  const normSerial = serialNo.toUpperCase();
+  const isEdit = document.getElementById("form-claim-is-edit")?.value === "true";
+  const origClaimId = (document.getElementById("form-claim-orig-id")?.value || "").trim();
+
+  const matchingClaims = (state.claims || [])
+    .filter(c => String(c.Serial_Number || "").trim().toUpperCase() === normSerial && (!isEdit || String(c.Claim_ID || "").trim() !== origClaimId))
+    .sort((a, b) => String(b.Claim_Date || "").localeCompare(String(a.Claim_Date || "")));
+
+  let matchingSale = null;
+  let matchingSaleItem = null;
+  for (const s of (state.sales || [])) {
+    const hit = (s.items || []).find(it => String(it.serial_number || "").trim().toUpperCase() === normSerial);
+    if (hit) {
+      matchingSale = s;
+      matchingSaleItem = hit;
+      break;
+    }
+  }
+
+  const matchingMachine = (state.machines || []).find(
+    m => String(m.Serial_Number || "").trim().toUpperCase() === normSerial
+  );
+
+  if (matchingClaims.length === 0 && !matchingSale && !matchingMachine) {
+    preview.style.borderColor = "";
+    preview.style.background = "";
+    if (showFeedback) {
+      preview.style.display = "block";
+      preview.innerHTML = `<div style="font-size: 12.5px; color: var(--text-muted);">No previous claims, sales invoices, or registered machines found for S/N <strong>${escapeHtml(serialNo)}</strong>.</div>`;
+    } else {
+      preview.style.display = "none";
+      preview.innerHTML = "";
+    }
+    return;
+  }
+
+  // Auto-fill blank fields from traced records (Machine -> Sale -> Latest Claim)
+  const macEl = document.getElementById("form-claim-machine-name");
+  const custNameEl = document.getElementById("form-claim-customer-name");
+  const custContEl = document.getElementById("form-claim-customer-contact");
+  const billEl = document.getElementById("form-claim-bill-number");
+
+  const inferredMachine = matchingMachine?.Machine_Name || matchingSaleItem?.description || matchingClaims[0]?.Machine_Name || "";
+  const inferredCustomer = matchingSale?.Customer_Name || matchingClaims[0]?.Customer_Name || "";
+  const inferredContact = matchingSale?.Customer_Contact || matchingClaims[0]?.Customer_Contact || "";
+  const inferredBill = matchingSale?.Bill_Number || matchingClaims[0]?.Bill_Number || "";
+
+  if (macEl && !macEl.value.trim() && inferredMachine) macEl.value = inferredMachine;
+  if (custNameEl && !custNameEl.value.trim() && inferredCustomer) custNameEl.value = inferredCustomer;
+  if (custContEl && !custContEl.value.trim() && inferredContact) custContEl.value = inferredContact;
+  if (billEl && !billEl.value.trim() && inferredBill) {
+    billEl.value = inferredBill;
+    lookupBillForClaim(false);
+  }
+
+  const hasActiveClaim = matchingClaims.some(c => {
+    const st = String(c.Claim_Status || "").toLowerCase();
+    return st !== "complete" && st !== "completed" && st !== "cancelled" && st !== "rejected";
+  });
+
+  if (matchingClaims.length > 0) {
+    preview.style.borderColor = hasActiveClaim ? "rgba(239, 68, 68, 0.5)" : "rgba(245, 158, 11, 0.45)";
+    preview.style.background = hasActiveClaim ? "rgba(239, 68, 68, 0.08)" : "rgba(245, 158, 11, 0.08)";
+  } else {
+    preview.style.borderColor = "";
+    preview.style.background = "";
+  }
+
+  let sectionsHtml = "";
+
+  if (matchingClaims.length > 0) {
+    const historyCards = matchingClaims.map(c => {
+      const issueText = String(c.Issue || "").trim();
+      const remarksText = String(c.Remarks || "").trim();
+      return `
+        <div style="margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--bg-card); border: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
+          <div style="font-size: 12px; color: var(--text-primary); line-height: 1.45;">
+            <div>
+              <strong>${escapeHtml(c.Claim_ID)}</strong>
+              <span style="color: var(--text-muted);">• ${escapeHtml(c.Claim_Date || 'No date')}</span>
+              ${c.Bill_Number ? `<span style="color: var(--text-muted);">• Bill #${escapeHtml(c.Bill_Number)}</span>` : ""}
+              <span style="margin-left: 4px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(148, 163, 184, 0.16);">${escapeHtml(c.Claim_Status || 'Pending')}</span>
+            </div>
+            ${issueText ? `<div style="margin-top: 3px; color: var(--text-secondary);"><strong>Previous Issue:</strong> ${escapeHtml(issueText)}</div>` : ""}
+            ${remarksText ? `<div style="margin-top: 2px; color: var(--text-muted);"><strong>Remarks:</strong> ${escapeHtml(remarksText)}</div>` : ""}
+          </div>
+          <button type="button" class="btn-secondary" style="padding: 3px 9px; font-size: 11.5px; white-space: nowrap;" onclick="openClaimDetailsModal('${escapeHtml(c.Claim_ID)}')">View Claim</button>
+        </div>
+      `;
+    }).join("");
+
+    sectionsHtml += `
+      <div>
+        <div style="font-size: 12.5px; font-weight: 700; color: ${hasActiveClaim ? '#EF4444' : '#D97706'};">
+          ${hasActiveClaim ? '⚠ Active / Prior Warranty Claim Found' : '⚠ Already Claimed Previously'}: ${matchingClaims.length} Claim${matchingClaims.length === 1 ? '' : 's'} for S/N ${escapeHtml(serialNo)}
+        </div>
+        <div style="font-size: 11.5px; color: var(--text-secondary); margin-top: 2px;">Review prior problem history below before creating another claim.</div>
+        ${historyCards}
+      </div>
+    `;
+  }
+
+  if (matchingSale) {
+    sectionsHtml += `
+      <div style="${matchingClaims.length > 0 ? 'margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border-subtle);' : ''} display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <div style="font-size: 12px; color: var(--text-secondary);">
+          <strong style="color: var(--primary);">✓ Original Sale Traced:</strong> Bill #${escapeHtml(matchingSale.Bill_Number)} • ${escapeHtml(matchingSale.Customer_Name || '')} (${escapeHtml(matchingSale.Invoice_Date || '')})
+        </div>
+        <button type="button" class="btn-secondary" style="padding: 3px 9px; font-size: 11.5px;" onclick="openInvoiceViewerModal('${escapeHtml(matchingSale.Bill_Number)}')">View Bill</button>
+      </div>
+    `;
+  }
+
+  if (matchingMachine) {
+    const keyTags = [
+      matchingMachine.Windows_Key ? "Windows Key" : "",
+      matchingMachine.Office_Key ? "Office Key" : ""
+    ].filter(Boolean).join(" + ") || "No keys recorded";
+    sectionsHtml += `
+      <div style="${(matchingClaims.length > 0 || matchingSale) ? 'margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border-subtle);' : ''} font-size: 12px; color: var(--text-secondary);">
+        <strong style="color: var(--primary);">✓ Registered Machine:</strong> ${escapeHtml(matchingMachine.Machine_Name || '')} (${escapeHtml(matchingMachine.Machine_ID || '')}) • ${escapeHtml(keyTags)}
+      </div>
+    `;
+  }
+
+  preview.style.display = "block";
+  preview.innerHTML = sectionsHtml;
+  notifyFrameHeight();
+
+  if (showFeedback) {
+    if (matchingClaims.length > 0) {
+      showToast(`Found ${matchingClaims.length} previous claim(s) for S/N ${serialNo}.`, "info");
+    } else {
+      showToast(`Traced details for S/N ${serialNo}.`, "success");
+    }
+  }
 }
 
 function lookupBillForClaim(showFeedback = false) {
@@ -2396,6 +2573,7 @@ function lookupBillForClaim(showFeedback = false) {
     if (macEl && !macEl.value.trim()) macEl.value = it.description || "";
     if (snEl && !snEl.value.trim() && it.serial_number) {
       snEl.value = it.serial_number;
+      lookupSerialForClaim(false);
     }
   }
 
@@ -2427,6 +2605,7 @@ function selectSaleItemForClaim(billNumber, itemIndex) {
   if (sale.Customer_Contact) document.getElementById("form-claim-customer-contact").value = sale.Customer_Contact;
   document.getElementById("form-claim-machine-name").value = it.description || "";
   document.getElementById("form-claim-serial-number").value = it.serial_number || "";
+  lookupSerialForClaim(false);
   showToast("Populated product & customer from original sale!", "info");
 }
 
@@ -2530,6 +2709,8 @@ function openAddClaimModal() {
 
   const preview = document.getElementById("claim-bill-lookup-preview");
   if (preview) { preview.style.display = "none"; preview.innerHTML = ""; }
+  const serialPreview = document.getElementById("claim-serial-lookup-preview");
+  if (serialPreview) { serialPreview.style.display = "none"; serialPreview.innerHTML = ""; serialPreview.style.borderColor = ""; serialPreview.style.background = ""; }
 
   populateClaimModalLookups();
   recalculateClaimDeadline();
@@ -2581,6 +2762,7 @@ function openEditClaimModal(claimId) {
 
   populateClaimModalLookups();
   lookupBillForClaim(false);
+  lookupSerialForClaim(false);
   recalculateClaimDeadline();
   syncClaimCompletionStatus();
   closeClaimDetailsModal();
