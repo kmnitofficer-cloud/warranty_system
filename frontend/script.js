@@ -88,6 +88,7 @@ const CRUD_LOADING_MESSAGES = {
   update_device: { title: "Updating Device", subtitle: "Syncing updated device with Google Drive..." },
   delete_device: { title: "Deleting Device", subtitle: "Removing device from Google Drive..." },
   sync_drive: { title: "Syncing Google Drive", subtitle: "Refreshing live records from your cloud Excel workbook..." },
+  logout: { title: "Signing Out", subtitle: "Ending your active session securely..." },
   export_claims_excel: { title: "Exporting Claims Excel", subtitle: "Compiling filtered warranty claims into .xlsx..." },
   export_claims_pdf: { title: "Exporting Claims PDF", subtitle: "Building formatted warranty claims PDF report..." },
   export_machines_excel: { title: "Exporting Machines Excel", subtitle: "Compiling machines & license keys into .xlsx..." },
@@ -292,11 +293,7 @@ function applyServerState(serverState) {
         localStorage.removeItem("equipguard_session_token");
       } catch(e) {}
       showLoginAlert(serverState.error);
-      const submitBtn = document.getElementById("btn-login-submit");
-      if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.innerHTML = `<span>Sign In to Dashboard</span><svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>`;
-      }
+      resetLoginButtonState();
     }
   } else {
     hideLoginAlert();
@@ -340,6 +337,7 @@ function applyServerState(serverState) {
 
   // Render proper view based on authentication status
   if (state.authenticated && state.user) {
+    resetLoginButtonState();
     showAppView();
     updateUserInfoUI();
     updateCloudSyncUI();
@@ -350,6 +348,7 @@ function applyServerState(serverState) {
     try { renderNotificationsList(); } catch (e) { console.warn("renderNotificationsList:", e); }
     try { renderReportsView(); } catch (e) { console.warn("renderReportsView:", e); }
   } else {
+    resetLoginButtonState();
     showLoginView();
   }
 
@@ -747,10 +746,25 @@ function handleLoginSubmit(e) {
   sendToStreamlit("login", { email: email, password: password });
 }
 
+function resetLoginButtonState() {
+  const submitBtn = document.getElementById("btn-login-submit");
+  if (submitBtn) {
+    submitBtn.disabled = false;
+    submitBtn.innerHTML = `<span>Sign In to Dashboard</span><svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>`;
+  }
+}
+
 function handleLogout() {
   try {
     localStorage.removeItem("equipguard_session_token");
   } catch(e) {}
+  state.autoLoginAttempted = true;
+  state.authenticated = false;
+  state.user = null;
+  const pwdInput = document.getElementById("login-password");
+  if (pwdInput) pwdInput.value = "";
+  resetLoginButtonState();
+  hideLoginAlert();
   sendToStreamlit("logout");
 }
 
