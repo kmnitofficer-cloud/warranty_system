@@ -367,9 +367,17 @@ try:
     assert len(filtered_sales_rows) == 1 and "2086" in filtered_sales_rows[0].text
     driver.execute_script("resetSalesFilters();")
 
-    # Verify new sale modal defaults Sales Profile to signed-in user ('Yohan')
+    # Verify non-admin (Yohan) cannot see Delete buttons on Claims or Machines tables
+    assert "Delete" not in claims_table_body.text, "Non-admin user (Yohan) must not see Delete button on Claims!"
+
+    # Verify new sale modal hides Sales Profile selector for non-admin (locked to 'Yohan')
+    # Check Sales & Machines Delete restrictions too
+    assert "Delete" not in driver.find_element(By.ID, "machines-table-body").text, "Non-admin must not see Delete button on Machines!"
+    assert "Delete" not in driver.find_element(By.ID, "sales-table-body").text, "Non-admin must not see Delete button on Sales!"
+
     driver.execute_script("openAddSaleModal()")
     time.sleep(0.25)
+    assert not driver.find_element(By.ID, "sale-person-group").is_displayed(), "Sales Profile dropdown must be hidden for non-admin!"
     assert driver.find_element(By.ID, "form-sale-person").get_attribute("value") == "Yohan"
     driver.execute_script("closeSaleModal()")
 
@@ -415,7 +423,27 @@ try:
     time.sleep(0.25)
     assert "show" not in sync_overlay.get_attribute("class")
 
-    driver.execute_script("deleteClaim('CLM-1001');")
+    # Switch to Admin user to verify Admin sees Sales Profile selector and Delete buttons
+    driver.execute_script("""
+      applyServerState({
+        authenticated: true,
+        user: { email: "admin@equipguard.io", display_name: "Admin", profile_name: "Admin", role: "Administrator" },
+        claims: state.claims,
+        machines: state.machines,
+        sales: state.sales,
+        cloud_sync: state.cloudSync
+      });
+    """)
+    time.sleep(0.3)
+    driver.execute_script("switchTab('sales')")
+    time.sleep(0.2)
+    assert "Delete" in driver.find_element(By.ID, "sales-table-body").text, "Admin must see Delete button on Sales!"
+    driver.execute_script("openAddSaleModal()")
+    time.sleep(0.2)
+    assert driver.find_element(By.ID, "sale-person-group").is_displayed(), "Admin must see Sales Profile selector!"
+    driver.execute_script("closeSaleModal()")
+
+    driver.execute_script("switchTab('claims'); deleteClaim('CLM-1001');")
     time.sleep(0.3)
     confirm_modal = driver.find_element(By.ID, "confirm-delete-modal")
     assert confirm_modal.is_displayed()

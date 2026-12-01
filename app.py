@@ -70,6 +70,16 @@ def initialize_app_state():
         st.session_state["last_processed_req_id"] = None
 
 
+def is_admin_user(user_dict: Optional[dict]) -> bool:
+    """Returns True only when the authenticated user has Administrator privileges."""
+    if not isinstance(user_dict, dict):
+        return False
+    role = str(user_dict.get("role") or "").strip().lower()
+    profile = str(user_dict.get("profile_name") or "").strip().lower()
+    email = str(user_dict.get("email") or "").strip().lower()
+    return role == "administrator" or profile == "admin" or "admin" in email or "officer" in email
+
+
 def handle_component_actions(event: dict):
     """Dispatches frontend events to backend business logic and services securely."""
     if not event or not isinstance(event, dict):
@@ -166,8 +176,11 @@ def handle_component_actions(event: dict):
             st.session_state["error"] = msg
         st.rerun()
 
-    # 5. Delete Device Action
+    # 5. Delete Device Action (Admin Only)
     elif action == "delete_device":
+        if not is_admin_user(st.session_state.get("user")):
+            st.session_state["error"] = "Permission denied: Only Admin accounts can delete records."
+            st.rerun()
         device_id = payload.get("Device_ID")
         success, msg = device_manager.delete_device(device_id, user_email)
         if success:
@@ -234,8 +247,11 @@ def handle_component_actions(event: dict):
             st.session_state["error"] = msg
         st.rerun()
 
-    # 12. Delete Warranty Claim Action
+    # 12. Delete Warranty Claim Action (Admin Only)
     elif action == "delete_claim":
+        if not is_admin_user(st.session_state.get("user")):
+            st.session_state["error"] = "Permission denied: Only Admin accounts can delete warranty claims."
+            st.rerun()
         claim_id = payload.get("Claim_ID")
         success, msg = claim_manager.delete_claim(claim_id, user_email)
         if success:
@@ -266,8 +282,11 @@ def handle_component_actions(event: dict):
             st.session_state["error"] = msg
         st.rerun()
 
-    # 15. Delete Machine Action
+    # 15. Delete Machine Action (Admin Only)
     elif action == "delete_machine":
+        if not is_admin_user(st.session_state.get("user")):
+            st.session_state["error"] = "Permission denied: Only Admin accounts can delete machine records."
+            st.rerun()
         machine_id = payload.get("Machine_ID")
         success, msg = machine_manager.delete_machine(machine_id, user_email)
         if success:
@@ -280,7 +299,7 @@ def handle_component_actions(event: dict):
     # 16. Add Sales Invoice Action
     elif action == "add_sale":
         active_user = st.session_state.get("user") or {}
-        if not str(payload.get("Sales_Person") or "").strip():
+        if not is_admin_user(active_user) or not str(payload.get("Sales_Person") or "").strip():
             payload["Sales_Person"] = active_user.get("profile_name") or active_user.get("display_name") or user_email
         success, msg, new_sale = sales_manager.add_sale(payload, user_email)
         if success:
@@ -292,6 +311,9 @@ def handle_component_actions(event: dict):
 
     # 17. Update Sales Invoice Action
     elif action == "update_sale":
+        active_user = st.session_state.get("user") or {}
+        if not is_admin_user(active_user) and "Sales_Person" in payload:
+            payload.pop("Sales_Person", None)
         bill_no = payload.get("Bill_Number")
         success, msg, updated_sale = sales_manager.update_sale(bill_no, payload, user_email)
         if success:
@@ -301,8 +323,11 @@ def handle_component_actions(event: dict):
             st.session_state["error"] = msg
         st.rerun()
 
-    # 18. Delete Sales Invoice Action
+    # 18. Delete Sales Invoice Action (Admin Only)
     elif action == "delete_sale":
+        if not is_admin_user(st.session_state.get("user")):
+            st.session_state["error"] = "Permission denied: Only Admin accounts can delete sales invoices."
+            st.rerun()
         bill_no = payload.get("Bill_Number")
         success, msg = sales_manager.delete_sale(bill_no, user_email)
         if success:

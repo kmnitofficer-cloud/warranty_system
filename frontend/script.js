@@ -1219,7 +1219,7 @@ function renderClaimsTable() {
           <div style="display: inline-flex; gap: 6px;">
             <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openClaimDetailsModal('${escapeHtml(c.Claim_ID)}')">View</button>
             <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openEditClaimModal('${escapeHtml(c.Claim_ID)}')">Edit</button>
-            <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px; color: var(--danger);" onclick="deleteClaim('${escapeHtml(c.Claim_ID)}')">Delete</button>
+            ${isCurrentUserAdmin() ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px; color: var(--danger);" onclick="deleteClaim('${escapeHtml(c.Claim_ID)}')">Delete</button>` : ''}
           </div>
         </td>
       </tr>`;
@@ -1385,7 +1385,7 @@ function renderMachinesTable() {
           <div style="display: inline-flex; gap: 6px;">
             <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openMachineDetailsModal('${escapeHtml(m.Machine_ID)}')">View</button>
             <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openEditMachineModal('${escapeHtml(m.Machine_ID)}')">Edit</button>
-            <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px; color: var(--danger);" onclick="deleteMachine('${escapeHtml(m.Machine_ID)}')">Delete</button>
+            ${isCurrentUserAdmin() ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px; color: var(--danger);" onclick="deleteMachine('${escapeHtml(m.Machine_ID)}')">Delete</button>` : ''}
           </div>
         </td>
       </tr>`;
@@ -1437,6 +1437,14 @@ function copyLicenseKey(keyText, btnEl) {
 // =========================================================================
 // TAB 4: SALES & INVOICING (A/R INVOICE BILLING)
 // =========================================================================
+
+function isCurrentUserAdmin() {
+  const u = state.user || {};
+  const roleLow = String(u.role || "").trim().toLowerCase();
+  const profLow = String(u.profile_name || "").trim().toLowerCase();
+  const emailLow = String(u.email || "").trim().toLowerCase();
+  return roleLow === "administrator" || profLow === "admin" || emailLow.includes("admin") || emailLow.includes("officer");
+}
 
 function getCurrentUserSalesProfile() {
   const u = state.user || {};
@@ -1569,7 +1577,7 @@ function renderSalesTable() {
             <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openInvoiceViewerModal('${escapeHtml(s.Bill_Number)}')">Invoice</button>
             <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="createClaimFromBill('${escapeHtml(s.Bill_Number)}')">+ Claim</button>
             <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openEditSaleModal('${escapeHtml(s.Bill_Number)}')">Edit</button>
-            <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px; color: var(--danger);" onclick="deleteSale('${escapeHtml(s.Bill_Number)}')">Delete</button>
+            ${isCurrentUserAdmin() ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px; color: var(--danger);" onclick="deleteSale('${escapeHtml(s.Bill_Number)}')">Delete</button>` : ''}
           </div>
         </td>
       </tr>`;
@@ -1633,8 +1641,11 @@ function openAddSaleModal() {
   document.getElementById("form-sale-customer-name").value = "";
   document.getElementById("form-sale-customer-contact").value = "";
   document.getElementById("form-sale-notes").value = "";
+  const spGroup = document.getElementById("sale-person-group");
   const spSelect = document.getElementById("form-sale-person");
-  if (spSelect) spSelect.value = getCurrentUserSalesProfile();
+  const currentProf = getCurrentUserSalesProfile();
+  if (spGroup) spGroup.style.display = isCurrentUserAdmin() ? "" : "none";
+  if (spSelect) spSelect.value = currentProf;
 
   populateCustomersDatalist();
 
@@ -1663,7 +1674,9 @@ function openEditSaleModal(billNumber) {
   document.getElementById("form-sale-customer-name").value = sale.Customer_Name || "";
   document.getElementById("form-sale-customer-contact").value = sale.Customer_Contact || "";
   document.getElementById("form-sale-notes").value = sale.Notes || "";
+  const spGroup = document.getElementById("sale-person-group");
   const spSelect = document.getElementById("form-sale-person");
+  if (spGroup) spGroup.style.display = isCurrentUserAdmin() ? "" : "none";
   if (spSelect) spSelect.value = sale.Sales_Person || getCurrentUserSalesProfile();
 
   populateCustomersDatalist();
@@ -1834,7 +1847,9 @@ function handleSaleFormSubmit(e) {
     Invoice_Time: invTime,
     Customer_Name: custName,
     Customer_Contact: custContact,
-    Sales_Person: document.getElementById("form-sale-person")?.value || getCurrentUserSalesProfile(),
+    Sales_Person: isCurrentUserAdmin()
+      ? (document.getElementById("form-sale-person")?.value || getCurrentUserSalesProfile())
+      : getCurrentUserSalesProfile(),
     Notes: notes,
     items: items
   };
@@ -1878,6 +1893,10 @@ function closeConfirmDeleteModal() {
 }
 
 function deleteSale(billNumber, skipConfirm = false) {
+  if (!isCurrentUserAdmin()) {
+    showToast("Permission denied: Only Admin can delete sales invoices.", "error");
+    return;
+  }
   const execDelete = () => {
     sendToStreamlit("delete_sale", { Bill_Number: billNumber });
   };
@@ -2631,6 +2650,10 @@ function handleClaimFormSubmit(e) {
 }
 
 function deleteClaim(claimId, skipConfirm = false) {
+  if (!isCurrentUserAdmin()) {
+    showToast("Permission denied: Only Admin can delete warranty claims.", "error");
+    return;
+  }
   const execDelete = () => {
     sendToStreamlit("delete_claim", { Claim_ID: claimId });
   };
@@ -2831,6 +2854,10 @@ function handleMachineFormSubmit(e) {
 }
 
 function deleteMachine(machineId, skipConfirm = false) {
+  if (!isCurrentUserAdmin()) {
+    showToast("Permission denied: Only Admin can delete machines.", "error");
+    return;
+  }
   const execDelete = () => {
     sendToStreamlit("delete_machine", { Machine_ID: machineId });
   };
