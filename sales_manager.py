@@ -199,10 +199,11 @@ class SalesManager:
                 return False, f"Product row #{idx} quantity must be greater than 0."
 
         bill_no = str(data.get("Bill_Number", existing.get("Bill_Number", "")) or "").strip()
-        if bill_no:
-            dup = excel_db.get_sale_by_bill(bill_no)
-            if dup and (not is_edit or str(dup.get("Bill_Number", "")).strip().upper() != str(current_bill or "").strip().upper()):
-                return False, f"Bill Number '{bill_no}' already exists. Please use a unique Bill Number."
+        if not bill_no:
+            return False, "Bill / Invoice Number is required (enter manually)."
+        dup = excel_db.get_sale_by_bill(bill_no)
+        if dup and (not is_edit or str(dup.get("Bill_Number", "")).strip().upper() != str(current_bill or "").strip().upper()):
+            return False, f"Bill Number '{bill_no}' already exists. Please use a unique Bill Number."
 
         inv_date_val = data.get("Invoice_Date") or existing.get("Invoice_Date")
         if inv_date_val and not parse_date(inv_date_val):
@@ -211,12 +212,12 @@ class SalesManager:
         return True, "Validation successful."
 
     def add_sale(self, data: Dict[str, Any], user_email: str = "admin@equipguard.io") -> Tuple[bool, str, Optional[Dict[str, Any]]]:
-        """Creates a new sales bill/invoice with auto-generated unique Bill Number."""
+        """Creates a new sales bill/invoice with manual unique Bill Number."""
         is_valid, msg = self.validate_sale_input(data, is_edit=False)
         if not is_valid:
             return False, msg, None
 
-        bill_number = str(data.get("Bill_Number") or "").strip() or self.generate_next_bill_number()
+        bill_number = str(data.get("Bill_Number") or "").strip()
         sale_id = self.generate_next_sale_id()
 
         now = datetime.now()
@@ -262,12 +263,14 @@ class SalesManager:
         return True, f"Sales Invoice #{bill_number} saved successfully.", record
 
     def update_sale(self, bill_number: str, data: Dict[str, Any], user_email: str = "admin@equipguard.io") -> Tuple[bool, str, Optional[Dict[str, Any]]]:
-        """Updates an existing sales invoice."""
-        existing = excel_db.get_sale_by_bill(bill_number)
+        """Updates an existing sales invoice (supports editing/renaming Bill Number cleanly)."""
+        orig_bill = str(data.get("Original_Bill_Number") or bill_number or "").strip()
+        existing = excel_db.get_sale_by_bill(orig_bill) or excel_db.get_sale_by_bill(bill_number)
         if not existing:
             return False, f"Invoice #{bill_number} not found.", None
 
-        is_valid, msg = self.validate_sale_input(data, is_edit=True, current_bill=bill_number)
+        current_bill = str(existing.get("Bill_Number") or orig_bill).strip()
+        is_valid, msg = self.validate_sale_input(data, is_edit=True, current_bill=current_bill)
         if not is_valid:
             return False, msg, None
 
@@ -282,9 +285,10 @@ class SalesManager:
             user_email
         )
         unit_price_val = self._compute_unit_price_field(items)
+        new_bill_no = str(data.get("Bill_Number") or current_bill).strip()
 
         record = {
-            "Bill_Number": str(existing.get("Bill_Number")).strip(),
+            "Bill_Number": new_bill_no,
             "Sale_ID": existing.get("Sale_ID") or self.generate_next_sale_id(),
             "Invoice_Date": inv_date_parsed.isoformat(),
             "Invoice_Time": inv_time,
@@ -302,7 +306,7 @@ class SalesManager:
             "Updated_At": now.isoformat()
         }
 
-        success, save_msg = excel_db.save_sale(record, is_edit=True)
+        success, save_msg = excel_db.save_sale(record, is_edit=True, original_bill=current_bill)
         if not success:
             return False, save_msg, None
 

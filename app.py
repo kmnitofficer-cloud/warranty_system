@@ -317,7 +317,7 @@ def handle_component_actions(event: dict):
         active_user = st.session_state.get("user") or {}
         if not is_admin_user(active_user) and "Sales_Person" in payload:
             payload.pop("Sales_Person", None)
-        bill_no = payload.get("Bill_Number")
+        bill_no = payload.get("Original_Bill_Number") or payload.get("Bill_Number")
         success, msg, updated_sale = sales_manager.update_sale(bill_no, payload, user_email)
         if success:
             st.session_state["toast"] = msg

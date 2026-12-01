@@ -679,8 +679,8 @@ class ExcelDatabase:
                 return s
         return None
 
-    def save_sale(self, sale_data: Dict[str, Any], is_edit: bool = False) -> Tuple[bool, str]:
-        """Inserts or updates a sales invoice record in Google Drive."""
+    def save_sale(self, sale_data: Dict[str, Any], is_edit: bool = False, original_bill: Optional[str] = None) -> Tuple[bool, str]:
+        """Inserts or updates a sales invoice record in Google Drive (matches Sale_ID or original Bill_Number)."""
         self.init_database()
         if not self.is_connected():
             return False, "Google Drive is disconnected. Connect Google Drive service account to save sales."
@@ -699,13 +699,22 @@ class ExcelDatabase:
 
                 headers = [str(cell.value).strip() if cell.value is not None else "" for cell in ws[1]]
                 bill_no = str(sale_data.get("Bill_Number", "")).strip()
+                sale_id = str(sale_data.get("Sale_ID", "")).strip()
+                match_bill = str(original_bill or bill_no).strip()
+                sale_id_idx = headers.index("Sale_ID") if "Sale_ID" in headers else None
 
                 row_idx_to_update = None
-                if is_edit and bill_no:
-                    for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
-                        if row and row[0] and str(row[0]).strip().upper() == bill_no.upper():
-                            row_idx_to_update = row_idx
-                            break
+                if is_edit:
+                    if sale_id and sale_id_idx is not None:
+                        for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+                            if row and sale_id_idx < len(row) and row[sale_id_idx] and str(row[sale_id_idx]).strip().upper() == sale_id.upper():
+                                row_idx_to_update = row_idx
+                                break
+                    if not row_idx_to_update and match_bill:
+                        for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+                            if row and row[0] and str(row[0]).strip().upper() == match_bill.upper():
+                                row_idx_to_update = row_idx
+                                break
 
                 row_values = []
                 for h in headers:

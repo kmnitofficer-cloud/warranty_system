@@ -378,6 +378,9 @@ try:
     driver.execute_script("openAddSaleModal()")
     time.sleep(0.35)
     driver.save_screenshot(str(SCREENSHOTS_DIR / "10_sale_modal.png"))
+    bill_no_input = driver.find_element(By.ID, "form-sale-bill-number")
+    assert bill_no_input.is_enabled() and bill_no_input.get_attribute("readonly") is None, "Bill Number must be manually editable!"
+    assert bill_no_input.get_attribute("value") == "", "Bill Number must NOT be auto-generated!"
     sale_modal_text = driver.find_element(By.ID, "sale-modal").text
     assert "Select Registered Product".upper() not in sale_modal_text.upper()
     assert "Qty (UoM)".upper() not in sale_modal_text.upper()

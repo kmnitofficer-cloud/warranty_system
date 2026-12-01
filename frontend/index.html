@@ -1084,12 +1084,13 @@
       <form id="sale-form" autocomplete="off" onsubmit="return false;">
         <div class="modal-body">
           <input type="hidden" id="form-sale-is-edit" value="false">
+          <input type="hidden" id="form-sale-orig-bill" value="">
 
           <div class="form-grid">
             <div class="form-group">
-              <label class="form-label" for="form-sale-bill-number">Bill / Invoice Number</label>
-              <input type="text" id="form-sale-bill-number" class="form-control" readonly style="font-family: monospace; font-weight: 700;">
-              <span class="form-help">Auto-generated unique Bill Number traceable in Warranty Claims.</span>
+              <label class="form-label" for="form-sale-bill-number">Bill / Invoice Number <span class="required">*</span></label>
+              <input type="text" id="form-sale-bill-number" class="form-control" placeholder="Enter Bill / Invoice Number manually (e.g. 2086)" required style="font-family: monospace; font-weight: 700;">
+              <span class="form-help">Enter your unique Bill / Invoice Number manually (traceable in Warranty Claims).</span>
             </div>
 
             <div class="form-group">
@@ -1257,6 +1258,6 @@
   </div>
 
   <!-- Main JavaScript App Logic -->
-  <script src="script.js?v=4.6.0"></script>
+  <script src="script.js?v=4.7.0"></script>
 </body>
 </html>

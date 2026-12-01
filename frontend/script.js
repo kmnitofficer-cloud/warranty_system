@@ -1660,11 +1660,16 @@ function openAddSaleModal() {
   const modal = document.getElementById("sale-modal");
   const title = document.getElementById("sale-modal-title");
   const isEdit = document.getElementById("form-sale-is-edit");
+  const origBill = document.getElementById("form-sale-orig-bill");
   const billInput = document.getElementById("form-sale-bill-number");
 
   if (title) title.innerText = "Create Sales Invoice (A/R Invoice)";
   if (isEdit) isEdit.value = "false";
-  if (billInput) billInput.value = nextBillNumberPreview();
+  if (origBill) origBill.value = "";
+  if (billInput) {
+    billInput.readOnly = false;
+    billInput.value = "";
+  }
 
   const now = new Date();
   document.getElementById("form-sale-date").value = now.toISOString().substring(0, 10);
@@ -1701,10 +1706,16 @@ function openEditSaleModal(billNumber) {
   const modal = document.getElementById("sale-modal");
   const title = document.getElementById("sale-modal-title");
   const isEdit = document.getElementById("form-sale-is-edit");
+  const origBill = document.getElementById("form-sale-orig-bill");
+  const billInput = document.getElementById("form-sale-bill-number");
 
   if (title) title.innerText = `Edit Sales Invoice (#${billNumber})`;
   if (isEdit) isEdit.value = "true";
-  document.getElementById("form-sale-bill-number").value = sale.Bill_Number || "";
+  if (origBill) origBill.value = sale.Bill_Number || "";
+  if (billInput) {
+    billInput.readOnly = false;
+    billInput.value = sale.Bill_Number || "";
+  }
   document.getElementById("form-sale-date").value = sale.Invoice_Date || "";
   document.getElementById("form-sale-time").value = sale.Invoice_Time || "";
   document.getElementById("form-sale-customer-name").value = sale.Customer_Name || "";
@@ -1800,12 +1811,17 @@ function handleSaleFormSubmit(e) {
 
   const isEdit = document.getElementById("form-sale-is-edit")?.value === "true";
   const billNo = document.getElementById("form-sale-bill-number")?.value.trim();
+  const origBill = document.getElementById("form-sale-orig-bill")?.value.trim();
   const invDate = document.getElementById("form-sale-date")?.value;
   const invTime = document.getElementById("form-sale-time")?.value.trim();
   const custName = document.getElementById("form-sale-customer-name")?.value.trim();
   const custContact = document.getElementById("form-sale-customer-contact")?.value.trim();
   const notes = document.getElementById("form-sale-notes")?.value.trim();
 
+  if (!billNo) {
+    showToast("Bill / Invoice Number is required (enter manually).", "error");
+    return;
+  }
   if (!custName || !invDate) {
     showToast("Customer Name and Invoice Date are required.", "error");
     return;
@@ -1837,6 +1853,7 @@ function handleSaleFormSubmit(e) {
 
   const payload = {
     Bill_Number: billNo,
+    Original_Bill_Number: origBill || billNo,
     Invoice_Date: invDate,
     Invoice_Time: invTime,
     Customer_Name: custName,

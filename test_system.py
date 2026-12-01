@@ -291,8 +291,17 @@ def test_sales_and_claim_integration():
     })
     assert m_ok, f"Failed to add registered machine: {m_msg}"
 
-    # Create a multi-product Sales Bill referencing the registered machine + an additional accessory (tracked to Yohan)
+    # Reject empty manual Bill_Number
+    empty_b_ok, empty_b_msg, _ = sales_manager.add_sale({
+        "Bill_Number": "",
+        "Customer_Name": "Test Customer",
+        "items": [{"item_no": "X1", "description": "Mouse", "quantity": 1, "price": 500}]
+    })
+    assert not empty_b_ok and "required" in empty_b_msg.lower()
+
+    # Create a multi-product Sales Bill referencing the registered machine + an additional accessory (manual Bill_Number, tracked to Yohan)
     s_ok, s_msg, s_rec = sales_manager.add_sale({
+        "Bill_Number": "2086",
         "Customer_Name": "KMN Aqua services (Pvt) Ltd",
         "Customer_Contact": "070 6116116",
         "Invoice_Date": today.isoformat(),
@@ -318,17 +327,23 @@ def test_sales_and_claim_integration():
     assert "4,900.00" in s_rec["Items_Summary"] and "MOB03047" in s_rec["Items_Summary"]
     assert "4,900.00" in str(s_rec["Unit_Price"])
     bill_no = s_rec["Bill_Number"]
-    assert bill_no == "2086", f"Expected sequential Bill Number 2086, got {bill_no}"
+    assert bill_no == "2086", f"Expected manual Bill Number 2086, got {bill_no}"
     expected_total = (2 * 4900.00) + (1 * 1500.00)
     assert float(s_rec["Total_Amount"]) == expected_total, f"Expected {expected_total}, got {s_rec['Total_Amount']}"
 
-    # Create a second sale tracked to Imasha and verify user-wise filtering
+    # Create a second sale tracked to Imasha, rename its Bill_Number, and verify user-wise filtering
     s2_ok, s2_msg, s2_rec = sales_manager.add_sale({
+        "Bill_Number": "2087-TEMP",
         "Customer_Name": "Apex Tech Co",
         "Invoice_Date": today.isoformat(),
         "items": [{"item_no": "LAP-01", "description": "Dell Latitude", "quantity": 1, "price": 25000.00}]
     }, user_email="imasha@equipguard.io")
     assert s2_ok and s2_rec["Sales_Person"] == "Imasha"
+    ren_ok, ren_msg, ren_rec = sales_manager.update_sale("2087-TEMP", {
+        "Original_Bill_Number": "2087-TEMP",
+        "Bill_Number": "2087",
+    }, user_email="imasha@equipguard.io")
+    assert ren_ok and ren_rec["Bill_Number"] == "2087", f"Expected renamed Bill #2087, got {ren_msg}"
     assert len(sales_manager.get_all_sales_enriched(sales_person="Yohan")) == 1
     assert len(sales_manager.get_all_sales_enriched(sales_person="Imasha")) == 1
     assert len(sales_manager.get_all_sales_enriched(sales_person="all")) == 2
