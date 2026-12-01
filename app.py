@@ -524,7 +524,9 @@ def main():
     notifications = notification_manager.get_notifications()
     activity_logs = excel_db.get_activity_logs(limit=12)
     analytics = report_service.get_analytics_summary()
-    claims_analytics = report_service.get_claims_analytics_summary()
+    claims_analytics = report_service.get_claims_analytics_summary(
+        claims_list=claims, machines_list=machines
+    )
     drive_configured = drive_service.is_configured()
     cloud_file_id = excel_db._drive_file_id or drive_service._cached_file_id
     cloud_sync_info = {

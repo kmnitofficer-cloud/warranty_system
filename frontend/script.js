@@ -134,7 +134,7 @@ function showSyncLoadingCard(title, subtitle) {
 
   state.syncStepTimer = setTimeout(() => {
     setSyncLoadingSteps(2);
-  }, 450);
+  }, 220);
 
   // Fallback safeguard so UI never remains locked if transport drops
   state.syncSafetyTimer = setTimeout(() => {
@@ -162,7 +162,7 @@ function hideSyncLoadingCard(markComplete = false) {
     setTimeout(() => {
       overlay.classList.remove("show");
       overlay.setAttribute("aria-hidden", "true");
-    }, 180);
+    }, 60);
   } else {
     overlay.classList.remove("show");
     overlay.setAttribute("aria-hidden", "true");
@@ -446,7 +446,7 @@ function toggleSidebar() {
 // Animated Count-Up for Metric Numbers
 // =========================================================================
 
-function animateCountUp(elementId, targetValue, duration = 600) {
+function animateCountUp(elementId, targetValue, duration = 220) {
   const el = document.getElementById(elementId);
   if (!el) return;
 
@@ -650,22 +650,44 @@ function initEventListeners() {
     });
   });
 
-  // Claim Form Submission
+  // Prevent native form submission & Edge/Chrome autofill ("Save passport" / "Save address") popups on CRUD modals
+  ["#claim-modal", "#machine-modal", "#sale-modal"].forEach(modalSel => {
+    const modalEl = document.querySelector(modalSel);
+    if (!modalEl) return;
+    modalEl.querySelectorAll("input, select, textarea").forEach(el => {
+      if (!el.getAttribute("autocomplete")) {
+        el.setAttribute("autocomplete", "off");
+      }
+      el.setAttribute("data-lpignore", "true");
+      el.setAttribute("data-1p-ignore", "true");
+      el.setAttribute("data-form-type", "other");
+    });
+  });
+
+  // Fallback form submit listeners (in case triggered programmatically)
   const claimForm = document.getElementById("claim-form");
   if (claimForm) {
     claimForm.addEventListener("submit", handleClaimFormSubmit);
   }
 
-  // Machine Form Submission
   const machineForm = document.getElementById("machine-form");
   if (machineForm) {
     machineForm.addEventListener("submit", handleMachineFormSubmit);
   }
 
-  // Sales Invoice Form Submission
   const saleForm = document.getElementById("sale-form");
   if (saleForm) {
     saleForm.addEventListener("submit", handleSaleFormSubmit);
+  }
+}
+
+function submitModalForm(formId, handlerFn) {
+  const form = document.getElementById(formId);
+  if (form && typeof form.reportValidity === "function" && !form.reportValidity()) {
+    return;
+  }
+  if (typeof handlerFn === "function") {
+    handlerFn({ preventDefault: () => {} });
   }
 }
 
@@ -1712,11 +1734,11 @@ function addSaleItemRow(existingItem = null) {
   tr.className = "sale-item-row";
   tr.innerHTML = `
     <td class="sale-row-num" style="font-weight: 600; text-align: center;">${rowIdx}</td>
-    <td><input type="text" class="form-control sale-item-no" placeholder="Model Name / No." value="${escapeHtml(existingItem ? (existingItem.item_no || '') : '')}"></td>
-    <td><input type="text" class="form-control sale-item-desc" placeholder="Product description" required value="${escapeHtml(existingItem ? (existingItem.description || '') : '')}"></td>
-    <td><input type="text" class="form-control sale-item-serial" placeholder="Serial Number" value="${escapeHtml(existingItem ? (existingItem.serial_number || '') : '')}"></td>
-    <td><input type="number" min="1" step="1" class="form-control sale-item-qty" style="min-width: 62px; text-align: center;" value="${existingItem ? (existingItem.quantity || 1) : 1}" oninput="recalculateSaleTotals()" required></td>
-    <td><input type="number" min="0" step="0.01" class="form-control sale-item-price" style="min-width: 100px; text-align: right;" value="${existingItem ? (existingItem.price || 0) : 0}" oninput="recalculateSaleTotals()" required></td>
+    <td><input type="text" autocomplete="off" data-lpignore="true" data-form-type="other" class="form-control sale-item-no" placeholder="Model Name / No." value="${escapeHtml(existingItem ? (existingItem.item_no || '') : '')}"></td>
+    <td><input type="text" autocomplete="off" data-lpignore="true" data-form-type="other" class="form-control sale-item-desc" placeholder="Product description" required value="${escapeHtml(existingItem ? (existingItem.description || '') : '')}"></td>
+    <td><input type="text" autocomplete="off" data-lpignore="true" data-form-type="other" class="form-control sale-item-serial" placeholder="Serial Number" value="${escapeHtml(existingItem ? (existingItem.serial_number || '') : '')}"></td>
+    <td><input type="number" autocomplete="off" min="1" step="1" class="form-control sale-item-qty" style="min-width: 62px; text-align: center;" value="${existingItem ? (existingItem.quantity || 1) : 1}" oninput="recalculateSaleTotals()" required></td>
+    <td><input type="number" autocomplete="off" min="0" step="0.01" class="form-control sale-item-price" style="min-width: 100px; text-align: right;" value="${existingItem ? (existingItem.price || 0) : 0}" oninput="recalculateSaleTotals()" required></td>
     <td class="sale-item-total" style="text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">LKR 0.00</td>
     <td style="text-align: center;">
       <button type="button" class="btn-secondary" style="padding: 4px 7px; color: var(--danger); font-size: 12px;" onclick="removeSaleItemRow(this)" title="Remove Row">&times;</button>

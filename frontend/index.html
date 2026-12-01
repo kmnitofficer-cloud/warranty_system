@@ -806,7 +806,7 @@
         <button type="button" class="modal-close-btn" onclick="closeClaimModal()">&times;</button>
       </div>
 
-      <form id="claim-form">
+      <form id="claim-form" autocomplete="off" onsubmit="return false;">
         <div class="modal-body">
           <input type="hidden" id="form-claim-is-edit" value="false">
           <input type="hidden" id="form-claim-orig-id" value="">
@@ -953,7 +953,7 @@
 
         <div class="modal-footer">
           <button type="button" class="btn-secondary" onclick="closeClaimModal()">Cancel</button>
-          <button type="submit" id="btn-save-claim" class="btn-primary">Save Claim</button>
+          <button type="button" id="btn-save-claim" class="btn-primary" onclick="submitModalForm('claim-form', handleClaimFormSubmit)">Save Claim</button>
         </div>
       </form>
     </div>
@@ -988,7 +988,7 @@
         <button type="button" class="modal-close-btn" onclick="closeMachineModal()">&times;</button>
       </div>
 
-      <form id="machine-form">
+      <form id="machine-form" autocomplete="off" onsubmit="return false;">
         <div class="modal-body">
           <input type="hidden" id="form-machine-is-edit" value="false">
           
@@ -1046,7 +1046,7 @@
 
         <div class="modal-footer">
           <button type="button" class="btn-secondary" onclick="closeMachineModal()">Cancel</button>
-          <button type="submit" id="btn-save-machine" class="btn-primary">Save Machine</button>
+          <button type="button" id="btn-save-machine" class="btn-primary" onclick="submitModalForm('machine-form', handleMachineFormSubmit)">Save Machine</button>
         </div>
       </form>
     </div>
@@ -1081,7 +1081,7 @@
         <button type="button" class="modal-close-btn" onclick="closeSaleModal()">&times;</button>
       </div>
 
-      <form id="sale-form">
+      <form id="sale-form" autocomplete="off" onsubmit="return false;">
         <div class="modal-body">
           <input type="hidden" id="form-sale-is-edit" value="false">
 
@@ -1170,7 +1170,7 @@
 
         <div class="modal-footer">
           <button type="button" class="btn-secondary" onclick="closeSaleModal()">Cancel</button>
-          <button type="submit" id="btn-save-sale" class="btn-primary">Save Sales Invoice</button>
+          <button type="button" id="btn-save-sale" class="btn-primary" onclick="submitModalForm('sale-form', handleSaleFormSubmit)">Save Sales Invoice</button>
         </div>
       </form>
     </div>
@@ -1257,6 +1257,6 @@
   </div>
 
   <!-- Main JavaScript App Logic -->
-  <script src="script.js?v=4.4.0"></script>
+  <script src="script.js?v=4.5.0"></script>
 </body>
 </html>

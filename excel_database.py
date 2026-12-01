@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 # Thread lock for concurrency protection
 db_lock = threading.Lock()
+drive_upload_lock = threading.Lock()
 
 # Header styling for professional Excel appearance
 HEADER_FILL = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
@@ -39,9 +40,31 @@ class ExcelDatabase:
     def __init__(self):
         self.excel_filename = config.EXCEL_FILENAME
         self._in_memory_bytes: Optional[bytes] = None
+        self._bytes_version: int = 0
+        self._sheet_cache: Dict[str, List[Tuple[Any, ...]]] = {}
+        self._cached_version: int = -1
         self._drive_file_id: Optional[str] = None
         self._is_connected: bool = False
         self._init_done: bool = False
+
+    def _set_memory_bytes(self, data: Optional[bytes]):
+        """Stores updated workbook bytes and invalidates parsed sheet cache."""
+        self._in_memory_bytes = data
+        self._bytes_version += 1
+        self._sheet_cache = {}
+        self._cached_version = -1
+
+    def _get_sheet_rows(self, sheet_name: str) -> List[Tuple[Any, ...]]:
+        """Returns cached worksheet rows for the current in-memory workbook version."""
+        if self._cached_version != self._bytes_version:
+            wb = self._load_workbook(data_only=True)
+            cache: Dict[str, List[Tuple[Any, ...]]] = {}
+            if wb:
+                for title in wb.sheetnames:
+                    cache[title] = list(wb[title].iter_rows(values_only=True))
+            self._sheet_cache = cache
+            self._cached_version = self._bytes_version
+        return self._sheet_cache.get(sheet_name, [])
 
     def is_connected(self) -> bool:
         """Returns True if the database is actively connected to Google Drive."""
@@ -82,7 +105,7 @@ class ExcelDatabase:
                 logger.info(f"Loading database from Google Drive by configured ID: {cfg_file_id}...")
                 bytes_data = drive_service.download_file_bytes(cfg_file_id)
                 if bytes_data:
-                    self._in_memory_bytes = bytes_data
+                    self._set_memory_bytes(bytes_data)
                     self._drive_file_id = cfg_file_id
                     self._verify_and_repair_sheets_memory()
                     self._is_connected = True
@@ -98,7 +121,7 @@ class ExcelDatabase:
                 logger.info(f"Loading database from Google Drive (ID: {file_id})...")
                 bytes_data = drive_service.download_file_bytes(file_id)
                 if bytes_data:
-                    self._in_memory_bytes = bytes_data
+                    self._set_memory_bytes(bytes_data)
                     self._drive_file_id = file_id
                     self._verify_and_repair_sheets_memory()
                     self._is_connected = True
@@ -110,7 +133,7 @@ class ExcelDatabase:
             wb = self._create_empty_workbook_memory()
             buf = io.BytesIO()
             wb.save(buf)
-            self._in_memory_bytes = buf.getvalue()
+            self._set_memory_bytes(buf.getvalue())
 
             new_file_id = drive_service.upload_file_bytes(self._in_memory_bytes, self.excel_filename)
             if new_file_id:
@@ -309,7 +332,7 @@ class ExcelDatabase:
                 changed = True
 
             if changed:
-                self._save_workbook(wb)
+                self._save_workbook(wb, sync_drive=True)
         except Exception as e:
             logger.error(f"Error checking sheets in memory: {e}")
 
@@ -325,28 +348,54 @@ class ExcelDatabase:
             logger.error(f"Failed to load workbook from memory: {e}")
             return None
 
-    def _save_workbook(self, wb: openpyxl.Workbook) -> bool:
-        """Serializes workbook to memory and syncs directly to Google Drive."""
+    def _save_workbook(self, wb: openpyxl.Workbook, sync_drive: bool = True) -> bool:
+        """Serializes workbook to memory and optionally syncs directly to Google Drive."""
         try:
             buf = io.BytesIO()
             wb.save(buf)
-            self._in_memory_bytes = buf.getvalue()
+            new_bytes = buf.getvalue()
+            self._set_memory_bytes(new_bytes)
 
-            if self._drive_file_id:
-                return drive_service.update_file_bytes(self._drive_file_id, self._in_memory_bytes)
-            elif drive_service.is_configured():
-                file_id = drive_service.find_file(self.excel_filename)
-                if file_id:
-                    self._drive_file_id = file_id
-                    return drive_service.update_file_bytes(file_id, self._in_memory_bytes)
-                else:
-                    new_id = drive_service.upload_file_bytes(self._in_memory_bytes, self.excel_filename)
-                    self._drive_file_id = new_id
-                    return bool(new_id)
+            if not sync_drive:
+                self._schedule_background_drive_sync(new_bytes)
+                return True
+
+            with drive_upload_lock:
+                if self._drive_file_id:
+                    return drive_service.update_file_bytes(self._drive_file_id, new_bytes)
+                elif drive_service.is_configured():
+                    file_id = drive_service.find_file(self.excel_filename)
+                    if file_id:
+                        self._drive_file_id = file_id
+                        return drive_service.update_file_bytes(file_id, new_bytes)
+                    else:
+                        new_id = drive_service.upload_file_bytes(new_bytes, self.excel_filename)
+                        self._drive_file_id = new_id
+                        return bool(new_id)
             return True
         except Exception as e:
             logger.error(f"Failed to save workbook to Google Drive: {e}")
             return False
+
+    def _schedule_background_drive_sync(self, snapshot_bytes: bytes):
+        """Uploads secondary audit updates to Google Drive without blocking the UI."""
+        if not drive_service.is_configured():
+            return
+
+        def _worker():
+            with drive_upload_lock:
+                # Skip if a newer write has already updated the buffer
+                if self._in_memory_bytes is not snapshot_bytes:
+                    return
+                if self._drive_file_id:
+                    drive_service.update_file_bytes(self._drive_file_id, snapshot_bytes)
+                else:
+                    file_id = drive_service.find_file(self.excel_filename)
+                    if file_id:
+                        self._drive_file_id = file_id
+                        drive_service.update_file_bytes(file_id, snapshot_bytes)
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     # =========================================================================
     # Warranty Claims CRUD Operations (14-Day Handling SLA)
@@ -361,11 +410,7 @@ class ExcelDatabase:
         with db_lock:
             claims = []
             try:
-                wb = self._load_workbook(data_only=True)
-                if not wb or config.SHEET_CLAIMS not in wb.sheetnames:
-                    return []
-                ws = wb[config.SHEET_CLAIMS]
-                rows = list(ws.iter_rows(values_only=True))
+                rows = self._get_sheet_rows(config.SHEET_CLAIMS)
                 if len(rows) <= 1:
                     return []
 
@@ -526,11 +571,7 @@ class ExcelDatabase:
         with db_lock:
             sales = []
             try:
-                wb = self._load_workbook(data_only=True)
-                if not wb or config.SHEET_SALES not in wb.sheetnames:
-                    return []
-                ws = wb[config.SHEET_SALES]
-                rows = list(ws.iter_rows(values_only=True))
+                rows = self._get_sheet_rows(config.SHEET_SALES)
                 if len(rows) <= 1:
                     return []
 
@@ -665,11 +706,7 @@ class ExcelDatabase:
         with db_lock:
             machines = []
             try:
-                wb = self._load_workbook(data_only=True)
-                if not wb or config.SHEET_MACHINES not in wb.sheetnames:
-                    return []
-                ws = wb[config.SHEET_MACHINES]
-                rows = list(ws.iter_rows(values_only=True))
+                rows = self._get_sheet_rows(config.SHEET_MACHINES)
                 if len(rows) <= 1:
                     return []
 
@@ -1004,7 +1041,7 @@ class ExcelDatabase:
                     ws.append(row_vals)
                     count += 1
 
-                self._save_workbook(wb)
+                self._save_workbook(wb, sync_drive=False)
             except Exception as e:
                 logger.error(f"Error saving batch notifications: {e}")
             return count
@@ -1030,7 +1067,7 @@ class ExcelDatabase:
                 for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
                     if row and row[0] and str(row[0]).strip() == str(notification_id).strip():
                         ws.cell(row=row_idx, column=status_col_idx, value="read")
-                        self._save_workbook(wb)
+                        self._save_workbook(wb, sync_drive=False)
                         return True
                 return False
             except Exception as e:
@@ -1063,7 +1100,7 @@ class ExcelDatabase:
                         updated_count += 1
 
                 if updated_count > 0:
-                    self._save_workbook(wb)
+                    self._save_workbook(wb, sync_drive=False)
             except Exception as e:
                 logger.error(f"Error marking all notifications read: {e}")
             return updated_count
@@ -1093,7 +1130,7 @@ class ExcelDatabase:
                     device_id or "N/A",
                     details
                 ])
-                self._save_workbook(wb)
+                self._save_workbook(wb, sync_drive=False)
             except Exception as e:
                 logger.error(f"Error logging activity: {e}")
 
@@ -1106,11 +1143,7 @@ class ExcelDatabase:
         with db_lock:
             logs = []
             try:
-                wb = self._load_workbook(data_only=True)
-                if not wb or config.SHEET_ACTIVITY_LOG not in wb.sheetnames:
-                    return []
-                ws = wb[config.SHEET_ACTIVITY_LOG]
-                rows = list(ws.iter_rows(values_only=True))
+                rows = self._get_sheet_rows(config.SHEET_ACTIVITY_LOG)
                 if len(rows) <= 1:
                     return []
 

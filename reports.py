@@ -532,13 +532,17 @@ class ReportService:
         self,
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
-        as_of_date: Optional[date] = None
+        as_of_date: Optional[date] = None,
+        claims_list: Optional[List[Dict[str, Any]]] = None,
+        machines_list: Optional[List[Dict[str, Any]]] = None
     ) -> Dict[str, Any]:
         """Calculates executive KPIs and statistics for warranty claims and 14-day SLA monitoring."""
         from claim_manager import claim_manager
         from machine_manager import machine_manager
 
-        claims = claim_manager.get_all_claims_enriched(start_date=start_date, end_date=end_date, as_of_date=as_of_date)
+        claims = claims_list if claims_list is not None else claim_manager.get_all_claims_enriched(
+            start_date=start_date, end_date=end_date, as_of_date=as_of_date
+        )
         total_claims = len(claims)
 
         pending_count = 0
@@ -581,7 +585,7 @@ class ReportService:
         avg_handling_days = round(total_days_elapsed / total_claims, 1) if total_claims > 0 else 0.0
 
         # Machines summary
-        machines = machine_manager.get_all_machines_enriched()
+        machines = machines_list if machines_list is not None else machine_manager.get_all_machines_enriched()
         total_machines = len(machines)
         machines_win = sum(1 for m in machines if m.get("has_windows_key"))
         machines_off = sum(1 for m in machines if m.get("has_office_key"))
