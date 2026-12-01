@@ -1157,17 +1157,14 @@ function renderMachinesTable() {
   const countLabel = document.getElementById("machines-count-label");
   if (!tbody) return;
 
-  const catFilter = document.getElementById("machine-filter-category")?.value || "all";
   const licFilter = document.getElementById("machine-filter-license")?.value || "all";
-  const startDate = document.getElementById("machine-filter-start-date")?.value || "";
-  const endDate = document.getElementById("machine-filter-end-date")?.value || "";
 
   const machines = filterMachinesData(
     state.machines,
-    catFilter,
+    "all",
     licFilter,
-    startDate,
-    endDate,
+    "",
+    "",
     state.machinesFilters.search
   );
 
@@ -1176,8 +1173,8 @@ function renderMachinesTable() {
   if (machines.length === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="9" style="text-align: center; padding: 40px; color: var(--text-muted); font-size: 14px;">
-          No hardware machines found matching your filter criteria.
+        <td colspan="7" style="text-align: center; padding: 40px; color: var(--text-muted); font-size: 14px;">
+          No machines found matching your filter criteria.
         </td>
       </tr>`;
     notifyFrameHeight();
@@ -1203,8 +1200,11 @@ function renderMachinesTable() {
          </span>`
       : `<span style="color: var(--text-muted); font-size: 13px;">—</span>`;
 
-    const unitPriceVal = Number(m.Unit_Price) || 0;
-    const priceText = unitPriceVal > 0 ? formatLkr(unitPriceVal) : '<span style="color: var(--text-muted);">—</span>';
+    const hasWin = !!(m.Windows_Key && m.Windows_Key.trim());
+    const hasOff = !!(m.Office_Key && m.Office_Key.trim());
+    const licBadge = hasWin && hasOff
+      ? `<span class="badge-completed">Win &amp; Office</span>`
+      : (hasWin ? `<span class="badge-pending">Windows Only</span>` : (hasOff ? `<span class="badge-due-soon">Office Only</span>` : `<span style="color: var(--text-muted); font-size: 12px;">No Keys</span>`));
 
     return `
       <tr>
@@ -1213,16 +1213,9 @@ function renderMachinesTable() {
         </td>
         <td>
           <div style="font-weight: 600; color: var(--text-primary);">${escapeHtml(m.Machine_Name)}</div>
-          <div style="font-size: 11.5px; color: var(--text-muted);">${escapeHtml(m.Category || '')} ${m.Brand ? '• ' + escapeHtml(m.Brand) : ''} ${escapeHtml(m.Model_Number || '')}</div>
         </td>
         <td style="font-family: monospace; font-size: 13px; font-weight: 600;">
           ${escapeHtml(m.Serial_Number)}
-        </td>
-        <td style="font-size: 13px; color: var(--text-primary);">
-          ${escapeHtml(m.Customer_Location)}
-        </td>
-        <td style="white-space: nowrap; font-size: 12.5px; font-weight: 600;">
-          ${priceText}
         </td>
         <td>
           ${winKeyDisplay}
@@ -1230,8 +1223,8 @@ function renderMachinesTable() {
         <td>
           ${offKeyDisplay}
         </td>
-        <td style="white-space: nowrap; font-size: 12.5px;">
-          ${escapeHtml(m.Purchase_Date || '—')}
+        <td>
+          ${licBadge}
         </td>
         <td style="text-align: right; white-space: nowrap;">
           <div style="display: inline-flex; gap: 6px;">
@@ -1848,12 +1841,12 @@ function resetReportFilters() {
   const sd = document.getElementById("report-export-start-date");
   const ed = document.getElementById("report-export-end-date");
   const st = document.getElementById("report-filter-claim-status");
-  const cat = document.getElementById("report-filter-machine-category");
+  const lic = document.getElementById("report-filter-machine-license");
   const q = document.getElementById("report-filter-search");
   if (sd) sd.value = "";
   if (ed) ed.value = "";
   if (st) st.value = "all";
-  if (cat) cat.value = "all";
+  if (lic) lic.value = "all";
   if (q) q.value = "";
   renderReportsView();
 }
@@ -1863,14 +1856,14 @@ function getFilteredReportRows() {
   const startDate = document.getElementById("report-export-start-date")?.value || "";
   const endDate = document.getElementById("report-export-end-date")?.value || "";
   const statusFilter = document.getElementById("report-filter-claim-status")?.value || "all";
-  const catFilter = document.getElementById("report-filter-machine-category")?.value || "all";
+  const licFilter = document.getElementById("report-filter-machine-license")?.value || "all";
   const searchQ = document.getElementById("report-filter-search")?.value || "";
 
   if (dataset === "claims") {
     return { dataset, rows: filterClaimsData(state.claims, statusFilter, startDate, endDate, searchQ) };
   }
   if (dataset === "machines") {
-    return { dataset, rows: filterMachinesData(state.machines, catFilter, "all", startDate, endDate, searchQ) };
+    return { dataset, rows: filterMachinesData(state.machines, "all", licFilter, startDate, endDate, searchQ) };
   }
   return { dataset, rows: filterSalesData(state.sales, startDate, endDate, searchQ) };
 }
@@ -1949,29 +1942,30 @@ function renderReportsView() {
     thead.innerHTML = `
       <tr>
         <th>Machine ID</th>
-        <th>Machine Name</th>
+        <th>Machine Name / Model</th>
         <th>Serial Number</th>
-        <th>Customer / Location</th>
-        <th>Unit Price</th>
         <th>Windows Key</th>
         <th>Office Key</th>
-        <th>Purchase Date</th>
+        <th>License Status</th>
       </tr>`;
 
     if (rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 30px; color: var(--text-muted);">No machines match the selected filters.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 30px; color: var(--text-muted);">No machines match the selected filters.</td></tr>`;
     } else {
-      tbody.innerHTML = rows.map(m => `
+      tbody.innerHTML = rows.map(m => {
+        const hasW = !!(m.Windows_Key && m.Windows_Key.trim());
+        const hasO = !!(m.Office_Key && m.Office_Key.trim());
+        const lStat = hasW && hasO ? "Win & Office" : (hasW ? "Windows Only" : (hasO ? "Office Only" : "No Keys"));
+        return `
         <tr>
           <td style="font-weight: 700; font-family: monospace; color: var(--primary);">${escapeHtml(m.Machine_ID)}</td>
           <td>${escapeHtml(m.Machine_Name)}</td>
           <td style="font-family: monospace;">${escapeHtml(m.Serial_Number)}</td>
-          <td>${escapeHtml(m.Customer_Location)}</td>
-          <td>${Number(m.Unit_Price) > 0 ? formatLkr(m.Unit_Price) : '—'}</td>
           <td style="font-family: monospace; font-size: 12px;">${escapeHtml(m.Windows_Key || '—')}</td>
           <td style="font-family: monospace; font-size: 12px;">${escapeHtml(m.Office_Key || '—')}</td>
-          <td>${escapeHtml(m.Purchase_Date || '—')}</td>
-        </tr>`).join("");
+          <td>${lStat}</td>
+        </tr>`;
+      }).join("");
     }
   } else {
     if (titleEl) titleEl.innerText = "Filtered Report Results — Sales & Billing Invoices";
@@ -2038,7 +2032,7 @@ function triggerReportExport(format) {
   const startDate = document.getElementById("report-export-start-date")?.value || null;
   const endDate = document.getElementById("report-export-end-date")?.value || null;
   const statusFilter = document.getElementById("report-filter-claim-status")?.value || "all";
-  const catFilter = document.getElementById("report-filter-machine-category")?.value || "all";
+  const licFilter = document.getElementById("report-filter-machine-license")?.value || "all";
   const searchQ = document.getElementById("report-filter-search")?.value || "";
 
   if (dataset === "claims") {
@@ -2053,7 +2047,7 @@ function triggerReportExport(format) {
     sendToStreamlit(format === "excel" ? "export_machines_excel" : "export_machines_pdf", {
       start_date: startDate,
       end_date: endDate,
-      category: catFilter,
+      license: licFilter,
       search: searchQ
     });
     showToast(`Generating filtered machines & licenses ${format.toUpperCase()} export...`, "info");
@@ -2513,16 +2507,8 @@ function openAddMachineModal() {
 
   document.getElementById("form-machine-name").value = "";
   document.getElementById("form-machine-serial").value = "";
-  document.getElementById("form-machine-location").value = "";
-  document.getElementById("form-machine-category").value = "Laptop";
-  document.getElementById("form-machine-brand").value = "";
-  document.getElementById("form-machine-model").value = "";
-  document.getElementById("form-machine-purchase-date").value = new Date().toISOString().substring(0, 10);
-  const priceEl = document.getElementById("form-machine-unit-price");
-  if (priceEl) priceEl.value = "";
   document.getElementById("form-machine-windows-key").value = "";
   document.getElementById("form-machine-office-key").value = "";
-  document.getElementById("form-machine-notes").value = "";
 
   if (modal) modal.classList.add("show");
   notifyFrameHeight();
@@ -2543,16 +2529,8 @@ function openEditMachineModal(machineId) {
 
   document.getElementById("form-machine-name").value = machine.Machine_Name || "";
   document.getElementById("form-machine-serial").value = machine.Serial_Number || "";
-  document.getElementById("form-machine-location").value = machine.Customer_Location || "";
-  document.getElementById("form-machine-category").value = machine.Category || "Laptop";
-  document.getElementById("form-machine-brand").value = machine.Brand || "";
-  document.getElementById("form-machine-model").value = machine.Model_Number || "";
-  document.getElementById("form-machine-purchase-date").value = machine.Purchase_Date || "";
-  const priceEl = document.getElementById("form-machine-unit-price");
-  if (priceEl) priceEl.value = machine.Unit_Price || "";
   document.getElementById("form-machine-windows-key").value = machine.Windows_Key || "";
   document.getElementById("form-machine-office-key").value = machine.Office_Key || "";
-  document.getElementById("form-machine-notes").value = machine.Notes || "";
 
   closeMachineDetailsModal();
   if (modal) modal.classList.add("show");
@@ -2572,33 +2550,19 @@ function handleMachineFormSubmit(e) {
   const machineId = document.getElementById("form-machine-id")?.value;
   const name = document.getElementById("form-machine-name")?.value.trim();
   const serial = document.getElementById("form-machine-serial")?.value.trim();
-  const location = document.getElementById("form-machine-location")?.value.trim();
-  const category = document.getElementById("form-machine-category")?.value;
-  const brand = document.getElementById("form-machine-brand")?.value.trim();
-  const model = document.getElementById("form-machine-model")?.value.trim();
-  const purchaseDate = document.getElementById("form-machine-purchase-date")?.value;
-  const unitPrice = parseFloat(document.getElementById("form-machine-unit-price")?.value || "0") || 0;
   const winKey = document.getElementById("form-machine-windows-key")?.value.trim().toUpperCase();
   const offKey = document.getElementById("form-machine-office-key")?.value.trim().toUpperCase();
-  const notes = document.getElementById("form-machine-notes")?.value.trim();
 
-  if (!name || !serial || !location) {
-    showToast("Machine name, serial number, and customer/location are required.", "error");
+  if (!name || !serial) {
+    showToast("Machine Name / Model and Serial Number are required.", "error");
     return;
   }
 
   const payload = {
     Machine_Name: name,
     Serial_Number: serial,
-    Customer_Location: location,
-    Category: category,
-    Brand: brand,
-    Model_Number: model,
-    Purchase_Date: purchaseDate,
-    Unit_Price: unitPrice,
     Windows_Key: winKey,
-    Office_Key: offKey,
-    Notes: notes
+    Office_Key: offKey
   };
 
   if (isEdit) {
@@ -2656,26 +2620,14 @@ function openMachineDetailsModal(machineId) {
           <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Hardware Serial Number</div>
           <div style="font-size: 15px; font-weight: 700; font-family: monospace;">${escapeHtml(machine.Serial_Number)}</div>
         </div>
-        <div>
+        <div style="grid-column: span 2;">
           <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Machine Name / Model</div>
           <div style="font-size: 15px; font-weight: 600; color: var(--text-primary);">${escapeHtml(machine.Machine_Name)}</div>
-        </div>
-        <div>
-          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Customer / Location</div>
-          <div style="font-size: 14.5px; font-weight: 600; color: var(--text-primary);">${escapeHtml(machine.Customer_Location)}</div>
-        </div>
-        <div>
-          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Category / Unit Price</div>
-          <div style="font-size: 14px;">${escapeHtml(machine.Category || 'Other')} ${Number(machine.Unit_Price) > 0 ? `• <strong>${formatLkr(machine.Unit_Price)}</strong>` : ''}</div>
-        </div>
-        <div>
-          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Purchase Date</div>
-          <div style="font-size: 14px;">${escapeHtml(machine.Purchase_Date || '—')}</div>
         </div>
       </div>
 
       <!-- License Keys Display Card -->
-      <div style="background: var(--bg-card-subtle); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 18px; margin-bottom: 20px;">
+      <div style="background: var(--bg-card-subtle); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 18px;">
         <h4 style="margin: 0 0 14px 0; font-size: 14px; font-weight: 700; color: var(--text-primary);">Configured Software License Keys</h4>
         <div style="margin-bottom: 12px;">
           <div style="font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px;">Windows Product Key</div>
@@ -2684,13 +2636,6 @@ function openMachineDetailsModal(machineId) {
         <div>
           <div style="font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px;">Microsoft Office Product Key</div>
           ${offKeyDisplay}
-        </div>
-      </div>
-
-      <div>
-        <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600; margin-bottom: 4px;">Hardware Specs &amp; Notes</div>
-        <div style="background: var(--bg-card-subtle); padding: 10px 14px; border-radius: 8px; font-size: 13.5px; border: 1px solid var(--border-subtle); white-space: pre-wrap;">
-          ${machine.Notes ? escapeHtml(machine.Notes) : 'No additional hardware notes recorded.'}
         </div>
       </div>`;
   }

@@ -52,16 +52,12 @@ class MachineManager:
 
         name = str(data.get("Machine_Name", existing_rec.get("Machine_Name", ""))).strip()
         serial = str(data.get("Serial_Number", existing_rec.get("Serial_Number", ""))).strip()
-        location = str(data.get("Customer_Location", existing_rec.get("Customer_Location", ""))).strip()
 
         if not name:
             return False, "Machine Name / Model is required."
 
         if not serial:
             return False, "Machine Serial Number is required."
-
-        if not location:
-            return False, "Customer or Assigned Location is required."
 
         # Verify Serial Number uniqueness across machines
         existing = excel_db.get_machine_by_serial(serial)

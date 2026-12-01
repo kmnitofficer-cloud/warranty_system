@@ -776,15 +776,15 @@ class ReportService:
         zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
 
         # Title Block
-        ws.merge_cells("A1:K1")
+        ws.merge_cells("A1:F1")
         title_cell = ws["A1"]
-        title_cell.value = f"{config.APP_NAME} — Machine Inventory & License Keys Audit"
+        title_cell.value = f"{config.APP_NAME} — Machine & Software License Keys Audit"
         title_cell.font = title_font
         title_cell.alignment = Alignment(horizontal="left", vertical="center")
         ws.row_dimensions[1].height = 34
 
         # Subtitle
-        ws.merge_cells("A2:K2")
+        ws.merge_cells("A2:F2")
         meta_cell = ws["A2"]
         date_filter_str = f"Date Range: {start_date or 'Beginning'} to {end_date or 'Present'}" if (start_date or end_date) else "All Time Records"
         meta_cell.value = f"{date_filter_str} • Generated: {datetime.now().strftime('%B %d, %Y %I:%M %p')} • Total Machines: {len(machines)}"
@@ -796,16 +796,11 @@ class ReportService:
 
         headers = [
             "Machine ID",
-            "Machine Name",
-            "Category",
-            "Brand / Model",
+            "Machine Name / Model",
             "Serial Number",
-            "Customer / Location",
-            "Unit Price (LKR)",
             "Windows Product Key",
             "Office Product Key",
-            "License Status",
-            "Remarks / Notes"
+            "License Status"
         ]
         ws.append(headers)
         header_row_idx = 4
@@ -818,23 +813,13 @@ class ReportService:
             cell.border = THIN_BORDER
 
         for idx, m in enumerate(machines, start=5):
-            brand_model = f"{m.get('Brand', '')} {m.get('Model_Number', '')}".strip() or "Standard"
-            try:
-                u_price = float(m.get("Unit_Price") or 0.0)
-            except (ValueError, TypeError):
-                u_price = 0.0
             row_data = [
                 m.get("Machine_ID", ""),
                 m.get("Machine_Name", ""),
-                m.get("Category", "Laptop"),
-                brand_model,
                 m.get("Serial_Number", ""),
-                m.get("Customer_Location", ""),
-                u_price,
                 m.get("Windows_Key", "") or "—",
                 m.get("Office_Key", "") or "—",
-                m.get("license_status", "No Keys"),
-                m.get("Notes", "")
+                m.get("license_status", "No Keys")
             ]
             ws.append(row_data)
             ws.row_dimensions[idx].height = 22
@@ -845,13 +830,10 @@ class ReportService:
                 cell.font = Font(name="Calibri", size=10)
                 if idx % 2 == 0:
                     cell.fill = zebra_fill
-                if col_idx == 7:
-                    cell.number_format = '#,##0.00'
-                    cell.alignment = Alignment(horizontal="right", vertical="center")
-                elif col_idx in (1, 3, 5, 8, 9, 10):
-                    cell.alignment = Alignment(horizontal="center", vertical="center")
-                else:
+                if col_idx == 2:
                     cell.alignment = Alignment(horizontal="left", vertical="center")
+                else:
+                    cell.alignment = Alignment(horizontal="center", vertical="center")
 
         for col in ws.columns:
             max_len = 0
@@ -1025,10 +1007,8 @@ class ReportService:
 
         table_rows = [[
             Paragraph("Machine ID", table_header),
-            Paragraph("Machine Name", table_header),
-            Paragraph("Category", table_header),
+            Paragraph("Machine Name / Model", table_header),
             Paragraph("Serial Number", table_header),
-            Paragraph("Customer / Location", table_header),
             Paragraph("Windows Product Key", table_header),
             Paragraph("Office Product Key", table_header),
             Paragraph("License Status", table_header)
@@ -1037,17 +1017,15 @@ class ReportService:
         for m in machines:
             row = [
                 Paragraph(f"<b>{m.get('Machine_ID', '')}</b>", table_cell),
-                Paragraph(str(m.get("Machine_Name", ""))[:24], table_cell),
-                Paragraph(str(m.get("Category", "Laptop")), table_cell),
-                Paragraph(str(m.get("Serial_Number", ""))[:18], table_cell),
-                Paragraph(str(m.get("Customer_Location", ""))[:22], table_cell),
+                Paragraph(str(m.get("Machine_Name", ""))[:36], table_cell),
+                Paragraph(str(m.get("Serial_Number", ""))[:22], table_cell),
                 Paragraph(f"<code>{m.get('Windows_Key') or '—'}</code>", table_cell),
                 Paragraph(f"<code>{m.get('Office_Key') or '—'}</code>", table_cell),
                 Paragraph(str(m.get("license_status", "No Keys")), table_cell)
             ]
             table_rows.append(row)
 
-        col_widths = [60, 110, 65, 85, 110, 115, 115, 60]
+        col_widths = [75, 175, 110, 140, 140, 80]
         t = Table(table_rows, colWidths=col_widths, repeatRows=1)
         t.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#1E293B")),

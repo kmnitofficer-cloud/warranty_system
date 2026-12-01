@@ -306,10 +306,22 @@ try:
     driver.save_screenshot(str(SCREENSHOTS_DIR / "6_machine_modal.png"))
     machine_modal = driver.find_element(By.ID, "machine-modal")
     assert machine_modal.is_displayed()
+    assert driver.find_element(By.ID, "form-machine-name") is not None
+    assert driver.find_element(By.ID, "form-machine-serial") is not None
     assert driver.find_element(By.ID, "form-machine-windows-key") is not None
     assert driver.find_element(By.ID, "form-machine-office-key") is not None
-    assert driver.find_element(By.ID, "form-machine-unit-price") is not None
-    print("✓ Machine & software license modal verified with Windows, Office keys & Unit Price.")
+    machine_modal_text = machine_modal.text
+    for removed_label in (
+        "Customer or Assigned Location",
+        "Category",
+        "Brand",
+        "Model Number",
+        "Purchase Date",
+        "Unit Selling Price (LKR)",
+        "Hardware Specs & Other Details",
+    ):
+        assert removed_label not in machine_modal_text, f"Unwanted machine field still visible: {removed_label}"
+    print("✓ Simplified Machine & License Keys modal verified (no unwanted fields present).")
 
     driver.execute_script("closeMachineModal()")
     time.sleep(0.3)

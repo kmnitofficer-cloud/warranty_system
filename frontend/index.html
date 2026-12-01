@@ -507,7 +507,7 @@
             <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px;">
               <div>
                 <h2 class="page-title">Machine & Software License Management</h2>
-                <p class="page-subtitle">Manage registered hardware machines, serial numbers, customer locations, unit pricing, and Windows/Office product keys.</p>
+                <p class="page-subtitle">Manage registered machines, serial numbers, and independent Windows and Microsoft Office product keys.</p>
               </div>
               <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                 <button type="button" class="btn-primary" onclick="openAddMachineModal()">
@@ -520,18 +520,6 @@
             <!-- Filter Toolbar -->
             <div class="filter-bar" style="flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
               <div class="filter-controls-left" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-                <select id="machine-filter-category" class="filter-select" onchange="renderMachinesTable()">
-                  <option value="all">All Categories</option>
-                  <option value="Laptop">Laptop</option>
-                  <option value="Desktop">Desktop</option>
-                  <option value="Server">Server</option>
-                  <option value="Workstation">Workstation</option>
-                  <option value="Printer">Printer</option>
-                  <option value="Monitor">Monitor</option>
-                  <option value="Tablet">Tablet</option>
-                  <option value="Other">Other</option>
-                </select>
-
                 <select id="machine-filter-license" class="filter-select" onchange="renderMachinesTable()">
                   <option value="all">All Licenses</option>
                   <option value="both">Both Windows & Office Keys</option>
@@ -539,16 +527,6 @@
                   <option value="office">Has Office Key</option>
                   <option value="none">No License Keys</option>
                 </select>
-
-                <!-- Date Range for Machine Registration / Purchase -->
-                <div style="display: flex; align-items: center; gap: 6px;">
-                  <span style="font-size: 12px; color: var(--text-muted);">Purchased:</span>
-                  <input type="date" id="machine-filter-start-date" class="form-control" style="width: auto; padding: 6px 8px; font-size: 12.5px;">
-                  <span style="font-size: 12px; color: var(--text-muted);">-</span>
-                  <input type="date" id="machine-filter-end-date" class="form-control" style="width: auto; padding: 6px 8px; font-size: 12.5px;">
-                  <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 12px;" onclick="renderMachinesTable()">Filter</button>
-                  <button type="button" class="btn-secondary" style="padding: 6px 8px; font-size: 12px;" onclick="resetMachineDateFilter()">Reset</button>
-                </div>
               </div>
 
               <div style="margin-left: auto; font-size: 13px; color: var(--text-muted);">
@@ -564,11 +542,9 @@
                     <th>Machine ID</th>
                     <th>Machine Name / Model</th>
                     <th>Serial Number</th>
-                    <th>Customer / Location</th>
-                    <th>Unit Price</th>
                     <th>Windows Product Key</th>
                     <th>Office Product Key</th>
-                    <th>Purchase Date</th>
+                    <th>License Status</th>
                     <th style="text-align: right;">Actions</th>
                   </tr>
                 </thead>
@@ -717,18 +693,15 @@
                   </select>
                 </div>
 
-                <!-- Machine Category Filter (Shown for Machines) -->
+                <!-- License Status Filter (Shown for Machines) -->
                 <div id="report-filter-machines-group" class="form-group" style="margin-bottom: 0; display: none;">
-                  <label class="form-label" for="report-filter-machine-category">Machine Category</label>
-                  <select id="report-filter-machine-category" class="form-control" onchange="renderReportsView()">
-                    <option value="all">All Categories</option>
-                    <option value="Laptop">Laptop</option>
-                    <option value="Desktop">Desktop</option>
-                    <option value="Server">Server</option>
-                    <option value="Workstation">Workstation</option>
-                    <option value="Printer">Printer</option>
-                    <option value="Monitor">Monitor</option>
-                    <option value="Other">Other</option>
+                  <label class="form-label" for="report-filter-machine-license">License Status</label>
+                  <select id="report-filter-machine-license" class="form-control" onchange="renderReportsView()">
+                    <option value="all">All Licenses</option>
+                    <option value="both">Both Windows &amp; Office Keys</option>
+                    <option value="windows">Has Windows Key</option>
+                    <option value="office">Has Office Key</option>
+                    <option value="none">No License Keys</option>
                   </select>
                 </div>
 
@@ -1013,56 +986,10 @@
             </div>
 
             <!-- 3. Serial Number -->
-            <div class="form-group">
+            <div class="form-group full-width">
               <label class="form-label" for="form-machine-serial">Serial Number <span class="required">*</span></label>
               <input type="text" id="form-machine-serial" class="form-control" placeholder="e.g. 8G12XYZ" required>
               <span class="form-help">Hardware serial number. Uniqueness enforced.</span>
-            </div>
-
-            <!-- 4. Customer or Assigned Location -->
-            <div class="form-group">
-              <label class="form-label" for="form-machine-location">Customer or Assigned Location <span class="required">*</span></label>
-              <input type="text" id="form-machine-location" class="form-control" placeholder="e.g. Apex Logistics / Colombo Branch" required>
-            </div>
-
-            <!-- 5. Category -->
-            <div class="form-group">
-              <label class="form-label" for="form-machine-category">Category <span class="required">*</span></label>
-              <select id="form-machine-category" class="form-control" required>
-                <option value="Laptop">Laptop</option>
-                <option value="Desktop">Desktop</option>
-                <option value="Server">Server</option>
-                <option value="Workstation">Workstation</option>
-                <option value="Printer">Printer</option>
-                <option value="Monitor">Monitor</option>
-                <option value="Tablet">Tablet</option>
-                <option value="Other">Other</option>
-              </select>
-            </div>
-
-            <!-- 6. Brand -->
-            <div class="form-group">
-              <label class="form-label" for="form-machine-brand">Brand</label>
-              <input type="text" id="form-machine-brand" class="form-control" placeholder="e.g. Dell, HP, Lenovo, Apple">
-            </div>
-
-            <!-- 7. Model Number -->
-            <div class="form-group">
-              <label class="form-label" for="form-machine-model">Model Number</label>
-              <input type="text" id="form-machine-model" class="form-control" placeholder="e.g. 5540, 21H1000AUS">
-            </div>
-
-            <!-- 8. Purchase Date -->
-            <div class="form-group">
-              <label class="form-label" for="form-machine-purchase-date">Purchase Date</label>
-              <input type="date" id="form-machine-purchase-date" class="form-control">
-            </div>
-
-            <!-- 8b. Unit Price (LKR) for Sales Integration -->
-            <div class="form-group">
-              <label class="form-label" for="form-machine-unit-price">Unit Selling Price (LKR)</label>
-              <input type="number" step="0.01" min="0" id="form-machine-unit-price" class="form-control" placeholder="e.g. 4900.00">
-              <span class="form-help">Auto-retrieved when selected in Sales invoices.</span>
             </div>
 
             <!-- SOFTWARE LICENSES SECTION (FULL WIDTH) -->
@@ -1092,12 +1019,6 @@
                   <span class="form-help">25-character product key.</span>
                 </div>
               </div>
-            </div>
-
-            <!-- 9. Notes & Hardware Specs -->
-            <div class="form-group full-width">
-              <label class="form-label" for="form-machine-notes">Hardware Specs & Other Details</label>
-              <textarea id="form-machine-notes" class="form-control" rows="3" placeholder="RAM, Storage, Processor, GPU, assigned employee details, or maintenance notes..."></textarea>
             </div>
           </div>
         </div>
