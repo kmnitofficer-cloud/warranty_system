@@ -38,6 +38,7 @@ try:
     const mockClaims = [
       {
         Claim_ID: "CLM-1001",
+        Bill_Number: "2085",
         Customer_Name: "Acme Industrial Corp",
         Customer_Contact: "+1 555-0199 / info@acme.com",
         Machine_Name: "ThinkPad P16 Gen 2",
@@ -50,10 +51,12 @@ try:
         days_overdue: 0,
         is_overdue: false,
         is_due_soon: false,
+        Issue: "Screen backlight flickering under load",
         Remarks: "Display issue"
       },
       {
         Claim_ID: "CLM-1002",
+        Bill_Number: "2086",
         Customer_Name: "Global Finance Ltd",
         Customer_Contact: "support@globalfin.com",
         Machine_Name: "Dell Latitude 5540",
@@ -66,6 +69,7 @@ try:
         days_overdue: 0,
         is_overdue: false,
         is_due_soon: true,
+        Issue: "Battery swollen and not charging",
         Remarks: "Battery replacement"
       },
       {
@@ -257,6 +261,26 @@ try:
     assert "CLM-1003" in overdue_row.text
     print("✓ Warranty claims table verified with .row-overdue red highlight on CLM-1003.")
 
+    # Verify Warranty Claims search by Machine Serial Number and Bill Number
+    claim_search_input = driver.find_element(By.ID, "claim-filter-search")
+    assert claim_search_input.is_displayed(), "Claims search input must be visible!"
+    claim_search_input.clear()
+    claim_search_input.send_keys("SN-GLOB-1234")
+    time.sleep(0.2)
+    filtered_sn_rows = claims_table_body.find_elements(By.TAG_NAME, "tr")
+    assert len(filtered_sn_rows) == 1 and "CLM-1002" in filtered_sn_rows[0].text, f"Expected CLM-1002 for Serial search, got {len(filtered_sn_rows)} rows"
+
+    claim_search_input.clear()
+    claim_search_input.send_keys("2085")
+    time.sleep(0.2)
+    filtered_bill_rows = claims_table_body.find_elements(By.TAG_NAME, "tr")
+    assert len(filtered_bill_rows) == 1 and "CLM-1001" in filtered_bill_rows[0].text, f"Expected CLM-1001 for Bill # search, got {len(filtered_bill_rows)} rows"
+
+    driver.execute_script("resetClaimsDateFilter()")
+    time.sleep(0.2)
+    assert len(claims_table_body.find_elements(By.TAG_NAME, "tr")) == 4, "Resetting claims filters should restore all 4 claims!"
+    print("✓ Warranty claims search verified for Machine Serial Number (SN-GLOB-1234) and Bill Number (2085).")
+
     # 3. Test Claim Modal Opening, Manual Claim ID, Completion Tracking & Clean Form
     driver.execute_script("openAddClaimModal()")
     time.sleep(0.5)
@@ -282,11 +306,16 @@ try:
     ]:
         assert forbidden not in claim_modal_text, f"Unnecessary field '{forbidden}' should not be in Claim Form!"
 
-    # Verify Bill Number, Courier Tracking ID, Send Date, and Completion checkboxes exist
+    # Verify Bill Number, Courier Tracking ID, Send Date, Issue textarea, and Completion checkboxes exist
     assert driver.find_element(By.ID, "form-claim-bill-number") is not None
     assert driver.find_element(By.ID, "form-claim-courier-tracking") is not None
     assert driver.find_element(By.ID, "form-claim-courier-send-date") is not None
     assert driver.find_element(By.ID, "form-claim-handover-date") is not None
+    issue_textarea = driver.find_element(By.ID, "form-claim-issue")
+    assert issue_textarea.tag_name.lower() == "textarea" and issue_textarea.is_displayed(), "Claim Issue box must be a visible textarea!"
+    assert "Issue" in claim_modal_text, "Claim modal must display the 'Issue' label!"
+    issue_textarea.send_keys("System freezes randomly during boot")
+    assert issue_textarea.get_attribute("value") == "System freezes randomly during boot"
 
     # Verify two-condition Claim Status rule
     driver.execute_script("document.getElementById('form-claim-courier-complete').checked = true; syncClaimCompletionStatus();")

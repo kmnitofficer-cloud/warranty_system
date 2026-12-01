@@ -1150,10 +1150,17 @@ function filterClaimsData(claimsInput, statusFilter, startDate, endDate, searchQ
       (c.Serial_Number || "").toLowerCase().includes(query) ||
       (c.Courier_Tracking_ID || "").toLowerCase().includes(query) ||
       (c.Courier_Details || "").toLowerCase().includes(query) ||
+      (c.Issue || "").toLowerCase().includes(query) ||
       (c.Remarks || "").toLowerCase().includes(query)
     );
   }
   return claims;
+}
+
+function onClaimSearchInput() {
+  const searchEl = document.getElementById("claim-filter-search");
+  state.claimsFilters.search = searchEl ? searchEl.value : "";
+  renderClaimsTable();
 }
 
 function renderClaimsTable() {
@@ -1276,10 +1283,13 @@ function applyClaimsDateFilter() {
 function resetClaimsDateFilter() {
   const startEl = document.getElementById("claim-filter-start-date");
   const endEl = document.getElementById("claim-filter-end-date");
+  const searchEl = document.getElementById("claim-filter-search");
   if (startEl) startEl.value = "";
   if (endEl) endEl.value = "";
+  if (searchEl) searchEl.value = "";
   state.claimsFilters.startDate = "";
   state.claimsFilters.endDate = "";
+  state.claimsFilters.search = "";
   renderClaimsTable();
 }
 
@@ -2514,6 +2524,8 @@ function openAddClaimModal() {
   document.getElementById("form-claim-handover-complete").checked = false;
   document.getElementById("form-claim-handover-date").value = "";
   document.getElementById("form-claim-status").value = "Pending";
+  const issueEl = document.getElementById("form-claim-issue");
+  if (issueEl) issueEl.value = "";
   document.getElementById("form-claim-remarks").value = "";
 
   const preview = document.getElementById("claim-bill-lookup-preview");
@@ -2563,6 +2575,8 @@ function openEditClaimModal(claimId) {
   if (statusVal === "Completed") statusVal = "Complete";
   if (statusVal === "Processing") statusVal = "In Progress";
   document.getElementById("form-claim-status").value = statusVal;
+  const issueEl = document.getElementById("form-claim-issue");
+  if (issueEl) issueEl.value = claim.Issue || "";
   document.getElementById("form-claim-remarks").value = claim.Remarks || "";
 
   populateClaimModalLookups();
@@ -2617,6 +2631,7 @@ function handleClaimFormSubmit(e) {
   const handoverComplete = !!document.getElementById("form-claim-handover-complete")?.checked;
   const handoverDate = document.getElementById("form-claim-handover-date")?.value;
   const status = document.getElementById("form-claim-status")?.value;
+  const issue = document.getElementById("form-claim-issue")?.value.trim() || "";
   const remarks = document.getElementById("form-claim-remarks")?.value.trim();
 
   if (!claimId) {
@@ -2642,6 +2657,7 @@ function handleClaimFormSubmit(e) {
     Handover_Complete: handoverComplete,
     Handover_Date: handoverDate,
     Claim_Status: status,
+    Issue: issue,
     Remarks: remarks
   };
 
@@ -2755,6 +2771,13 @@ function openClaimDetailsModal(claimId) {
           <div><strong>Customer Hand Over Complete:</strong> ${claim.handover_complete ? '<span style="color:#10B981;font-weight:700;">✓ Yes</span>' : 'No'}</div>
           <div><strong>Customer Hand Over Date:</strong> ${escapeHtml(claim.Handover_Date || '—')}</div>
           <div><strong>Overall Claim Status:</strong> <strong>${escapeHtml(claim.Claim_Status || 'Pending')}</strong></div>
+        </div>
+      </div>
+
+      <div style="margin-bottom: 12px;">
+        <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600; margin-bottom: 4px;">Issue</div>
+        <div style="background: var(--bg-card-subtle); padding: 10px 14px; border-radius: 8px; font-size: 13.5px; border: 1px solid var(--border-subtle); white-space: pre-wrap;">
+          ${claim.Issue ? escapeHtml(claim.Issue) : 'No issue description entered.'}
         </div>
       </div>
 

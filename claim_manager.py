@@ -228,6 +228,7 @@ class ClaimManager:
             "Courier_Details": courier_summary,
             "Claim_Status": status,
             "Completed_Date": completed_date,
+            "Issue": str(data.get("Issue", "") or "").strip(),
             "Remarks": str(data.get("Remarks", "")).strip(),
             "Created_At": now_iso,
             "Updated_At": now_iso
@@ -329,6 +330,7 @@ class ClaimManager:
             "Courier_Details": courier_summary,
             "Claim_Status": status,
             "Completed_Date": completed_date,
+            "Issue": str(data.get("Issue", existing.get("Issue", "")) or "").strip(),
             "Remarks": str(data.get("Remarks", existing.get("Remarks", "")) or "").strip(),
             "Created_At": existing.get("Created_At", now_iso),
             "Updated_At": now_iso

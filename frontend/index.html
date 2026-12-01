@@ -456,6 +456,9 @@
 
             <!-- Date Range & Search Filter Toolbar -->
             <div class="filter-bar" style="flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
+              <!-- Search by Machine Serial #, Bill #, Claim ID, Customer -->
+              <input type="text" id="claim-filter-search" class="form-control" style="min-width: 250px; flex: 1; max-width: 340px; padding: 6px 12px; font-size: 13px;" placeholder="Search Machine Serial #, Bill #, Claim ID..." oninput="onClaimSearchInput()">
+
               <!-- Date Range Filter -->
               <div class="date-range-filter-box" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <span style="font-size: 12.5px; font-weight: 600; color: var(--text-muted);">Item in Date:</span>
@@ -943,10 +946,16 @@
               </div>
             </div>
 
-            <!-- 10. Additional Remarks -->
+            <!-- 10. Issue -->
+            <div class="form-group full-width">
+              <label class="form-label" for="form-claim-issue">Issue</label>
+              <textarea id="form-claim-issue" class="form-control" rows="2" placeholder="Describe the reported product/hardware issue..."></textarea>
+            </div>
+
+            <!-- 11. Additional Remarks -->
             <div class="form-group full-width">
               <label class="form-label" for="form-claim-remarks">Additional Remarks</label>
-              <textarea id="form-claim-remarks" class="form-control" rows="2" placeholder="Customer issue description, diagnostics results, parts replaced, technician notes..."></textarea>
+              <textarea id="form-claim-remarks" class="form-control" rows="2" placeholder="Diagnostics results, parts replaced, technician notes..."></textarea>
             </div>
           </div>
         </div>
@@ -1258,6 +1267,6 @@
   </div>
 
   <!-- Main JavaScript App Logic -->
-  <script src="script.js?v=4.7.0"></script>
+  <script src="script.js?v=4.8.0"></script>
 </body>
 </html>

@@ -183,14 +183,16 @@ def test_claim_management_and_14_day_sla():
         "Courier_Complete": False,
         "Handover_Complete": False,
         "Claim_Status": "Pending",
-        "Remarks": "Display flickering issue under load"
+        "Issue": "Display flickering under GPU load",
+        "Remarks": "Customer requested urgent check"
     }
     c1_ok, c1_msg, c1_rec = claim_manager.add_claim(claim1_data)
     assert c1_ok, f"Failed to add claim: {c1_msg}"
     claim1_id = c1_rec["Claim_ID"]
     assert claim1_id == "WC-2026-001", f"Expected manual Claim ID WC-2026-001, got {claim1_id}"
+    assert c1_rec["Issue"] == "Display flickering under GPU load", f"Expected Issue saved, got {c1_rec.get('Issue')}"
     assert c1_rec["Internal_Ref_ID"].startswith("REF-"), "Background Internal_Ref_ID must be auto-generated!"
-    print(f"✓ Created manual claim {claim1_id} (Bill #{c1_rec['Bill_Number']}) with hidden Ref ID {c1_rec['Internal_Ref_ID']}.")
+    print(f"✓ Created manual claim {claim1_id} (Bill #{c1_rec['Bill_Number']}) with Issue & hidden Ref ID {c1_rec['Internal_Ref_ID']}.")
 
     # Duplicate manual Claim_ID must be rejected
     dup_c_ok, dup_c_msg, _ = claim_manager.add_claim(claim1_data)
@@ -230,6 +232,7 @@ def test_claim_management_and_14_day_sla():
         "Claim_Date": claim_overdue_date,
         "Courier_Tracking_ID": "UPS-55667788",
         "Claim_Status": "Pending",
+        "Issue": "No POST / motherboard power fault",
         "Remarks": "Motherboard diagnostics needed"
     })
     assert c3_ok
@@ -261,11 +264,13 @@ def test_claim_management_and_14_day_sla():
         "Courier_Complete": True,
         "Handover_Complete": True,
         "Handover_Date": handover_dt,
+        "Issue": "Replaced motherboard VRMs",
         "Remarks": "Repaired, returned via courier, and handed over to customer."
     })
     assert up_ok, f"Failed to complete claim: {up_msg}"
     assert up_rec["Claim_Status"] == "Complete", f"Expected 'Complete', got {up_rec['Claim_Status']}"
     assert up_rec["Handover_Date"] == handover_dt
+    assert up_rec["Issue"] == "Replaced motherboard VRMs", f"Expected updated Issue, got {up_rec.get('Issue')}"
 
     e3_updated = next(c for c in claim_manager.get_all_claims_enriched() if c["Claim_ID"] == claim3_id)
     assert not e3_updated["is_overdue"]
@@ -475,7 +480,11 @@ def test_filtered_reports_export():
     claims = claim_manager.get_all_claims_enriched(start_date=start_str, end_date=end_str)
     claims_excel = report_service.generate_claims_excel_report(claims, start_date=start_str, end_date=end_str)
     assert len(claims_excel) > 500
-    print(f"✓ Filtered Claims Excel report generated successfully ({len(claims_excel)} bytes).")
+    import io, openpyxl
+    claims_wb = openpyxl.load_workbook(io.BytesIO(claims_excel))
+    claims_headers = [cell.value for cell in claims_wb.active[3]]
+    assert "Issue" in claims_headers, f"Expected 'Issue' column in Claims Excel report headers: {claims_headers}"
+    print(f"✓ Filtered Claims Excel report generated successfully ({len(claims_excel)} bytes, includes 'Issue' column).")
 
     # 3. Claims PDF Export with Date Range
     claims_pdf = report_service.generate_claims_pdf_report(claims, claims_sum, start_date=start_str, end_date=end_str)

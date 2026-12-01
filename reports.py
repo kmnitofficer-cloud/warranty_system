@@ -650,7 +650,7 @@ class ReportService:
         completed_font = Font(name="Calibri", size=10, bold=True, color="166534")
 
         # Title Block
-        ws.merge_cells("A1:R1")
+        ws.merge_cells("A1:S1")
         title_cell = ws["A1"]
         title_cell.value = f"{config.APP_NAME} — Warranty Claims Audit Report"
         title_cell.font = title_font
@@ -658,7 +658,7 @@ class ReportService:
         ws.row_dimensions[1].height = 34
 
         # Metadata Subtitle
-        ws.merge_cells("A2:R2")
+        ws.merge_cells("A2:S2")
         meta_cell = ws["A2"]
         date_filter_str = f"Date Range: {start_date or 'Beginning'} to {end_date or 'Present'}" if (start_date or end_date) else "All Time Records"
         meta_cell.value = f"{date_filter_str} • Generated: {datetime.now().strftime('%B %d, %Y %I:%M %p')} • Total Claims: {len(claims)}"
@@ -688,6 +688,7 @@ class ReportService:
             "Handover Complete",
             "Handover Date",
             "Claim Status",
+            "Issue",
             "Remarks"
         ]
         ws.append(headers)
@@ -723,6 +724,7 @@ class ReportService:
                 c.get("Handover_Complete", "No"),
                 str(c.get("Handover_Date", ""))[:10] or "—",
                 c.get("Claim_Status", "Pending"),
+                c.get("Issue", "") or "—",
                 c.get("Remarks", "")
             ]
             ws.append(row_data)
