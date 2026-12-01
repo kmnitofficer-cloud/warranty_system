@@ -456,6 +456,9 @@
 
             <!-- Date Range & Search Filter Toolbar -->
             <div class="filter-bar" style="flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
+              <!-- Search by Machine Serial #, Bill #, Claim ID, Customer -->
+              <input type="text" id="claim-filter-search" class="form-control" style="min-width: 250px; flex: 1; max-width: 340px; padding: 6px 12px; font-size: 13px;" placeholder="Search Machine Serial #, Bill #, Claim ID..." oninput="onClaimSearchInput()">
+
               <!-- Date Range Filter -->
               <div class="date-range-filter-box" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <span style="font-size: 12.5px; font-weight: 600; color: var(--text-muted);">Item in Date:</span>
@@ -806,7 +809,7 @@
         <button type="button" class="modal-close-btn" onclick="closeClaimModal()">&times;</button>
       </div>
 
-      <form id="claim-form">
+      <form id="claim-form" autocomplete="off" onsubmit="return false;">
         <div class="modal-body">
           <input type="hidden" id="form-claim-is-edit" value="false">
           <input type="hidden" id="form-claim-orig-id" value="">
@@ -856,8 +859,16 @@
             <!-- 6. Machine Serial Number -->
             <div class="form-group">
               <label class="form-label" for="form-claim-serial-number">Machine Serial Number <span class="required">*</span></label>
-              <input type="text" id="form-claim-serial-number" class="form-control" placeholder="e.g. PF-3XYZ99" required>
+              <div style="display: flex; gap: 6px;">
+                <input type="text" id="form-claim-serial-number" class="form-control" list="claim-serials-datalist" placeholder="e.g. PF-3XYZ99" required oninput="lookupSerialForClaim()" onchange="lookupSerialForClaim()">
+                <datalist id="claim-serials-datalist"></datalist>
+                <button type="button" id="btn-trace-serial" class="btn-secondary" style="padding: 6px 10px; white-space: nowrap; font-size: 12px;" onclick="lookupSerialForClaim(true)">Trace Serial</button>
+              </div>
+              <span class="form-help">Enter Serial Number to trace previous claims, original sale &amp; machine details.</span>
             </div>
+
+            <!-- Serial Number Trace / Prior Claim History Preview Card -->
+            <div id="claim-serial-lookup-preview" class="form-group full-width bill-lookup-box" style="display: none;"></div>
 
             <!-- 7. Item in Date -->
             <div class="form-group">
@@ -943,17 +954,23 @@
               </div>
             </div>
 
-            <!-- 10. Additional Remarks -->
+            <!-- 10. Issue -->
+            <div class="form-group full-width">
+              <label class="form-label" for="form-claim-issue">Issue</label>
+              <textarea id="form-claim-issue" class="form-control" rows="2" placeholder="Describe the reported product/hardware issue..."></textarea>
+            </div>
+
+            <!-- 11. Additional Remarks -->
             <div class="form-group full-width">
               <label class="form-label" for="form-claim-remarks">Additional Remarks</label>
-              <textarea id="form-claim-remarks" class="form-control" rows="2" placeholder="Customer issue description, diagnostics results, parts replaced, technician notes..."></textarea>
+              <textarea id="form-claim-remarks" class="form-control" rows="2" placeholder="Diagnostics results, parts replaced, technician notes..."></textarea>
             </div>
           </div>
         </div>
 
         <div class="modal-footer">
           <button type="button" class="btn-secondary" onclick="closeClaimModal()">Cancel</button>
-          <button type="submit" id="btn-save-claim" class="btn-primary">Save Claim</button>
+          <button type="button" id="btn-save-claim" class="btn-primary" onclick="submitModalForm('claim-form', handleClaimFormSubmit)">Save Claim</button>
         </div>
       </form>
     </div>
@@ -988,7 +1005,7 @@
         <button type="button" class="modal-close-btn" onclick="closeMachineModal()">&times;</button>
       </div>
 
-      <form id="machine-form">
+      <form id="machine-form" autocomplete="off" onsubmit="return false;">
         <div class="modal-body">
           <input type="hidden" id="form-machine-is-edit" value="false">
           
@@ -1046,7 +1063,7 @@
 
         <div class="modal-footer">
           <button type="button" class="btn-secondary" onclick="closeMachineModal()">Cancel</button>
-          <button type="submit" id="btn-save-machine" class="btn-primary">Save Machine</button>
+          <button type="button" id="btn-save-machine" class="btn-primary" onclick="submitModalForm('machine-form', handleMachineFormSubmit)">Save Machine</button>
         </div>
       </form>
     </div>
@@ -1081,15 +1098,16 @@
         <button type="button" class="modal-close-btn" onclick="closeSaleModal()">&times;</button>
       </div>
 
-      <form id="sale-form">
+      <form id="sale-form" autocomplete="off" onsubmit="return false;">
         <div class="modal-body">
           <input type="hidden" id="form-sale-is-edit" value="false">
+          <input type="hidden" id="form-sale-orig-bill" value="">
 
           <div class="form-grid">
             <div class="form-group">
-              <label class="form-label" for="form-sale-bill-number">Bill / Invoice Number</label>
-              <input type="text" id="form-sale-bill-number" class="form-control" readonly style="font-family: monospace; font-weight: 700;">
-              <span class="form-help">Auto-generated unique Bill Number traceable in Warranty Claims.</span>
+              <label class="form-label" for="form-sale-bill-number">Bill / Invoice Number <span class="required">*</span></label>
+              <input type="text" id="form-sale-bill-number" class="form-control" placeholder="Enter Bill / Invoice Number manually (e.g. 2086)" required style="font-family: monospace; font-weight: 700;">
+              <span class="form-help">Enter your unique Bill / Invoice Number manually (traceable in Warranty Claims).</span>
             </div>
 
             <div class="form-group">
@@ -1170,7 +1188,7 @@
 
         <div class="modal-footer">
           <button type="button" class="btn-secondary" onclick="closeSaleModal()">Cancel</button>
-          <button type="submit" id="btn-save-sale" class="btn-primary">Save Sales Invoice</button>
+          <button type="button" id="btn-save-sale" class="btn-primary" onclick="submitModalForm('sale-form', handleSaleFormSubmit)">Save Sales Invoice</button>
         </div>
       </form>
     </div>
@@ -1257,6 +1275,6 @@
   </div>
 
   <!-- Main JavaScript App Logic -->
-  <script src="script.js?v=4.4.0"></script>
+  <script src="script.js?v=4.9.0"></script>
 </body>
 </html>

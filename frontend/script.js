@@ -88,6 +88,7 @@ const CRUD_LOADING_MESSAGES = {
   update_device: { title: "Updating Device", subtitle: "Syncing updated device with Google Drive..." },
   delete_device: { title: "Deleting Device", subtitle: "Removing device from Google Drive..." },
   sync_drive: { title: "Syncing Google Drive", subtitle: "Refreshing live records from your cloud Excel workbook..." },
+  logout: { title: "Signing Out", subtitle: "Ending your active session securely..." },
   export_claims_excel: { title: "Exporting Claims Excel", subtitle: "Compiling filtered warranty claims into .xlsx..." },
   export_claims_pdf: { title: "Exporting Claims PDF", subtitle: "Building formatted warranty claims PDF report..." },
   export_machines_excel: { title: "Exporting Machines Excel", subtitle: "Compiling machines & license keys into .xlsx..." },
@@ -134,7 +135,7 @@ function showSyncLoadingCard(title, subtitle) {
 
   state.syncStepTimer = setTimeout(() => {
     setSyncLoadingSteps(2);
-  }, 450);
+  }, 220);
 
   // Fallback safeguard so UI never remains locked if transport drops
   state.syncSafetyTimer = setTimeout(() => {
@@ -162,7 +163,7 @@ function hideSyncLoadingCard(markComplete = false) {
     setTimeout(() => {
       overlay.classList.remove("show");
       overlay.setAttribute("aria-hidden", "true");
-    }, 180);
+    }, 60);
   } else {
     overlay.classList.remove("show");
     overlay.setAttribute("aria-hidden", "true");
@@ -292,11 +293,7 @@ function applyServerState(serverState) {
         localStorage.removeItem("equipguard_session_token");
       } catch(e) {}
       showLoginAlert(serverState.error);
-      const submitBtn = document.getElementById("btn-login-submit");
-      if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.innerHTML = `<span>Sign In to Dashboard</span><svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>`;
-      }
+      resetLoginButtonState();
     }
   } else {
     hideLoginAlert();
@@ -340,6 +337,7 @@ function applyServerState(serverState) {
 
   // Render proper view based on authentication status
   if (state.authenticated && state.user) {
+    resetLoginButtonState();
     showAppView();
     updateUserInfoUI();
     updateCloudSyncUI();
@@ -350,6 +348,7 @@ function applyServerState(serverState) {
     try { renderNotificationsList(); } catch (e) { console.warn("renderNotificationsList:", e); }
     try { renderReportsView(); } catch (e) { console.warn("renderReportsView:", e); }
   } else {
+    resetLoginButtonState();
     showLoginView();
   }
 
@@ -446,7 +445,7 @@ function toggleSidebar() {
 // Animated Count-Up for Metric Numbers
 // =========================================================================
 
-function animateCountUp(elementId, targetValue, duration = 600) {
+function animateCountUp(elementId, targetValue, duration = 220) {
   const el = document.getElementById(elementId);
   if (!el) return;
 
@@ -650,22 +649,44 @@ function initEventListeners() {
     });
   });
 
-  // Claim Form Submission
+  // Prevent native form submission & Edge/Chrome autofill ("Save passport" / "Save address") popups on CRUD modals
+  ["#claim-modal", "#machine-modal", "#sale-modal"].forEach(modalSel => {
+    const modalEl = document.querySelector(modalSel);
+    if (!modalEl) return;
+    modalEl.querySelectorAll("input, select, textarea").forEach(el => {
+      if (!el.getAttribute("autocomplete")) {
+        el.setAttribute("autocomplete", "off");
+      }
+      el.setAttribute("data-lpignore", "true");
+      el.setAttribute("data-1p-ignore", "true");
+      el.setAttribute("data-form-type", "other");
+    });
+  });
+
+  // Fallback form submit listeners (in case triggered programmatically)
   const claimForm = document.getElementById("claim-form");
   if (claimForm) {
     claimForm.addEventListener("submit", handleClaimFormSubmit);
   }
 
-  // Machine Form Submission
   const machineForm = document.getElementById("machine-form");
   if (machineForm) {
     machineForm.addEventListener("submit", handleMachineFormSubmit);
   }
 
-  // Sales Invoice Form Submission
   const saleForm = document.getElementById("sale-form");
   if (saleForm) {
     saleForm.addEventListener("submit", handleSaleFormSubmit);
+  }
+}
+
+function submitModalForm(formId, handlerFn) {
+  const form = document.getElementById(formId);
+  if (form && typeof form.reportValidity === "function" && !form.reportValidity()) {
+    return;
+  }
+  if (typeof handlerFn === "function") {
+    handlerFn({ preventDefault: () => {} });
   }
 }
 
@@ -725,10 +746,25 @@ function handleLoginSubmit(e) {
   sendToStreamlit("login", { email: email, password: password });
 }
 
+function resetLoginButtonState() {
+  const submitBtn = document.getElementById("btn-login-submit");
+  if (submitBtn) {
+    submitBtn.disabled = false;
+    submitBtn.innerHTML = `<span>Sign In to Dashboard</span><svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>`;
+  }
+}
+
 function handleLogout() {
   try {
     localStorage.removeItem("equipguard_session_token");
   } catch(e) {}
+  state.autoLoginAttempted = true;
+  state.authenticated = false;
+  state.user = null;
+  const pwdInput = document.getElementById("login-password");
+  if (pwdInput) pwdInput.value = "";
+  resetLoginButtonState();
+  hideLoginAlert();
   sendToStreamlit("logout");
 }
 
@@ -1114,10 +1150,17 @@ function filterClaimsData(claimsInput, statusFilter, startDate, endDate, searchQ
       (c.Serial_Number || "").toLowerCase().includes(query) ||
       (c.Courier_Tracking_ID || "").toLowerCase().includes(query) ||
       (c.Courier_Details || "").toLowerCase().includes(query) ||
+      (c.Issue || "").toLowerCase().includes(query) ||
       (c.Remarks || "").toLowerCase().includes(query)
     );
   }
   return claims;
+}
+
+function onClaimSearchInput() {
+  const searchEl = document.getElementById("claim-filter-search");
+  state.claimsFilters.search = searchEl ? searchEl.value : "";
+  renderClaimsTable();
 }
 
 function renderClaimsTable() {
@@ -1240,10 +1283,13 @@ function applyClaimsDateFilter() {
 function resetClaimsDateFilter() {
   const startEl = document.getElementById("claim-filter-start-date");
   const endEl = document.getElementById("claim-filter-end-date");
+  const searchEl = document.getElementById("claim-filter-search");
   if (startEl) startEl.value = "";
   if (endEl) endEl.value = "";
+  if (searchEl) searchEl.value = "";
   state.claimsFilters.startDate = "";
   state.claimsFilters.endDate = "";
+  state.claimsFilters.search = "";
   renderClaimsTable();
 }
 
@@ -1624,11 +1670,16 @@ function openAddSaleModal() {
   const modal = document.getElementById("sale-modal");
   const title = document.getElementById("sale-modal-title");
   const isEdit = document.getElementById("form-sale-is-edit");
+  const origBill = document.getElementById("form-sale-orig-bill");
   const billInput = document.getElementById("form-sale-bill-number");
 
   if (title) title.innerText = "Create Sales Invoice (A/R Invoice)";
   if (isEdit) isEdit.value = "false";
-  if (billInput) billInput.value = nextBillNumberPreview();
+  if (origBill) origBill.value = "";
+  if (billInput) {
+    billInput.readOnly = false;
+    billInput.value = "";
+  }
 
   const now = new Date();
   document.getElementById("form-sale-date").value = now.toISOString().substring(0, 10);
@@ -1665,10 +1716,16 @@ function openEditSaleModal(billNumber) {
   const modal = document.getElementById("sale-modal");
   const title = document.getElementById("sale-modal-title");
   const isEdit = document.getElementById("form-sale-is-edit");
+  const origBill = document.getElementById("form-sale-orig-bill");
+  const billInput = document.getElementById("form-sale-bill-number");
 
   if (title) title.innerText = `Edit Sales Invoice (#${billNumber})`;
   if (isEdit) isEdit.value = "true";
-  document.getElementById("form-sale-bill-number").value = sale.Bill_Number || "";
+  if (origBill) origBill.value = sale.Bill_Number || "";
+  if (billInput) {
+    billInput.readOnly = false;
+    billInput.value = sale.Bill_Number || "";
+  }
   document.getElementById("form-sale-date").value = sale.Invoice_Date || "";
   document.getElementById("form-sale-time").value = sale.Invoice_Time || "";
   document.getElementById("form-sale-customer-name").value = sale.Customer_Name || "";
@@ -1712,11 +1769,11 @@ function addSaleItemRow(existingItem = null) {
   tr.className = "sale-item-row";
   tr.innerHTML = `
     <td class="sale-row-num" style="font-weight: 600; text-align: center;">${rowIdx}</td>
-    <td><input type="text" class="form-control sale-item-no" placeholder="Model Name / No." value="${escapeHtml(existingItem ? (existingItem.item_no || '') : '')}"></td>
-    <td><input type="text" class="form-control sale-item-desc" placeholder="Product description" required value="${escapeHtml(existingItem ? (existingItem.description || '') : '')}"></td>
-    <td><input type="text" class="form-control sale-item-serial" placeholder="Serial Number" value="${escapeHtml(existingItem ? (existingItem.serial_number || '') : '')}"></td>
-    <td><input type="number" min="1" step="1" class="form-control sale-item-qty" style="min-width: 62px; text-align: center;" value="${existingItem ? (existingItem.quantity || 1) : 1}" oninput="recalculateSaleTotals()" required></td>
-    <td><input type="number" min="0" step="0.01" class="form-control sale-item-price" style="min-width: 100px; text-align: right;" value="${existingItem ? (existingItem.price || 0) : 0}" oninput="recalculateSaleTotals()" required></td>
+    <td><input type="text" autocomplete="off" data-lpignore="true" data-form-type="other" class="form-control sale-item-no" placeholder="Model Name / No." value="${escapeHtml(existingItem ? (existingItem.item_no || '') : '')}"></td>
+    <td><input type="text" autocomplete="off" data-lpignore="true" data-form-type="other" class="form-control sale-item-desc" placeholder="Product description" required value="${escapeHtml(existingItem ? (existingItem.description || '') : '')}"></td>
+    <td><input type="text" autocomplete="off" data-lpignore="true" data-form-type="other" class="form-control sale-item-serial" placeholder="Serial Number" value="${escapeHtml(existingItem ? (existingItem.serial_number || '') : '')}"></td>
+    <td><input type="number" autocomplete="off" min="1" step="1" class="form-control sale-item-qty" style="min-width: 62px; text-align: center;" value="${existingItem ? (existingItem.quantity || 1) : 1}" oninput="recalculateSaleTotals()" required></td>
+    <td><input type="number" autocomplete="off" min="0" step="0.01" class="form-control sale-item-price" style="min-width: 100px; text-align: right;" value="${existingItem ? (existingItem.price || 0) : 0}" oninput="recalculateSaleTotals()" required></td>
     <td class="sale-item-total" style="text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">LKR 0.00</td>
     <td style="text-align: center;">
       <button type="button" class="btn-secondary" style="padding: 4px 7px; color: var(--danger); font-size: 12px;" onclick="removeSaleItemRow(this)" title="Remove Row">&times;</button>
@@ -1764,12 +1821,17 @@ function handleSaleFormSubmit(e) {
 
   const isEdit = document.getElementById("form-sale-is-edit")?.value === "true";
   const billNo = document.getElementById("form-sale-bill-number")?.value.trim();
+  const origBill = document.getElementById("form-sale-orig-bill")?.value.trim();
   const invDate = document.getElementById("form-sale-date")?.value;
   const invTime = document.getElementById("form-sale-time")?.value.trim();
   const custName = document.getElementById("form-sale-customer-name")?.value.trim();
   const custContact = document.getElementById("form-sale-customer-contact")?.value.trim();
   const notes = document.getElementById("form-sale-notes")?.value.trim();
 
+  if (!billNo) {
+    showToast("Bill / Invoice Number is required (enter manually).", "error");
+    return;
+  }
   if (!custName || !invDate) {
     showToast("Customer Name and Invoice Date are required.", "error");
     return;
@@ -1801,6 +1863,7 @@ function handleSaleFormSubmit(e) {
 
   const payload = {
     Bill_Number: billNo,
+    Original_Bill_Number: origBill || billNo,
     Invoice_Date: invDate,
     Invoice_Time: invTime,
     Customer_Name: custName,
@@ -2295,6 +2358,183 @@ function populateClaimModalLookups() {
       `<option value="${escapeHtml(s.Bill_Number)}">${escapeHtml(s.Customer_Name)} — ${escapeHtml(s.Invoice_Date || '')} (${formatLkr(s.Total_Amount)})</option>`
     ).join("");
   }
+
+  const serialsDl = document.getElementById("claim-serials-datalist");
+  if (serialsDl) {
+    const serialMap = new Map();
+    (state.claims || []).forEach(c => {
+      const sn = String(c.Serial_Number || "").trim();
+      if (sn && !serialMap.has(sn.toUpperCase())) {
+        serialMap.set(sn.toUpperCase(), { value: sn, label: `${c.Machine_Name || ''} • Claimed (${c.Claim_ID || ''})` });
+      }
+    });
+    (state.sales || []).forEach(s => {
+      (s.items || []).forEach(it => {
+        const sn = String(it.serial_number || "").trim();
+        if (sn && !serialMap.has(sn.toUpperCase())) {
+          serialMap.set(sn.toUpperCase(), { value: sn, label: `${it.description || ''} • Bill #${s.Bill_Number || ''}` });
+        }
+      });
+    });
+    (state.machines || []).forEach(m => {
+      const sn = String(m.Serial_Number || "").trim();
+      if (sn && !serialMap.has(sn.toUpperCase())) {
+        serialMap.set(sn.toUpperCase(), { value: sn, label: `${m.Machine_Name || ''} • ${m.Machine_ID || ''}` });
+      }
+    });
+    serialsDl.innerHTML = Array.from(serialMap.values()).map(item =>
+      `<option value="${escapeHtml(item.value)}">${escapeHtml(item.label)}</option>`
+    ).join("");
+  }
+}
+
+function lookupSerialForClaim(showFeedback = false) {
+  const serialNo = (document.getElementById("form-claim-serial-number")?.value || "").trim();
+  const preview = document.getElementById("claim-serial-lookup-preview");
+  if (!preview) return;
+
+  if (!serialNo) {
+    preview.style.display = "none";
+    preview.innerHTML = "";
+    return;
+  }
+
+  const normSerial = serialNo.toUpperCase();
+  const isEdit = document.getElementById("form-claim-is-edit")?.value === "true";
+  const origClaimId = (document.getElementById("form-claim-orig-id")?.value || "").trim();
+
+  const matchingClaims = (state.claims || [])
+    .filter(c => String(c.Serial_Number || "").trim().toUpperCase() === normSerial && (!isEdit || String(c.Claim_ID || "").trim() !== origClaimId))
+    .sort((a, b) => String(b.Claim_Date || "").localeCompare(String(a.Claim_Date || "")));
+
+  let matchingSale = null;
+  let matchingSaleItem = null;
+  for (const s of (state.sales || [])) {
+    const hit = (s.items || []).find(it => String(it.serial_number || "").trim().toUpperCase() === normSerial);
+    if (hit) {
+      matchingSale = s;
+      matchingSaleItem = hit;
+      break;
+    }
+  }
+
+  const matchingMachine = (state.machines || []).find(
+    m => String(m.Serial_Number || "").trim().toUpperCase() === normSerial
+  );
+
+  if (matchingClaims.length === 0 && !matchingSale && !matchingMachine) {
+    preview.style.borderColor = "";
+    preview.style.background = "";
+    if (showFeedback) {
+      preview.style.display = "block";
+      preview.innerHTML = `<div style="font-size: 12.5px; color: var(--text-muted);">No previous claims, sales invoices, or registered machines found for S/N <strong>${escapeHtml(serialNo)}</strong>.</div>`;
+    } else {
+      preview.style.display = "none";
+      preview.innerHTML = "";
+    }
+    return;
+  }
+
+  // Auto-fill blank fields from traced records (Machine -> Sale -> Latest Claim)
+  const macEl = document.getElementById("form-claim-machine-name");
+  const custNameEl = document.getElementById("form-claim-customer-name");
+  const custContEl = document.getElementById("form-claim-customer-contact");
+  const billEl = document.getElementById("form-claim-bill-number");
+
+  const inferredMachine = matchingMachine?.Machine_Name || matchingSaleItem?.description || matchingClaims[0]?.Machine_Name || "";
+  const inferredCustomer = matchingSale?.Customer_Name || matchingClaims[0]?.Customer_Name || "";
+  const inferredContact = matchingSale?.Customer_Contact || matchingClaims[0]?.Customer_Contact || "";
+  const inferredBill = matchingSale?.Bill_Number || matchingClaims[0]?.Bill_Number || "";
+
+  if (macEl && !macEl.value.trim() && inferredMachine) macEl.value = inferredMachine;
+  if (custNameEl && !custNameEl.value.trim() && inferredCustomer) custNameEl.value = inferredCustomer;
+  if (custContEl && !custContEl.value.trim() && inferredContact) custContEl.value = inferredContact;
+  if (billEl && !billEl.value.trim() && inferredBill) {
+    billEl.value = inferredBill;
+    lookupBillForClaim(false);
+  }
+
+  const hasActiveClaim = matchingClaims.some(c => {
+    const st = String(c.Claim_Status || "").toLowerCase();
+    return st !== "complete" && st !== "completed" && st !== "cancelled" && st !== "rejected";
+  });
+
+  if (matchingClaims.length > 0) {
+    preview.style.borderColor = hasActiveClaim ? "rgba(239, 68, 68, 0.5)" : "rgba(245, 158, 11, 0.45)";
+    preview.style.background = hasActiveClaim ? "rgba(239, 68, 68, 0.08)" : "rgba(245, 158, 11, 0.08)";
+  } else {
+    preview.style.borderColor = "";
+    preview.style.background = "";
+  }
+
+  let sectionsHtml = "";
+
+  if (matchingClaims.length > 0) {
+    const historyCards = matchingClaims.map(c => {
+      const issueText = String(c.Issue || "").trim();
+      const remarksText = String(c.Remarks || "").trim();
+      return `
+        <div style="margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--bg-card); border: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
+          <div style="font-size: 12px; color: var(--text-primary); line-height: 1.45;">
+            <div>
+              <strong>${escapeHtml(c.Claim_ID)}</strong>
+              <span style="color: var(--text-muted);">• ${escapeHtml(c.Claim_Date || 'No date')}</span>
+              ${c.Bill_Number ? `<span style="color: var(--text-muted);">• Bill #${escapeHtml(c.Bill_Number)}</span>` : ""}
+              <span style="margin-left: 4px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(148, 163, 184, 0.16);">${escapeHtml(c.Claim_Status || 'Pending')}</span>
+            </div>
+            ${issueText ? `<div style="margin-top: 3px; color: var(--text-secondary);"><strong>Previous Issue:</strong> ${escapeHtml(issueText)}</div>` : ""}
+            ${remarksText ? `<div style="margin-top: 2px; color: var(--text-muted);"><strong>Remarks:</strong> ${escapeHtml(remarksText)}</div>` : ""}
+          </div>
+          <button type="button" class="btn-secondary" style="padding: 3px 9px; font-size: 11.5px; white-space: nowrap;" onclick="openClaimDetailsModal('${escapeHtml(c.Claim_ID)}')">View Claim</button>
+        </div>
+      `;
+    }).join("");
+
+    sectionsHtml += `
+      <div>
+        <div style="font-size: 12.5px; font-weight: 700; color: ${hasActiveClaim ? '#EF4444' : '#D97706'};">
+          ${hasActiveClaim ? '⚠ Active / Prior Warranty Claim Found' : '⚠ Already Claimed Previously'}: ${matchingClaims.length} Claim${matchingClaims.length === 1 ? '' : 's'} for S/N ${escapeHtml(serialNo)}
+        </div>
+        <div style="font-size: 11.5px; color: var(--text-secondary); margin-top: 2px;">Review prior problem history below before creating another claim.</div>
+        ${historyCards}
+      </div>
+    `;
+  }
+
+  if (matchingSale) {
+    sectionsHtml += `
+      <div style="${matchingClaims.length > 0 ? 'margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border-subtle);' : ''} display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <div style="font-size: 12px; color: var(--text-secondary);">
+          <strong style="color: var(--primary);">✓ Original Sale Traced:</strong> Bill #${escapeHtml(matchingSale.Bill_Number)} • ${escapeHtml(matchingSale.Customer_Name || '')} (${escapeHtml(matchingSale.Invoice_Date || '')})
+        </div>
+        <button type="button" class="btn-secondary" style="padding: 3px 9px; font-size: 11.5px;" onclick="openInvoiceViewerModal('${escapeHtml(matchingSale.Bill_Number)}')">View Bill</button>
+      </div>
+    `;
+  }
+
+  if (matchingMachine) {
+    const keyTags = [
+      matchingMachine.Windows_Key ? "Windows Key" : "",
+      matchingMachine.Office_Key ? "Office Key" : ""
+    ].filter(Boolean).join(" + ") || "No keys recorded";
+    sectionsHtml += `
+      <div style="${(matchingClaims.length > 0 || matchingSale) ? 'margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border-subtle);' : ''} font-size: 12px; color: var(--text-secondary);">
+        <strong style="color: var(--primary);">✓ Registered Machine:</strong> ${escapeHtml(matchingMachine.Machine_Name || '')} (${escapeHtml(matchingMachine.Machine_ID || '')}) • ${escapeHtml(keyTags)}
+      </div>
+    `;
+  }
+
+  preview.style.display = "block";
+  preview.innerHTML = sectionsHtml;
+  notifyFrameHeight();
+
+  if (showFeedback) {
+    if (matchingClaims.length > 0) {
+      showToast(`Found ${matchingClaims.length} previous claim(s) for S/N ${serialNo}.`, "info");
+    } else {
+      showToast(`Traced details for S/N ${serialNo}.`, "success");
+    }
+  }
 }
 
 function lookupBillForClaim(showFeedback = false) {
@@ -2333,6 +2573,7 @@ function lookupBillForClaim(showFeedback = false) {
     if (macEl && !macEl.value.trim()) macEl.value = it.description || "";
     if (snEl && !snEl.value.trim() && it.serial_number) {
       snEl.value = it.serial_number;
+      lookupSerialForClaim(false);
     }
   }
 
@@ -2364,6 +2605,7 @@ function selectSaleItemForClaim(billNumber, itemIndex) {
   if (sale.Customer_Contact) document.getElementById("form-claim-customer-contact").value = sale.Customer_Contact;
   document.getElementById("form-claim-machine-name").value = it.description || "";
   document.getElementById("form-claim-serial-number").value = it.serial_number || "";
+  lookupSerialForClaim(false);
   showToast("Populated product & customer from original sale!", "info");
 }
 
@@ -2461,10 +2703,14 @@ function openAddClaimModal() {
   document.getElementById("form-claim-handover-complete").checked = false;
   document.getElementById("form-claim-handover-date").value = "";
   document.getElementById("form-claim-status").value = "Pending";
+  const issueEl = document.getElementById("form-claim-issue");
+  if (issueEl) issueEl.value = "";
   document.getElementById("form-claim-remarks").value = "";
 
   const preview = document.getElementById("claim-bill-lookup-preview");
   if (preview) { preview.style.display = "none"; preview.innerHTML = ""; }
+  const serialPreview = document.getElementById("claim-serial-lookup-preview");
+  if (serialPreview) { serialPreview.style.display = "none"; serialPreview.innerHTML = ""; serialPreview.style.borderColor = ""; serialPreview.style.background = ""; }
 
   populateClaimModalLookups();
   recalculateClaimDeadline();
@@ -2510,10 +2756,13 @@ function openEditClaimModal(claimId) {
   if (statusVal === "Completed") statusVal = "Complete";
   if (statusVal === "Processing") statusVal = "In Progress";
   document.getElementById("form-claim-status").value = statusVal;
+  const issueEl = document.getElementById("form-claim-issue");
+  if (issueEl) issueEl.value = claim.Issue || "";
   document.getElementById("form-claim-remarks").value = claim.Remarks || "";
 
   populateClaimModalLookups();
   lookupBillForClaim(false);
+  lookupSerialForClaim(false);
   recalculateClaimDeadline();
   syncClaimCompletionStatus();
   closeClaimDetailsModal();
@@ -2564,6 +2813,7 @@ function handleClaimFormSubmit(e) {
   const handoverComplete = !!document.getElementById("form-claim-handover-complete")?.checked;
   const handoverDate = document.getElementById("form-claim-handover-date")?.value;
   const status = document.getElementById("form-claim-status")?.value;
+  const issue = document.getElementById("form-claim-issue")?.value.trim() || "";
   const remarks = document.getElementById("form-claim-remarks")?.value.trim();
 
   if (!claimId) {
@@ -2589,6 +2839,7 @@ function handleClaimFormSubmit(e) {
     Handover_Complete: handoverComplete,
     Handover_Date: handoverDate,
     Claim_Status: status,
+    Issue: issue,
     Remarks: remarks
   };
 
@@ -2702,6 +2953,13 @@ function openClaimDetailsModal(claimId) {
           <div><strong>Customer Hand Over Complete:</strong> ${claim.handover_complete ? '<span style="color:#10B981;font-weight:700;">✓ Yes</span>' : 'No'}</div>
           <div><strong>Customer Hand Over Date:</strong> ${escapeHtml(claim.Handover_Date || '—')}</div>
           <div><strong>Overall Claim Status:</strong> <strong>${escapeHtml(claim.Claim_Status || 'Pending')}</strong></div>
+        </div>
+      </div>
+
+      <div style="margin-bottom: 12px;">
+        <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600; margin-bottom: 4px;">Issue</div>
+        <div style="background: var(--bg-card-subtle); padding: 10px 14px; border-radius: 8px; font-size: 13.5px; border: 1px solid var(--border-subtle); white-space: pre-wrap;">
+          ${claim.Issue ? escapeHtml(claim.Issue) : 'No issue description entered.'}
         </div>
       </div>
 

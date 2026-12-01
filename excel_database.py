@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 # Thread lock for concurrency protection
 db_lock = threading.Lock()
+drive_upload_lock = threading.Lock()
 
 # Header styling for professional Excel appearance
 HEADER_FILL = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
@@ -39,9 +40,33 @@ class ExcelDatabase:
     def __init__(self):
         self.excel_filename = config.EXCEL_FILENAME
         self._in_memory_bytes: Optional[bytes] = None
+        self._bytes_version: int = 0
+        self._sheet_cache: Dict[str, List[Tuple[Any, ...]]] = {}
+        self._cached_version: int = -1
         self._drive_file_id: Optional[str] = None
         self._is_connected: bool = False
         self._init_done: bool = False
+        self.async_drive_writes: bool = False
+        self._pending_sync_thread: Optional[threading.Thread] = None
+
+    def _set_memory_bytes(self, data: Optional[bytes]):
+        """Stores updated workbook bytes and invalidates parsed sheet cache."""
+        self._in_memory_bytes = data
+        self._bytes_version += 1
+        self._sheet_cache = {}
+        self._cached_version = -1
+
+    def _get_sheet_rows(self, sheet_name: str) -> List[Tuple[Any, ...]]:
+        """Returns cached worksheet rows for the current in-memory workbook version."""
+        if self._cached_version != self._bytes_version:
+            wb = self._load_workbook(data_only=True)
+            cache: Dict[str, List[Tuple[Any, ...]]] = {}
+            if wb:
+                for title in wb.sheetnames:
+                    cache[title] = list(wb[title].iter_rows(values_only=True))
+            self._sheet_cache = cache
+            self._cached_version = self._bytes_version
+        return self._sheet_cache.get(sheet_name, [])
 
     def is_connected(self) -> bool:
         """Returns True if the database is actively connected to Google Drive."""
@@ -82,7 +107,7 @@ class ExcelDatabase:
                 logger.info(f"Loading database from Google Drive by configured ID: {cfg_file_id}...")
                 bytes_data = drive_service.download_file_bytes(cfg_file_id)
                 if bytes_data:
-                    self._in_memory_bytes = bytes_data
+                    self._set_memory_bytes(bytes_data)
                     self._drive_file_id = cfg_file_id
                     self._verify_and_repair_sheets_memory()
                     self._is_connected = True
@@ -98,7 +123,7 @@ class ExcelDatabase:
                 logger.info(f"Loading database from Google Drive (ID: {file_id})...")
                 bytes_data = drive_service.download_file_bytes(file_id)
                 if bytes_data:
-                    self._in_memory_bytes = bytes_data
+                    self._set_memory_bytes(bytes_data)
                     self._drive_file_id = file_id
                     self._verify_and_repair_sheets_memory()
                     self._is_connected = True
@@ -110,7 +135,7 @@ class ExcelDatabase:
             wb = self._create_empty_workbook_memory()
             buf = io.BytesIO()
             wb.save(buf)
-            self._in_memory_bytes = buf.getvalue()
+            self._set_memory_bytes(buf.getvalue())
 
             new_file_id = drive_service.upload_file_bytes(self._in_memory_bytes, self.excel_filename)
             if new_file_id:
@@ -190,15 +215,70 @@ class ExcelDatabase:
         ws.row_dimensions[1].height = 28
 
     def _auto_fit_columns(self, ws):
-        """Adjusts column widths based on maximum contents."""
-        for col in ws.columns:
-            max_len = 0
-            col_letter = get_column_letter(col[0].column)
-            for cell in col:
-                val_str = str(cell.value or "")
-                if len(val_str) > max_len:
-                    max_len = len(val_str)
-            ws.column_dimensions[col_letter].width = max(max_len + 4, 12)
+        """Adjusts column widths based on maximum non-empty contents."""
+        max_col = ws.max_column or 1
+        max_row = ws.max_row or 1
+        col_widths = [12] * max_col
+        for row in ws.iter_rows(min_row=1, max_row=max_row, max_col=max_col, values_only=True):
+            if not any(v not in (None, "") for v in row):
+                continue
+            for idx, v in enumerate(row):
+                if v not in (None, ""):
+                    l = len(str(v)) + 4
+                    if l > col_widths[idx]:
+                        col_widths[idx] = l
+        for idx, width in enumerate(col_widths, start=1):
+            ws.column_dimensions[get_column_letter(idx)].width = min(width, 65)
+
+    def _find_last_non_empty_row(self, ws) -> int:
+        """Finds the last row index (>= 1) containing any non-empty cell."""
+        max_row = ws.max_row or 1
+        for r_idx in range(max_row, 0, -1):
+            row_vals = [ws.cell(row=r_idx, column=c).value for c in range(1, (ws.max_column or 1) + 1)]
+            if any(v not in (None, "") for v in row_vals):
+                return r_idx
+        return 1
+
+    def _compact_worksheet(self, ws) -> bool:
+        """Moves any scattered data rows cleanly to rows 2..N and removes trailing blank Google Sheets rows."""
+        max_row = ws.max_row or 1
+        max_col = ws.max_column or 1
+        if max_row <= 1:
+            return False
+
+        non_empty_data = []
+        has_gaps_or_blanks = False
+        seen_blank = False
+        for r_idx in range(2, max_row + 1):
+            vals = [ws.cell(row=r_idx, column=c).value for c in range(1, max_col + 1)]
+            if any(v not in (None, "") for v in vals):
+                if seen_blank:
+                    has_gaps_or_blanks = True
+                non_empty_data.append(vals)
+            else:
+                seen_blank = True
+
+        # Trailing empty rows beyond actual data (common when opened in Google Sheets)
+        if max_row > (1 + len(non_empty_data)):
+            has_gaps_or_blanks = True
+
+        if not has_gaps_or_blanks:
+            return False
+
+        ws.delete_rows(2, max_row - 1)
+        for offset, vals in enumerate(non_empty_data, start=2):
+            for c_idx, val in enumerate(vals, start=1):
+                ws.cell(row=offset, column=c_idx, value=val)
+        return True
+
+    def _append_row_clean(self, ws, row_values: List[Any]):
+        """Writes a new record immediately after the last non-empty row, pruning blank trailing rows."""
+        last_row = self._find_last_non_empty_row(ws)
+        if (ws.max_row or 1) > last_row:
+            ws.delete_rows(last_row + 1, ws.max_row - last_row)
+        target_row = last_row + 1
+        for col_idx, val in enumerate(row_values, start=1):
+            ws.cell(row=target_row, column=col_idx, value=val)
 
     def _verify_and_repair_sheets_memory(self):
         """Ensures clean 5-sheet schema (Claims, Machines, Sales, Activity_Log, Settings) without losing existing data."""
@@ -308,8 +388,13 @@ class ExcelDatabase:
                 wb._sheets = ordered
                 changed = True
 
+            # Compact blank/Google-Sheets-padded rows on every sheet
+            for ws in wb.worksheets:
+                if self._compact_worksheet(ws):
+                    changed = True
+
             if changed:
-                self._save_workbook(wb)
+                self._save_workbook(wb, sync_drive=True)
         except Exception as e:
             logger.error(f"Error checking sheets in memory: {e}")
 
@@ -325,28 +410,62 @@ class ExcelDatabase:
             logger.error(f"Failed to load workbook from memory: {e}")
             return None
 
-    def _save_workbook(self, wb: openpyxl.Workbook) -> bool:
-        """Serializes workbook to memory and syncs directly to Google Drive."""
+    def _save_workbook(self, wb: openpyxl.Workbook, sync_drive: bool = True) -> bool:
+        """Serializes workbook to memory and optionally syncs directly to Google Drive."""
         try:
             buf = io.BytesIO()
             wb.save(buf)
-            self._in_memory_bytes = buf.getvalue()
+            new_bytes = buf.getvalue()
+            self._set_memory_bytes(new_bytes)
 
-            if self._drive_file_id:
-                return drive_service.update_file_bytes(self._drive_file_id, self._in_memory_bytes)
-            elif drive_service.is_configured():
-                file_id = drive_service.find_file(self.excel_filename)
-                if file_id:
-                    self._drive_file_id = file_id
-                    return drive_service.update_file_bytes(file_id, self._in_memory_bytes)
-                else:
-                    new_id = drive_service.upload_file_bytes(self._in_memory_bytes, self.excel_filename)
-                    self._drive_file_id = new_id
-                    return bool(new_id)
+            if not sync_drive:
+                self._schedule_background_drive_sync(new_bytes)
+                return True
+
+            with drive_upload_lock:
+                if self._drive_file_id:
+                    return drive_service.update_file_bytes(self._drive_file_id, new_bytes)
+                elif drive_service.is_configured():
+                    file_id = drive_service.find_file(self.excel_filename)
+                    if file_id:
+                        self._drive_file_id = file_id
+                        return drive_service.update_file_bytes(file_id, new_bytes)
+                    else:
+                        new_id = drive_service.upload_file_bytes(new_bytes, self.excel_filename)
+                        self._drive_file_id = new_id
+                        return bool(new_id)
             return True
         except Exception as e:
             logger.error(f"Failed to save workbook to Google Drive: {e}")
             return False
+
+    def _schedule_background_drive_sync(self, snapshot_bytes: bytes):
+        """Uploads latest workbook snapshot to Google Drive without blocking interactive UI saves."""
+        if not drive_service.is_configured():
+            return
+
+        def _worker():
+            with drive_upload_lock:
+                # Skip if a newer write has already updated the buffer
+                if self._in_memory_bytes is not snapshot_bytes:
+                    return
+                if self._drive_file_id:
+                    drive_service.update_file_bytes(self._drive_file_id, snapshot_bytes)
+                else:
+                    file_id = drive_service.find_file(self.excel_filename)
+                    if file_id:
+                        self._drive_file_id = file_id
+                        drive_service.update_file_bytes(file_id, snapshot_bytes)
+
+        t = threading.Thread(target=_worker, daemon=True)
+        self._pending_sync_thread = t
+        t.start()
+
+    def flush_drive_sync(self, timeout: float = 15.0):
+        """Waits for any in-flight background Google Drive sync thread to finish."""
+        t = self._pending_sync_thread
+        if t and t.is_alive():
+            t.join(timeout=timeout)
 
     # =========================================================================
     # Warranty Claims CRUD Operations (14-Day Handling SLA)
@@ -361,11 +480,7 @@ class ExcelDatabase:
         with db_lock:
             claims = []
             try:
-                wb = self._load_workbook(data_only=True)
-                if not wb or config.SHEET_CLAIMS not in wb.sheetnames:
-                    return []
-                ws = wb[config.SHEET_CLAIMS]
-                rows = list(ws.iter_rows(values_only=True))
+                rows = self._get_sheet_rows(config.SHEET_CLAIMS)
                 if len(rows) <= 1:
                     return []
 
@@ -463,11 +578,11 @@ class ExcelDatabase:
                         ws.cell(row=row_idx_to_update, column=col_idx, value=val)
                     msg = f"Claim {claim_id} updated successfully in Google Drive."
                 else:
-                    ws.append(row_values)
+                    self._append_row_clean(ws, row_values)
                     msg = f"Claim {claim_id} created successfully in Google Drive."
 
                 self._auto_fit_columns(ws)
-                saved = self._save_workbook(wb)
+                saved = self._save_workbook(wb, sync_drive=(not self.async_drive_writes))
                 if not saved:
                     return False, "Failed to upload updated database to Google Drive."
                 return True, msg
@@ -505,7 +620,7 @@ class ExcelDatabase:
                     return False, f"Claim with ID {claim_id} not found."
 
                 ws.delete_rows(target_row, 1)
-                saved = self._save_workbook(wb)
+                saved = self._save_workbook(wb, sync_drive=(not self.async_drive_writes))
                 if not saved:
                     return False, "Failed to sync claim deletion to Google Drive."
                 return True, f"Claim {claim_id} deleted successfully from Google Drive."
@@ -526,11 +641,7 @@ class ExcelDatabase:
         with db_lock:
             sales = []
             try:
-                wb = self._load_workbook(data_only=True)
-                if not wb or config.SHEET_SALES not in wb.sheetnames:
-                    return []
-                ws = wb[config.SHEET_SALES]
-                rows = list(ws.iter_rows(values_only=True))
+                rows = self._get_sheet_rows(config.SHEET_SALES)
                 if len(rows) <= 1:
                     return []
 
@@ -568,8 +679,8 @@ class ExcelDatabase:
                 return s
         return None
 
-    def save_sale(self, sale_data: Dict[str, Any], is_edit: bool = False) -> Tuple[bool, str]:
-        """Inserts or updates a sales invoice record in Google Drive."""
+    def save_sale(self, sale_data: Dict[str, Any], is_edit: bool = False, original_bill: Optional[str] = None) -> Tuple[bool, str]:
+        """Inserts or updates a sales invoice record in Google Drive (matches Sale_ID or original Bill_Number)."""
         self.init_database()
         if not self.is_connected():
             return False, "Google Drive is disconnected. Connect Google Drive service account to save sales."
@@ -588,13 +699,22 @@ class ExcelDatabase:
 
                 headers = [str(cell.value).strip() if cell.value is not None else "" for cell in ws[1]]
                 bill_no = str(sale_data.get("Bill_Number", "")).strip()
+                sale_id = str(sale_data.get("Sale_ID", "")).strip()
+                match_bill = str(original_bill or bill_no).strip()
+                sale_id_idx = headers.index("Sale_ID") if "Sale_ID" in headers else None
 
                 row_idx_to_update = None
-                if is_edit and bill_no:
-                    for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
-                        if row and row[0] and str(row[0]).strip().upper() == bill_no.upper():
-                            row_idx_to_update = row_idx
-                            break
+                if is_edit:
+                    if sale_id and sale_id_idx is not None:
+                        for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+                            if row and sale_id_idx < len(row) and row[sale_id_idx] and str(row[sale_id_idx]).strip().upper() == sale_id.upper():
+                                row_idx_to_update = row_idx
+                                break
+                    if not row_idx_to_update and match_bill:
+                        for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+                            if row and row[0] and str(row[0]).strip().upper() == match_bill.upper():
+                                row_idx_to_update = row_idx
+                                break
 
                 row_values = []
                 for h in headers:
@@ -608,11 +728,11 @@ class ExcelDatabase:
                         ws.cell(row=row_idx_to_update, column=col_idx, value=val)
                     msg = f"Sales Invoice #{bill_no} updated successfully in Google Drive."
                 else:
-                    ws.append(row_values)
+                    self._append_row_clean(ws, row_values)
                     msg = f"Sales Invoice #{bill_no} saved successfully in Google Drive."
 
                 self._auto_fit_columns(ws)
-                saved = self._save_workbook(wb)
+                saved = self._save_workbook(wb, sync_drive=(not self.async_drive_writes))
                 if not saved:
                     return False, "Failed to upload updated database to Google Drive."
                 return True, msg
@@ -644,7 +764,7 @@ class ExcelDatabase:
                     return False, f"Invoice #{bill_number} not found."
 
                 ws.delete_rows(target_row, 1)
-                saved = self._save_workbook(wb)
+                saved = self._save_workbook(wb, sync_drive=(not self.async_drive_writes))
                 if not saved:
                     return False, "Failed to sync sale deletion to Google Drive."
                 return True, f"Invoice #{bill_number} deleted successfully from Google Drive."
@@ -665,11 +785,7 @@ class ExcelDatabase:
         with db_lock:
             machines = []
             try:
-                wb = self._load_workbook(data_only=True)
-                if not wb or config.SHEET_MACHINES not in wb.sheetnames:
-                    return []
-                ws = wb[config.SHEET_MACHINES]
-                rows = list(ws.iter_rows(values_only=True))
+                rows = self._get_sheet_rows(config.SHEET_MACHINES)
                 if len(rows) <= 1:
                     return []
 
@@ -756,11 +872,11 @@ class ExcelDatabase:
                         ws.cell(row=row_idx_to_update, column=col_idx, value=val)
                     msg = f"Machine {machine_id} updated successfully in Google Drive."
                 else:
-                    ws.append(row_values)
+                    self._append_row_clean(ws, row_values)
                     msg = f"Machine {machine_id} added successfully to Google Drive."
 
                 self._auto_fit_columns(ws)
-                saved = self._save_workbook(wb)
+                saved = self._save_workbook(wb, sync_drive=(not self.async_drive_writes))
                 if not saved:
                     return False, "Failed to upload updated database to Google Drive."
                 return True, msg
@@ -791,7 +907,7 @@ class ExcelDatabase:
                     return False, f"Machine with ID {machine_id} not found."
 
                 ws.delete_rows(target_row, 1)
-                saved = self._save_workbook(wb)
+                saved = self._save_workbook(wb, sync_drive=(not self.async_drive_writes))
                 if not saved:
                     return False, "Failed to sync machine deletion to Google Drive."
                 return True, f"Machine {machine_id} deleted successfully from Google Drive."
@@ -932,7 +1048,7 @@ class ExcelDatabase:
                     return False, f"Device with ID {device_id} not found."
 
                 ws.delete_rows(target_row, 1)
-                saved = self._save_workbook(wb)
+                saved = self._save_workbook(wb, sync_drive=(not self.async_drive_writes))
                 if not saved:
                     return False, "Failed to sync deletion to Google Drive."
                 return True, f"Device {device_id} deleted successfully from Google Drive."
@@ -1004,7 +1120,7 @@ class ExcelDatabase:
                     ws.append(row_vals)
                     count += 1
 
-                self._save_workbook(wb)
+                self._save_workbook(wb, sync_drive=False)
             except Exception as e:
                 logger.error(f"Error saving batch notifications: {e}")
             return count
@@ -1030,7 +1146,7 @@ class ExcelDatabase:
                 for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
                     if row and row[0] and str(row[0]).strip() == str(notification_id).strip():
                         ws.cell(row=row_idx, column=status_col_idx, value="read")
-                        self._save_workbook(wb)
+                        self._save_workbook(wb, sync_drive=False)
                         return True
                 return False
             except Exception as e:
@@ -1063,7 +1179,7 @@ class ExcelDatabase:
                         updated_count += 1
 
                 if updated_count > 0:
-                    self._save_workbook(wb)
+                    self._save_workbook(wb, sync_drive=False)
             except Exception as e:
                 logger.error(f"Error marking all notifications read: {e}")
             return updated_count
@@ -1085,7 +1201,7 @@ class ExcelDatabase:
                     return
                 ws = wb[config.SHEET_ACTIVITY_LOG]
                 log_id = f"ACT-{datetime.now().strftime('%Y%m%d%H%M%S')}"
-                ws.append([
+                self._append_row_clean(ws, [
                     log_id,
                     datetime.now().isoformat(),
                     user_email or "system",
@@ -1093,7 +1209,7 @@ class ExcelDatabase:
                     device_id or "N/A",
                     details
                 ])
-                self._save_workbook(wb)
+                self._save_workbook(wb, sync_drive=False)
             except Exception as e:
                 logger.error(f"Error logging activity: {e}")
 
@@ -1106,11 +1222,7 @@ class ExcelDatabase:
         with db_lock:
             logs = []
             try:
-                wb = self._load_workbook(data_only=True)
-                if not wb or config.SHEET_ACTIVITY_LOG not in wb.sheetnames:
-                    return []
-                ws = wb[config.SHEET_ACTIVITY_LOG]
-                rows = list(ws.iter_rows(values_only=True))
+                rows = self._get_sheet_rows(config.SHEET_ACTIVITY_LOG)
                 if len(rows) <= 1:
                     return []
 

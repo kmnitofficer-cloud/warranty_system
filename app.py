@@ -52,6 +52,9 @@ equipguard_component = components.declare_component(
 
 def initialize_app_state():
     """Initializes Streamlit session state and automated background checks."""
+    # Enable non-blocking background Google Drive uploads during interactive Streamlit CRUD
+    excel_db.async_drive_writes = True
+
     if "initialized" not in st.session_state:
         # Initialize Excel database & Google Drive synchronization
         excel_db.init_database()
@@ -314,7 +317,7 @@ def handle_component_actions(event: dict):
         active_user = st.session_state.get("user") or {}
         if not is_admin_user(active_user) and "Sales_Person" in payload:
             payload.pop("Sales_Person", None)
-        bill_no = payload.get("Bill_Number")
+        bill_no = payload.get("Original_Bill_Number") or payload.get("Bill_Number")
         success, msg, updated_sale = sales_manager.update_sale(bill_no, payload, user_email)
         if success:
             st.session_state["toast"] = msg
@@ -504,6 +507,8 @@ def handle_component_actions(event: dict):
 
     # 26. Force Refresh / Sync from Google Drive
     elif action == "sync_drive":
+        if hasattr(excel_db, "flush_drive_sync"):
+            excel_db.flush_drive_sync(timeout=10.0)
         excel_db.init_database(force_refresh=True)
         if excel_db.is_connected():
             st.session_state["toast"] = "Synced latest database from Google Drive."
@@ -524,7 +529,9 @@ def main():
     notifications = notification_manager.get_notifications()
     activity_logs = excel_db.get_activity_logs(limit=12)
     analytics = report_service.get_analytics_summary()
-    claims_analytics = report_service.get_claims_analytics_summary()
+    claims_analytics = report_service.get_claims_analytics_summary(
+        claims_list=claims, machines_list=machines
+    )
     drive_configured = drive_service.is_configured()
     cloud_file_id = excel_db._drive_file_id or drive_service._cached_file_id
     cloud_sync_info = {

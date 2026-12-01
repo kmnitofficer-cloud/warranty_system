@@ -306,7 +306,7 @@ class GoogleDriveService:
             media = MediaIoBaseUpload(
                 io.BytesIO(data),
                 mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                resumable=True
+                resumable=(len(data) > 4 * 1024 * 1024)
             )
             created_file = service.files().create(
                 body=file_metadata,

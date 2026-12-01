@@ -41,7 +41,7 @@ def test_database_initialization():
     import io
     buf = io.BytesIO()
     wb.save(buf)
-    excel_db._in_memory_bytes = buf.getvalue()
+    excel_db._set_memory_bytes(buf.getvalue())
     excel_db._is_connected = True
     excel_db._init_done = True
     excel_db._drive_file_id = "test-mock-drive-file-id"
@@ -183,14 +183,16 @@ def test_claim_management_and_14_day_sla():
         "Courier_Complete": False,
         "Handover_Complete": False,
         "Claim_Status": "Pending",
-        "Remarks": "Display flickering issue under load"
+        "Issue": "Display flickering under GPU load",
+        "Remarks": "Customer requested urgent check"
     }
     c1_ok, c1_msg, c1_rec = claim_manager.add_claim(claim1_data)
     assert c1_ok, f"Failed to add claim: {c1_msg}"
     claim1_id = c1_rec["Claim_ID"]
     assert claim1_id == "WC-2026-001", f"Expected manual Claim ID WC-2026-001, got {claim1_id}"
+    assert c1_rec["Issue"] == "Display flickering under GPU load", f"Expected Issue saved, got {c1_rec.get('Issue')}"
     assert c1_rec["Internal_Ref_ID"].startswith("REF-"), "Background Internal_Ref_ID must be auto-generated!"
-    print(f"✓ Created manual claim {claim1_id} (Bill #{c1_rec['Bill_Number']}) with hidden Ref ID {c1_rec['Internal_Ref_ID']}.")
+    print(f"✓ Created manual claim {claim1_id} (Bill #{c1_rec['Bill_Number']}) with Issue & hidden Ref ID {c1_rec['Internal_Ref_ID']}.")
 
     # Duplicate manual Claim_ID must be rejected
     dup_c_ok, dup_c_msg, _ = claim_manager.add_claim(claim1_data)
@@ -230,6 +232,7 @@ def test_claim_management_and_14_day_sla():
         "Claim_Date": claim_overdue_date,
         "Courier_Tracking_ID": "UPS-55667788",
         "Claim_Status": "Pending",
+        "Issue": "No POST / motherboard power fault",
         "Remarks": "Motherboard diagnostics needed"
     })
     assert c3_ok
@@ -261,11 +264,13 @@ def test_claim_management_and_14_day_sla():
         "Courier_Complete": True,
         "Handover_Complete": True,
         "Handover_Date": handover_dt,
+        "Issue": "Replaced motherboard VRMs",
         "Remarks": "Repaired, returned via courier, and handed over to customer."
     })
     assert up_ok, f"Failed to complete claim: {up_msg}"
     assert up_rec["Claim_Status"] == "Complete", f"Expected 'Complete', got {up_rec['Claim_Status']}"
     assert up_rec["Handover_Date"] == handover_dt
+    assert up_rec["Issue"] == "Replaced motherboard VRMs", f"Expected updated Issue, got {up_rec.get('Issue')}"
 
     e3_updated = next(c for c in claim_manager.get_all_claims_enriched() if c["Claim_ID"] == claim3_id)
     assert not e3_updated["is_overdue"]
@@ -291,8 +296,17 @@ def test_sales_and_claim_integration():
     })
     assert m_ok, f"Failed to add registered machine: {m_msg}"
 
-    # Create a multi-product Sales Bill referencing the registered machine + an additional accessory (tracked to Yohan)
+    # Reject empty manual Bill_Number
+    empty_b_ok, empty_b_msg, _ = sales_manager.add_sale({
+        "Bill_Number": "",
+        "Customer_Name": "Test Customer",
+        "items": [{"item_no": "X1", "description": "Mouse", "quantity": 1, "price": 500}]
+    })
+    assert not empty_b_ok and "required" in empty_b_msg.lower()
+
+    # Create a multi-product Sales Bill referencing the registered machine + an additional accessory (manual Bill_Number, tracked to Yohan)
     s_ok, s_msg, s_rec = sales_manager.add_sale({
+        "Bill_Number": "2086",
         "Customer_Name": "KMN Aqua services (Pvt) Ltd",
         "Customer_Contact": "070 6116116",
         "Invoice_Date": today.isoformat(),
@@ -318,17 +332,23 @@ def test_sales_and_claim_integration():
     assert "4,900.00" in s_rec["Items_Summary"] and "MOB03047" in s_rec["Items_Summary"]
     assert "4,900.00" in str(s_rec["Unit_Price"])
     bill_no = s_rec["Bill_Number"]
-    assert bill_no == "2086", f"Expected sequential Bill Number 2086, got {bill_no}"
+    assert bill_no == "2086", f"Expected manual Bill Number 2086, got {bill_no}"
     expected_total = (2 * 4900.00) + (1 * 1500.00)
     assert float(s_rec["Total_Amount"]) == expected_total, f"Expected {expected_total}, got {s_rec['Total_Amount']}"
 
-    # Create a second sale tracked to Imasha and verify user-wise filtering
+    # Create a second sale tracked to Imasha, rename its Bill_Number, and verify user-wise filtering
     s2_ok, s2_msg, s2_rec = sales_manager.add_sale({
+        "Bill_Number": "2087-TEMP",
         "Customer_Name": "Apex Tech Co",
         "Invoice_Date": today.isoformat(),
         "items": [{"item_no": "LAP-01", "description": "Dell Latitude", "quantity": 1, "price": 25000.00}]
     }, user_email="imasha@equipguard.io")
     assert s2_ok and s2_rec["Sales_Person"] == "Imasha"
+    ren_ok, ren_msg, ren_rec = sales_manager.update_sale("2087-TEMP", {
+        "Original_Bill_Number": "2087-TEMP",
+        "Bill_Number": "2087",
+    }, user_email="imasha@equipguard.io")
+    assert ren_ok and ren_rec["Bill_Number"] == "2087", f"Expected renamed Bill #2087, got {ren_msg}"
     assert len(sales_manager.get_all_sales_enriched(sales_person="Yohan")) == 1
     assert len(sales_manager.get_all_sales_enriched(sales_person="Imasha")) == 1
     assert len(sales_manager.get_all_sales_enriched(sales_person="all")) == 2
@@ -460,7 +480,11 @@ def test_filtered_reports_export():
     claims = claim_manager.get_all_claims_enriched(start_date=start_str, end_date=end_str)
     claims_excel = report_service.generate_claims_excel_report(claims, start_date=start_str, end_date=end_str)
     assert len(claims_excel) > 500
-    print(f"✓ Filtered Claims Excel report generated successfully ({len(claims_excel)} bytes).")
+    import io, openpyxl
+    claims_wb = openpyxl.load_workbook(io.BytesIO(claims_excel))
+    claims_headers = [cell.value for cell in claims_wb.active[3]]
+    assert "Issue" in claims_headers, f"Expected 'Issue' column in Claims Excel report headers: {claims_headers}"
+    print(f"✓ Filtered Claims Excel report generated successfully ({len(claims_excel)} bytes, includes 'Issue' column).")
 
     # 3. Claims PDF Export with Date Range
     claims_pdf = report_service.generate_claims_pdf_report(claims, claims_sum, start_date=start_str, end_date=end_str)

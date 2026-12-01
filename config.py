@@ -241,6 +241,7 @@ CLAIM_COLUMNS = [
     "Handover_Date",
     "Claim_Status",
     "Completed_Date",
+    "Issue",
     "Remarks",
     "Created_At",
     "Updated_At"
