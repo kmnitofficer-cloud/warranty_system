@@ -560,11 +560,11 @@ class ReportService:
             if isinstance(days_elapsed, (int, float)):
                 total_days_elapsed += days_elapsed
 
-            if status in ("completed", "resolved"):
+            if status in ("complete", "completed", "resolved"):
                 completed_count += 1
             elif status in ("rejected", "cancelled"):
                 rejected_count += 1
-            elif status == "processing":
+            elif status in ("in progress", "processing"):
                 processing_count += 1
             else:
                 pending_count += 1
@@ -573,7 +573,7 @@ class ReportService:
                 overdue_count += 1
             elif is_due_soon:
                 due_soon_count += 1
-            elif status not in ("completed", "resolved", "rejected", "cancelled"):
+            elif status not in ("complete", "completed", "resolved", "rejected", "cancelled"):
                 on_track_count += 1
 
         active_claims = pending_count + processing_count
@@ -646,7 +646,7 @@ class ReportService:
         completed_font = Font(name="Calibri", size=10, bold=True, color="166534")
 
         # Title Block
-        ws.merge_cells("A1:K1")
+        ws.merge_cells("A1:R1")
         title_cell = ws["A1"]
         title_cell.value = f"{config.APP_NAME} — Warranty Claims Audit Report"
         title_cell.font = title_font
@@ -654,7 +654,7 @@ class ReportService:
         ws.row_dimensions[1].height = 34
 
         # Metadata Subtitle
-        ws.merge_cells("A2:K2")
+        ws.merge_cells("A2:R2")
         meta_cell = ws["A2"]
         date_filter_str = f"Date Range: {start_date or 'Beginning'} to {end_date or 'Present'}" if (start_date or end_date) else "All Time Records"
         meta_cell.value = f"{date_filter_str} • Generated: {datetime.now().strftime('%B %d, %Y %I:%M %p')} • Total Claims: {len(claims)}"
@@ -668,15 +668,22 @@ class ReportService:
         # Headers
         headers = [
             "Claim ID",
+            "Bill Number",
             "Customer Name",
             "Contact Details",
             "Machine Name / Model",
             "Serial Number",
-            "Claim Date",
+            "Windows Key",
+            "Office Key",
+            "Item in Date",
             "14-Day Deadline",
             "SLA Remaining",
+            "Tracking ID",
+            "Send Date",
+            "Courier Complete",
+            "Handover Complete",
+            "Handover Date",
             "Claim Status",
-            "Courier Details",
             "Remarks"
         ]
         ws.append(headers)
@@ -692,19 +699,26 @@ class ReportService:
         # Data Rows
         for idx, c in enumerate(claims, start=5):
             is_overdue = c.get("is_overdue", False)
-            is_completed = str(c.get("Claim_Status", "")).lower() == "completed"
+            is_completed = str(c.get("Claim_Status", "")).lower() in ("complete", "completed")
 
             row_data = [
                 c.get("Claim_ID", ""),
+                c.get("Bill_Number", "") or "—",
                 c.get("Customer_Name", ""),
                 c.get("Customer_Contact", ""),
                 c.get("Machine_Name", ""),
                 c.get("Serial_Number", ""),
+                c.get("Windows_Key", "") or "—",
+                c.get("Office_Key", "") or "—",
                 str(c.get("Claim_Date", ""))[:10],
                 str(c.get("Deadline_Date", ""))[:10],
                 c.get("countdown_text", ""),
+                c.get("Courier_Tracking_ID", "") or c.get("Courier_Details", "") or "—",
+                str(c.get("Courier_Send_Date", ""))[:10] or "—",
+                c.get("Courier_Complete", "No"),
+                c.get("Handover_Complete", "No"),
+                str(c.get("Handover_Date", ""))[:10] or "—",
                 c.get("Claim_Status", "Pending"),
-                c.get("Courier_Details", ""),
                 c.get("Remarks", "")
             ]
             ws.append(row_data)
@@ -715,16 +729,16 @@ class ReportService:
                 cell.border = THIN_BORDER
                 cell.font = Font(name="Calibri", size=10)
 
-                if is_overdue and col_idx in (8, 9):
+                if is_overdue and col_idx in (11, 17):
                     cell.fill = overdue_fill
                     cell.font = overdue_font
-                elif is_completed and col_idx == 9:
+                elif is_completed and col_idx == 17:
                     cell.fill = completed_fill
                     cell.font = completed_font
                 elif idx % 2 == 0:
                     cell.fill = zebra_fill
 
-                if col_idx in (1, 6, 7, 8, 9):
+                if col_idx in (1, 2, 9, 10, 11, 13, 14, 15, 16, 17):
                     cell.alignment = Alignment(horizontal="center", vertical="center")
                 else:
                     cell.alignment = Alignment(horizontal="left", vertical="center")
@@ -762,15 +776,15 @@ class ReportService:
         zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
 
         # Title Block
-        ws.merge_cells("A1:J1")
+        ws.merge_cells("A1:F1")
         title_cell = ws["A1"]
-        title_cell.value = f"{config.APP_NAME} — Machine Inventory & License Keys Audit"
+        title_cell.value = f"{config.APP_NAME} — Machine & Software License Keys Audit"
         title_cell.font = title_font
         title_cell.alignment = Alignment(horizontal="left", vertical="center")
         ws.row_dimensions[1].height = 34
 
         # Subtitle
-        ws.merge_cells("A2:J2")
+        ws.merge_cells("A2:F2")
         meta_cell = ws["A2"]
         date_filter_str = f"Date Range: {start_date or 'Beginning'} to {end_date or 'Present'}" if (start_date or end_date) else "All Time Records"
         meta_cell.value = f"{date_filter_str} • Generated: {datetime.now().strftime('%B %d, %Y %I:%M %p')} • Total Machines: {len(machines)}"
@@ -782,15 +796,11 @@ class ReportService:
 
         headers = [
             "Machine ID",
-            "Machine Name",
-            "Category",
-            "Brand / Model",
+            "Machine Name / Model",
             "Serial Number",
-            "Customer / Location",
             "Windows Product Key",
             "Office Product Key",
-            "License Status",
-            "Remarks / Notes"
+            "License Status"
         ]
         ws.append(headers)
         header_row_idx = 4
@@ -803,18 +813,13 @@ class ReportService:
             cell.border = THIN_BORDER
 
         for idx, m in enumerate(machines, start=5):
-            brand_model = f"{m.get('Brand', '')} {m.get('Model_Number', '')}".strip() or "Standard"
             row_data = [
                 m.get("Machine_ID", ""),
                 m.get("Machine_Name", ""),
-                m.get("Category", "Laptop"),
-                brand_model,
                 m.get("Serial_Number", ""),
-                m.get("Customer_Location", ""),
                 m.get("Windows_Key", "") or "—",
                 m.get("Office_Key", "") or "—",
-                m.get("license_status", "No Keys"),
-                m.get("Notes", "")
+                m.get("license_status", "No Keys")
             ]
             ws.append(row_data)
             ws.row_dimensions[idx].height = 22
@@ -825,10 +830,10 @@ class ReportService:
                 cell.font = Font(name="Calibri", size=10)
                 if idx % 2 == 0:
                     cell.fill = zebra_fill
-                if col_idx in (1, 3, 5, 7, 8, 9):
-                    cell.alignment = Alignment(horizontal="center", vertical="center")
-                else:
+                if col_idx == 2:
                     cell.alignment = Alignment(horizontal="left", vertical="center")
+                else:
+                    cell.alignment = Alignment(horizontal="center", vertical="center")
 
         for col in ws.columns:
             max_len = 0
@@ -912,36 +917,42 @@ class ReportService:
 
         table_rows = [[
             Paragraph("Claim ID", table_header),
-            Paragraph("Customer Name", table_header),
-            Paragraph("Contact", table_header),
-            Paragraph("Machine Model", table_header),
-            Paragraph("Serial No", table_header),
-            Paragraph("Claim Date", table_header),
-            Paragraph("Deadline", table_header),
+            Paragraph("Bill #", table_header),
+            Paragraph("Customer", table_header),
+            Paragraph("Machine & S/N", table_header),
+            Paragraph("Item in Date", table_header),
+            Paragraph("Courier Tracking / Send", table_header),
+            Paragraph("Handover", table_header),
             Paragraph("Status", table_header),
-            Paragraph("14-Day SLA / Remaining", table_header)
+            Paragraph("14-Day SLA", table_header)
         ]]
 
         for c in claims:
             is_overdue = c.get("is_overdue", False)
             status_text = c.get("Claim_Status", "Pending")
             cd_text = c.get("countdown_text", "")
-            status_color = "#DC2626" if is_overdue else ("#16A34A" if status_text.lower() == "completed" else "#2563EB")
+            status_color = "#DC2626" if is_overdue else ("#16A34A" if status_text.lower() in ("complete", "completed") else "#2563EB")
+            tr_id = c.get("Courier_Tracking_ID") or c.get("Courier_Details") or "—"
+            send_d = str(c.get("Courier_Send_Date") or "")[:10]
+            courier_str = f"{tr_id}" + (f" ({send_d})" if send_d else "")
+            ho_done = "Yes" if str(c.get("Handover_Complete", "")).lower() in ("yes", "true") else "No"
+            ho_date = str(c.get("Handover_Date") or "")[:10]
+            ho_str = f"{ho_done}" + (f" ({ho_date})" if ho_date else "")
 
             row = [
                 Paragraph(f"<b>{c.get('Claim_ID', '')}</b>", table_cell),
-                Paragraph(str(c.get("Customer_Name", ""))[:20], table_cell),
-                Paragraph(str(c.get("Customer_Contact", ""))[:18], table_cell),
-                Paragraph(str(c.get("Machine_Name", ""))[:22], table_cell),
-                Paragraph(str(c.get("Serial_Number", ""))[:16], table_cell),
+                Paragraph(str(c.get("Bill_Number", "") or "—"), table_cell),
+                Paragraph(f"{str(c.get('Customer_Name', ''))[:18]}<br/><font size='7' color='#64748B'>{str(c.get('Customer_Contact', ''))[:18]}</font>", table_cell),
+                Paragraph(f"{str(c.get('Machine_Name', ''))[:20]}<br/><font size='7' color='#64748B'>S/N: {str(c.get('Serial_Number', ''))[:16]}</font>", table_cell),
                 Paragraph(str(c.get("Claim_Date", ""))[:10], table_cell),
-                Paragraph(str(c.get("Deadline_Date", ""))[:10], table_cell),
+                Paragraph(courier_str[:26], table_cell),
+                Paragraph(ho_str, table_cell),
                 Paragraph(f"<font color='{status_color}'><b>{status_text}</b></font>", table_cell),
                 Paragraph(f"<font color='{status_color}'><b>{cd_text}</b></font>", table_cell)
             ]
             table_rows.append(row)
 
-        col_widths = [55, 95, 80, 110, 80, 65, 65, 65, 105]
+        col_widths = [65, 50, 105, 110, 65, 100, 75, 65, 85]
         t = Table(table_rows, colWidths=col_widths, repeatRows=1)
         t.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#1E293B")),
@@ -996,10 +1007,8 @@ class ReportService:
 
         table_rows = [[
             Paragraph("Machine ID", table_header),
-            Paragraph("Machine Name", table_header),
-            Paragraph("Category", table_header),
+            Paragraph("Machine Name / Model", table_header),
             Paragraph("Serial Number", table_header),
-            Paragraph("Customer / Location", table_header),
             Paragraph("Windows Product Key", table_header),
             Paragraph("Office Product Key", table_header),
             Paragraph("License Status", table_header)
@@ -1008,17 +1017,229 @@ class ReportService:
         for m in machines:
             row = [
                 Paragraph(f"<b>{m.get('Machine_ID', '')}</b>", table_cell),
-                Paragraph(str(m.get("Machine_Name", ""))[:24], table_cell),
-                Paragraph(str(m.get("Category", "Laptop")), table_cell),
-                Paragraph(str(m.get("Serial_Number", ""))[:18], table_cell),
-                Paragraph(str(m.get("Customer_Location", ""))[:22], table_cell),
+                Paragraph(str(m.get("Machine_Name", ""))[:36], table_cell),
+                Paragraph(str(m.get("Serial_Number", ""))[:22], table_cell),
                 Paragraph(f"<code>{m.get('Windows_Key') or '—'}</code>", table_cell),
                 Paragraph(f"<code>{m.get('Office_Key') or '—'}</code>", table_cell),
                 Paragraph(str(m.get("license_status", "No Keys")), table_cell)
             ]
             table_rows.append(row)
 
-        col_widths = [60, 110, 65, 85, 110, 115, 115, 60]
+        col_widths = [75, 175, 110, 140, 140, 80]
+        t = Table(table_rows, colWidths=col_widths, repeatRows=1)
+        t.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#1E293B")),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+            ('TOPPADDING', (0, 0), (-1, -1), 4),
+            ('INNERGRID', (0, 0), (-1, -1), 0.5, colors.HexColor("#E2E8F0")),
+            ('BOX', (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+        ]))
+        elements.append(t)
+
+        doc.build(elements, canvasmaker=NumberedCanvas)
+        buf.seek(0)
+        return buf.getvalue()
+
+    # =========================================================================
+    # Sales & Billing Invoices Reports (Excel & PDF)
+    # =========================================================================
+
+    def generate_sales_excel_report(
+        self,
+        sales: List[Dict[str, Any]],
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        sales_person: Optional[str] = None
+    ) -> bytes:
+        """Exports sales invoices and line-item totals to a styled Excel report."""
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Sales_Invoices"
+
+        title_font = Font(name="Calibri", size=16, bold=True, color="1E293B")
+        meta_font = Font(name="Calibri", size=10, italic=True, color="64748B")
+        header_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
+        header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+        zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
+
+        total_revenue = sum(float(s.get("Total_Amount") or 0) for s in sales)
+        sp_tag = f" • Sales Profile: {sales_person}" if sales_person and sales_person.lower() != "all" else " • Sales Profile: All"
+
+        ws.merge_cells("A1:J1")
+        ws["A1"] = f"{config.COMPANY_NAME} — Sales & Invoices Report"
+        ws["A1"].font = title_font
+        ws["A1"].alignment = Alignment(horizontal="left", vertical="center")
+        ws.row_dimensions[1].height = 34
+
+        ws.merge_cells("A2:J2")
+        date_filter_str = f"Date Range: {start_date or 'Beginning'} to {end_date or 'Present'}" if (start_date or end_date) else "All Time Records"
+        ws["A2"] = f"{date_filter_str}{sp_tag} • Invoices: {len(sales)} • Total Revenue: {config.DEFAULT_CURRENCY} {total_revenue:,.2f}"
+        ws["A2"].font = meta_font
+        ws.row_dimensions[2].height = 20
+        ws.row_dimensions[3].height = 10
+
+        headers = [
+            "Bill Number",
+            "Invoice Date",
+            "Time",
+            "Sold By",
+            "Customer Name",
+            "Contact",
+            "Items Sold (Model / Serial / Price)",
+            "Unit Price (LKR)",
+            "Total Amount (LKR)",
+            "Notes"
+        ]
+        ws.append(headers)
+        header_row_idx = 4
+        ws.row_dimensions[header_row_idx].height = 28
+        for col_idx in range(1, len(headers) + 1):
+            cell = ws.cell(row=header_row_idx, column=col_idx)
+            cell.fill = header_fill
+            cell.font = header_font
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+            cell.border = THIN_BORDER
+
+        for idx, s in enumerate(sales, start=5):
+            items_list = s.get("items") or []
+            u_price_cell = s.get("Unit_Price")
+            if u_price_cell in (None, ""):
+                if len(items_list) == 1:
+                    u_price_cell = float(items_list[0].get("price") or 0.0)
+                elif len(items_list) > 1:
+                    u_price_cell = " / ".join(f"{float(it.get('price') or 0.0):,.2f}" for it in items_list)
+                else:
+                    u_price_cell = 0.0
+
+            row_data = [
+                s.get("Bill_Number", ""),
+                str(s.get("Invoice_Date", ""))[:10],
+                s.get("Invoice_Time", ""),
+                s.get("Sales_Person", "") or "Admin",
+                s.get("Customer_Name", ""),
+                s.get("Customer_Contact", "") or "—",
+                s.get("Items_Summary", ""),
+                u_price_cell,
+                float(s.get("Total_Amount") or 0.0),
+                s.get("Notes", "") or ""
+            ]
+            ws.append(row_data)
+            ws.row_dimensions[idx].height = 22
+
+            for col_idx in range(1, len(headers) + 1):
+                cell = ws.cell(row=idx, column=col_idx)
+                cell.border = THIN_BORDER
+                cell.font = Font(name="Calibri", size=10)
+                if idx % 2 == 0:
+                    cell.fill = zebra_fill
+                if col_idx == 8:
+                    if isinstance(u_price_cell, (int, float)):
+                        cell.number_format = '#,##0.00'
+                    cell.alignment = Alignment(horizontal="right", vertical="center")
+                elif col_idx == 9:
+                    cell.number_format = '#,##0.00'
+                    cell.alignment = Alignment(horizontal="right", vertical="center")
+                elif col_idx in (1, 2, 3, 4):
+                    cell.alignment = Alignment(horizontal="center", vertical="center")
+                else:
+                    cell.alignment = Alignment(horizontal="left", vertical="center")
+
+        for col in ws.columns:
+            max_len = 0
+            col_letter = get_column_letter(col[0].column)
+            for cell in col:
+                val_str = str(cell.value or "")
+                if len(val_str) > max_len:
+                    max_len = len(val_str)
+            ws.column_dimensions[col_letter].width = max(max_len + 4, 14)
+
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+        return buf.getvalue()
+
+    def generate_sales_pdf_report(
+        self,
+        sales: List[Dict[str, Any]],
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None,
+        sales_person: Optional[str] = None
+    ) -> bytes:
+        """Generates a PDF audit report of Sales Invoices."""
+        buf = io.BytesIO()
+        doc = SimpleDocTemplate(
+            buf,
+            pagesize=landscape(letter),
+            leftMargin=36,
+            rightMargin=36,
+            topMargin=45,
+            bottomMargin=45
+        )
+
+        styles = getSampleStyleSheet()
+        title_style = ParagraphStyle("SalesTitle", parent=styles['Normal'], fontName="Helvetica-Bold", fontSize=18, textColor=colors.HexColor("#0F172A"), leading=22)
+        subtitle_style = ParagraphStyle("SalesSub", parent=styles['Normal'], fontName="Helvetica", fontSize=9, textColor=colors.HexColor("#64748B"), leading=13)
+        section_style = ParagraphStyle("SalesSec", parent=styles['Normal'], fontName="Helvetica-Bold", fontSize=12, textColor=colors.HexColor("#1E293B"), leading=16)
+        table_header = ParagraphStyle("TH", parent=styles['Normal'], fontName="Helvetica-Bold", fontSize=8.5, textColor=colors.white, alignment=1)
+        table_cell = ParagraphStyle("TD", parent=styles['Normal'], fontName="Helvetica", fontSize=8, textColor=colors.HexColor("#1E293B"), leading=10)
+        table_cell_right = ParagraphStyle("TDR", parent=table_cell, alignment=2)
+
+        total_revenue = sum(float(s.get("Total_Amount") or 0) for s in sales)
+        sp_tag = f" • Sales Profile: {sales_person}" if sales_person and sales_person.lower() != "all" else " • Sales Profile: All"
+
+        elements = []
+        elements.append(Paragraph(f"<b>{config.COMPANY_NAME}</b> — Sales & Billing Invoices Report", title_style))
+        elements.append(Spacer(1, 4))
+        date_str = f"Date Filter: {start_date or 'Start'} to {end_date or 'Present'}" if (start_date or end_date) else "All Historical Records"
+        elements.append(Paragraph(f"{date_str}{sp_tag} • Invoices: {len(sales)} • Total Revenue: {config.DEFAULT_CURRENCY} {total_revenue:,.2f}", subtitle_style))
+        elements.append(Spacer(1, 14))
+
+        elements.append(Paragraph("<b>Sales Invoice Ledger</b>", section_style))
+        elements.append(Spacer(1, 8))
+
+        table_rows = [[
+            Paragraph("Bill #", table_header),
+            Paragraph("Date & Time", table_header),
+            Paragraph("Sold By", table_header),
+            Paragraph("Customer Name", table_header),
+            Paragraph("Items, Model & Serial", table_header),
+            Paragraph("Qty", table_header),
+            Paragraph("Unit Price (LKR)", table_header),
+            Paragraph("Total Amount (LKR)", table_header)
+        ]]
+
+        for s in sales:
+            dt_str = f"{str(s.get('Invoice_Date', ''))[:10]} {s.get('Invoice_Time', '')}".strip()
+            items_list = s.get("items") or []
+            u_price_val = s.get("Unit_Price")
+            if u_price_val in (None, ""):
+                if len(items_list) == 1:
+                    u_price_str = f"{float(items_list[0].get('price') or 0.0):,.2f}"
+                elif len(items_list) > 1:
+                    u_price_str = " / ".join(f"{float(it.get('price') or 0.0):,.2f}" for it in items_list)
+                else:
+                    u_price_str = "0.00"
+            elif isinstance(u_price_val, (int, float)):
+                u_price_str = f"{float(u_price_val):,.2f}"
+            else:
+                u_price_str = str(u_price_val)
+
+            row = [
+                Paragraph(f"<b>{s.get('Bill_Number', '')}</b>", table_cell),
+                Paragraph(dt_str, table_cell),
+                Paragraph(f"<b>{s.get('Sales_Person') or 'Admin'}</b>", table_cell),
+                Paragraph(str(s.get("Customer_Name", ""))[:20], table_cell),
+                Paragraph(str(s.get("Items_Summary", ""))[:65], table_cell),
+                Paragraph(str(s.get("Item_Count", len(items_list))), ParagraphStyle("C", parent=table_cell, alignment=1)),
+                Paragraph(u_price_str, table_cell_right),
+                Paragraph(f"<b>{config.DEFAULT_CURRENCY} {float(s.get('Total_Amount') or 0):,.2f}</b>", table_cell_right)
+            ]
+            table_rows.append(row)
+
+        col_widths = [50, 75, 58, 105, 222, 35, 85, 90]
         t = Table(table_rows, colWidths=col_widths, repeatRows=1)
         t.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#1E293B")),

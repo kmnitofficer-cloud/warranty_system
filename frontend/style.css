@@ -2181,3 +2181,562 @@ html.dark-mode .badge-processing {
 .sla-fill-overdue {
   background: #EF4444;
 }
+
+/* ==========================================================================
+   Claim Section Cards, Completion Toggles & Sales Invoice (Sample Page 1)
+   ========================================================================== */
+
+.form-section-box {
+  background: var(--bg-card-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 16px 18px;
+}
+
+.form-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 12px 0;
+}
+
+.completion-toggle-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: var(--transition-fast);
+  user-select: none;
+}
+
+.completion-toggle-card:hover {
+  border-color: var(--primary);
+}
+
+.completion-toggle-card input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #10B981;
+  cursor: pointer;
+}
+
+.bill-lookup-box {
+  background: rgba(37, 99, 235, 0.06);
+  border: 1px solid rgba(37, 99, 235, 0.25);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-top: 8px;
+}
+
+.sale-item-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+  margin: 4px 4px 0 0;
+  transition: var(--transition-fast);
+}
+
+.sale-item-chip:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+/* Sales Line Items Builder Table */
+.sale-items-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.sale-items-table th {
+  text-align: left;
+  padding: 8px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.sale-items-table td {
+  padding: 6px 4px;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.sale-items-table .form-control {
+  padding: 6px 8px;
+  font-size: 12.5px;
+}
+
+/* Printable A/R Invoice Layout (Exact Sample Page 1 Design) */
+.ar-invoice-sheet {
+  background: #FFFFFF;
+  color: #111827;
+  padding: 28px 34px;
+  border: 1px solid #E5E7EB;
+  border-radius: 8px;
+  font-family: Arial, Helvetica, sans-serif;
+  line-height: 1.4;
+  position: relative;
+}
+
+.ar-invoice-top {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 14px;
+}
+
+.ar-invoice-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 18px;
+  font-size: 13px;
+}
+
+.ar-invoice-title-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: center;
+  font-size: 18px;
+  font-weight: 700;
+  margin: 10px 0 18px 0;
+  color: #0F172A;
+}
+
+.ar-invoice-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  margin-bottom: 16px;
+}
+
+.ar-invoice-table th,
+.ar-invoice-table td {
+  border: 1.5px solid #111827;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.ar-invoice-table th {
+  background: #F8FAFC;
+  font-weight: 700;
+  color: #111827;
+}
+
+.ar-invoice-total-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 36px;
+  margin: 14px 0 18px 0;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.ar-invoice-total-box {
+  border: 1.5px solid #111827;
+  padding: 6px 14px;
+  min-width: 130px;
+  text-align: right;
+  font-weight: 700;
+}
+
+.ar-invoice-terms {
+  border-top: 1px solid #374151;
+  padding-top: 8px;
+  font-size: 10.5px;
+  color: #1F2937;
+  line-height: 1.38;
+}
+
+.ar-invoice-terms ol {
+  margin: 4px 0 8px 18px;
+  padding: 0;
+}
+
+.ar-invoice-terms li {
+  margin-bottom: 2px;
+}
+
+.ar-invoice-signature {
+  margin: 18px 0 22px 0;
+  font-size: 13px;
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.ar-invoice-sig-line {
+  display: inline-block;
+  width: 280px;
+  border-bottom: 1.5px solid #111827;
+}
+
+.ar-invoice-footer {
+  border-top: 1px solid #E5E7EB;
+  padding-top: 12px;
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  #invoice-viewer-modal,
+  #invoice-viewer-modal .modal-dialog,
+  #invoice-viewer-body,
+  #invoice-viewer-body * {
+    visibility: visible !important;
+  }
+  #invoice-viewer-modal {
+    position: fixed !important;
+    inset: 0 !important;
+    background: #FFFFFF !important;
+    padding: 0 !important;
+    display: block !important;
+    overflow: visible !important;
+  }
+  #invoice-viewer-modal .modal-dialog {
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    max-height: none !important;
+  }
+  #invoice-viewer-modal .modal-header,
+  #invoice-viewer-modal .modal-footer {
+    display: none !important;
+  }
+  .ar-invoice-sheet {
+    border: none !important;
+    padding: 10px !important;
+  }
+  #sync-loading-overlay,
+  #confirm-delete-modal {
+    display: none !important;
+  }
+}
+
+/* ==========================================================================
+   Clickable Cloud Sync Pill & Interactive Refresh Feedback
+   ========================================================================== */
+button.sync-status-pill {
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  font-family: inherit;
+}
+
+button.sync-status-pill:hover {
+  transform: translateY(-1px);
+  border-color: var(--primary);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.14);
+}
+
+button.sync-status-pill:active {
+  transform: translateY(0);
+}
+
+/* ==========================================================================
+   Sleek Delete Confirmation Card Modal
+   ========================================================================== */
+.confirm-delete-dialog {
+  max-width: 430px !important;
+  overflow: hidden;
+}
+
+.confirm-delete-body {
+  padding: 28px 26px 18px 26px;
+  text-align: center;
+}
+
+.confirm-delete-icon-ring {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 16px auto;
+  border-radius: 16px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  border: 1px solid var(--danger-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 20px rgba(239, 68, 68, 0.15);
+}
+
+.confirm-delete-title {
+  margin: 0 0 8px 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.confirm-delete-message {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.btn-danger-solid {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 10px;
+  border: none;
+  background: linear-gradient(135deg, #EF4444 0%, #DC2626 100%);
+  color: #FFFFFF;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(239, 68, 68, 0.28);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+
+.btn-danger-solid:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(239, 68, 68, 0.36);
+  filter: brightness(1.04);
+}
+
+/* ==========================================================================
+   Cool Animated Cloud Sync & CRUD Loading Card Overlay
+   ========================================================================== */
+.sync-loading-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(11, 18, 32, 0.58);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.24s ease, visibility 0.24s ease;
+}
+
+.sync-loading-overlay.show {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.sync-loader-card {
+  position: relative;
+  width: 100%;
+  max-width: 400px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 20px;
+  padding: 32px 28px 26px 28px;
+  text-align: center;
+  box-shadow:
+    0 24px 48px -12px rgba(15, 23, 42, 0.35),
+    0 0 0 1px rgba(59, 130, 246, 0.08);
+  overflow: hidden;
+  transform: scale(0.95) translateY(8px);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sync-loading-overlay.show .sync-loader-card {
+  transform: scale(1) translateY(0);
+}
+
+.sync-loader-top-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #2563EB, #4F46E5, #06B6D4, #2563EB);
+  background-size: 200% 100%;
+  animation: syncGradientFlow 2s linear infinite;
+}
+
+.sync-loader-visual {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  margin: 0 auto 20px auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sync-orbital-outer {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  border-top-color: #2563EB;
+  border-right-color: #4F46E5;
+  animation: syncSpin 1.15s cubic-bezier(0.55, 0.25, 0.45, 0.75) infinite;
+}
+
+.sync-orbital-inner {
+  position: absolute;
+  inset: 9px;
+  border-radius: 50%;
+  border: 2.5px solid transparent;
+  border-bottom-color: #06B6D4;
+  border-left-color: #8B5CF6;
+  animation: syncSpinReverse 0.9s linear infinite;
+}
+
+.sync-core-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  background: var(--primary-gradient);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 22px rgba(37, 99, 235, 0.35);
+  animation: syncPulseGlow 1.8s ease-in-out infinite;
+}
+
+.sync-loader-title {
+  margin: 0 0 6px 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.sync-loader-subtitle {
+  margin: 0 0 20px 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.sync-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-card-subtle);
+  overflow: hidden;
+  margin-bottom: 18px;
+}
+
+.sync-progress-shimmer {
+  width: 48%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2563EB, #06B6D4, #4F46E5);
+  animation: syncBarSlide 1.35s ease-in-out infinite;
+}
+
+.sync-steps-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sync-step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--bg-card-subtle);
+  border: 1px solid transparent;
+  transition: all 0.25s ease;
+}
+
+.sync-step-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+}
+
+.sync-step-pill.active {
+  color: var(--primary);
+  background: var(--primary-light);
+  border-color: rgba(37, 99, 235, 0.25);
+}
+
+.sync-step-pill.active .sync-step-dot {
+  opacity: 1;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22);
+}
+
+.sync-step-pill.done {
+  color: var(--success-text);
+  background: var(--success-bg);
+}
+
+.sync-step-pill.done .sync-step-dot {
+  opacity: 1;
+}
+
+.sync-step-sep {
+  width: 12px;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+@keyframes syncSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes syncSpinReverse {
+  0% { transform: rotate(360deg); }
+  100% { transform: rotate(0deg); }
+}
+
+@keyframes syncPulseGlow {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 8px 22px rgba(37, 99, 235, 0.35);
+  }
+  50% {
+    transform: scale(1.06);
+    box-shadow: 0 12px 28px rgba(79, 70, 229, 0.48);
+  }
+}
+
+@keyframes syncBarSlide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(225%); }
+}
+
+@keyframes syncGradientFlow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}

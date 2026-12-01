@@ -52,16 +52,12 @@ class MachineManager:
 
         name = str(data.get("Machine_Name", existing_rec.get("Machine_Name", ""))).strip()
         serial = str(data.get("Serial_Number", existing_rec.get("Serial_Number", ""))).strip()
-        location = str(data.get("Customer_Location", existing_rec.get("Customer_Location", ""))).strip()
 
         if not name:
             return False, "Machine Name / Model is required."
 
         if not serial:
             return False, "Machine Serial Number is required."
-
-        if not location:
-            return False, "Customer or Assigned Location is required."
 
         # Verify Serial Number uniqueness across machines
         existing = excel_db.get_machine_by_serial(serial)
@@ -81,6 +77,13 @@ class MachineManager:
         machine_id = self.generate_next_machine_id()
         now_iso = datetime.now().isoformat()
 
+        try:
+            unit_price = float(data.get("Unit_Price") or 0)
+            if unit_price < 0:
+                unit_price = 0.0
+        except (ValueError, TypeError):
+            unit_price = 0.0
+
         record = {
             "Machine_ID": machine_id,
             "Machine_Name": str(data.get("Machine_Name", "")).strip(),
@@ -92,6 +95,7 @@ class MachineManager:
             "Windows_Key": str(data.get("Windows_Key", "")).strip().upper(),
             "Office_Key": str(data.get("Office_Key", "")).strip().upper(),
             "Purchase_Date": str(data.get("Purchase_Date", "")).strip(),
+            "Unit_Price": round(unit_price, 2),
             "Notes": str(data.get("Notes", "")).strip(),
             "Created_At": now_iso,
             "Updated_At": now_iso
@@ -127,6 +131,14 @@ class MachineManager:
 
         now_iso = datetime.now().isoformat()
 
+        try:
+            raw_price = data.get("Unit_Price", existing.get("Unit_Price", 0))
+            unit_price = float(raw_price or 0)
+            if unit_price < 0:
+                unit_price = 0.0
+        except (ValueError, TypeError):
+            unit_price = 0.0
+
         record = {
             "Machine_ID": machine_id,
             "Machine_Name": str(data.get("Machine_Name", existing.get("Machine_Name", ""))).strip(),
@@ -138,6 +150,7 @@ class MachineManager:
             "Windows_Key": str(data.get("Windows_Key", existing.get("Windows_Key", ""))).strip().upper(),
             "Office_Key": str(data.get("Office_Key", existing.get("Office_Key", ""))).strip().upper(),
             "Purchase_Date": str(data.get("Purchase_Date", existing.get("Purchase_Date", ""))).strip(),
+            "Unit_Price": round(unit_price, 2),
             "Notes": str(data.get("Notes", existing.get("Notes", ""))).strip(),
             "Created_At": existing.get("Created_At", now_iso),
             "Updated_At": now_iso

@@ -20,7 +20,10 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(na
 logger = logging.getLogger("EquipGuard")
 
 # Import application core modules
+import importlib
 import config
+if not hasattr(config, "SALES_PROFILES"):
+    importlib.reload(config)
 from firebase_auth import auth_service
 from google_drive import drive_service
 from excel_database import excel_db
@@ -29,6 +32,7 @@ from notification_manager import notification_manager
 from device_manager import device_manager
 from claim_manager import claim_manager
 from machine_manager import machine_manager
+from sales_manager import sales_manager
 from reports import report_service
 
 # Set Streamlit Page Configuration
@@ -64,6 +68,16 @@ def initialize_app_state():
         st.session_state["error"] = None
         st.session_state["download_payload"] = None
         st.session_state["last_processed_req_id"] = None
+
+
+def is_admin_user(user_dict: Optional[dict]) -> bool:
+    """Returns True only when the authenticated user has Administrator privileges."""
+    if not isinstance(user_dict, dict):
+        return False
+    role = str(user_dict.get("role") or "").strip().lower()
+    profile = str(user_dict.get("profile_name") or "").strip().lower()
+    email = str(user_dict.get("email") or "").strip().lower()
+    return role == "administrator" or profile == "admin" or "admin" in email or "officer" in email
 
 
 def handle_component_actions(event: dict):
@@ -162,8 +176,11 @@ def handle_component_actions(event: dict):
             st.session_state["error"] = msg
         st.rerun()
 
-    # 5. Delete Device Action
+    # 5. Delete Device Action (Admin Only)
     elif action == "delete_device":
+        if not is_admin_user(st.session_state.get("user")):
+            st.session_state["error"] = "Permission denied: Only Admin accounts can delete records."
+            st.rerun()
         device_id = payload.get("Device_ID")
         success, msg = device_manager.delete_device(device_id, user_email)
         if success:
@@ -230,8 +247,11 @@ def handle_component_actions(event: dict):
             st.session_state["error"] = msg
         st.rerun()
 
-    # 12. Delete Warranty Claim Action
+    # 12. Delete Warranty Claim Action (Admin Only)
     elif action == "delete_claim":
+        if not is_admin_user(st.session_state.get("user")):
+            st.session_state["error"] = "Permission denied: Only Admin accounts can delete warranty claims."
+            st.rerun()
         claim_id = payload.get("Claim_ID")
         success, msg = claim_manager.delete_claim(claim_id, user_email)
         if success:
@@ -262,8 +282,11 @@ def handle_component_actions(event: dict):
             st.session_state["error"] = msg
         st.rerun()
 
-    # 15. Delete Machine Action
+    # 15. Delete Machine Action (Admin Only)
     elif action == "delete_machine":
+        if not is_admin_user(st.session_state.get("user")):
+            st.session_state["error"] = "Permission denied: Only Admin accounts can delete machine records."
+            st.rerun()
         machine_id = payload.get("Machine_ID")
         success, msg = machine_manager.delete_machine(machine_id, user_email)
         if success:
@@ -273,11 +296,66 @@ def handle_component_actions(event: dict):
             st.session_state["error"] = msg
         st.rerun()
 
-    # 16. Export Claims to Excel (.xlsx) with Date-Range Filter
+    # 16. Add Sales Invoice Action
+    elif action == "add_sale":
+        active_user = st.session_state.get("user") or {}
+        if not is_admin_user(active_user) or not str(payload.get("Sales_Person") or "").strip():
+            payload["Sales_Person"] = active_user.get("profile_name") or active_user.get("display_name") or user_email
+        success, msg, new_sale = sales_manager.add_sale(payload, user_email)
+        if success:
+            st.session_state["toast"] = msg
+            st.session_state["error"] = None
+        else:
+            st.session_state["error"] = msg
+        st.rerun()
+
+    # 17. Update Sales Invoice Action
+    elif action == "update_sale":
+        active_user = st.session_state.get("user") or {}
+        if not is_admin_user(active_user) and "Sales_Person" in payload:
+            payload.pop("Sales_Person", None)
+        bill_no = payload.get("Bill_Number")
+        success, msg, updated_sale = sales_manager.update_sale(bill_no, payload, user_email)
+        if success:
+            st.session_state["toast"] = msg
+            st.session_state["error"] = None
+        else:
+            st.session_state["error"] = msg
+        st.rerun()
+
+    # 18. Delete Sales Invoice Action (Admin Only)
+    elif action == "delete_sale":
+        if not is_admin_user(st.session_state.get("user")):
+            st.session_state["error"] = "Permission denied: Only Admin accounts can delete sales invoices."
+            st.rerun()
+        bill_no = payload.get("Bill_Number")
+        success, msg = sales_manager.delete_sale(bill_no, user_email)
+        if success:
+            st.session_state["toast"] = msg
+            st.session_state["error"] = None
+        else:
+            st.session_state["error"] = msg
+        st.rerun()
+
+    # 19. Export Claims to Excel (.xlsx) with Reports Filters
     elif action == "export_claims_excel":
         start_date = payload.get("start_date") or None
         end_date = payload.get("end_date") or None
-        claims = claim_manager.get_all_claims_enriched(start_date=start_date, end_date=end_date)
+        status_filter = payload.get("status") or None
+        search_q = (payload.get("search") or "").strip().lower()
+        claims = claim_manager.get_all_claims_enriched(start_date=start_date, end_date=end_date, status=status_filter)
+        if search_q:
+            claims = [
+                c for c in claims
+                if search_q in " ".join([
+                    str(c.get("Claim_ID", "")),
+                    str(c.get("Bill_Number", "")),
+                    str(c.get("Customer_Name", "")),
+                    str(c.get("Machine_Name", "")),
+                    str(c.get("Serial_Number", "")),
+                    str(c.get("Courier_Tracking_ID", ""))
+                ]).lower()
+            ]
         excel_bytes = report_service.generate_claims_excel_report(claims, start_date=start_date, end_date=end_date)
         b64_data = base64.b64encode(excel_bytes).decode("utf-8")
         date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
@@ -288,11 +366,25 @@ def handle_component_actions(event: dict):
         }
         st.rerun()
 
-    # 17. Export Claims to PDF (.pdf) with Date-Range Filter
+    # 20. Export Claims to PDF (.pdf) with Reports Filters
     elif action == "export_claims_pdf":
         start_date = payload.get("start_date") or None
         end_date = payload.get("end_date") or None
-        claims = claim_manager.get_all_claims_enriched(start_date=start_date, end_date=end_date)
+        status_filter = payload.get("status") or None
+        search_q = (payload.get("search") or "").strip().lower()
+        claims = claim_manager.get_all_claims_enriched(start_date=start_date, end_date=end_date, status=status_filter)
+        if search_q:
+            claims = [
+                c for c in claims
+                if search_q in " ".join([
+                    str(c.get("Claim_ID", "")),
+                    str(c.get("Bill_Number", "")),
+                    str(c.get("Customer_Name", "")),
+                    str(c.get("Machine_Name", "")),
+                    str(c.get("Serial_Number", "")),
+                    str(c.get("Courier_Tracking_ID", ""))
+                ]).lower()
+            ]
         summary = report_service.get_claims_analytics_summary(start_date=start_date, end_date=end_date)
         pdf_bytes = report_service.generate_claims_pdf_report(claims, summary, start_date=start_date, end_date=end_date)
         b64_data = base64.b64encode(pdf_bytes).decode("utf-8")
@@ -304,11 +396,26 @@ def handle_component_actions(event: dict):
         }
         st.rerun()
 
-    # 18. Export Machines to Excel (.xlsx) with Date-Range Filter
+    # 21. Export Machines to Excel (.xlsx) with Reports Filters
     elif action == "export_machines_excel":
         start_date = payload.get("start_date") or None
         end_date = payload.get("end_date") or None
-        machines = machine_manager.get_all_machines_enriched(start_date=start_date, end_date=end_date)
+        cat_filter = payload.get("category") or None
+        lic_filter = payload.get("license") or None
+        search_q = (payload.get("search") or "").strip().lower()
+        machines = machine_manager.get_all_machines_enriched(
+            start_date=start_date, end_date=end_date, category=cat_filter, license_filter=lic_filter
+        )
+        if search_q:
+            machines = [
+                m for m in machines
+                if search_q in " ".join([
+                    str(m.get("Machine_ID", "")),
+                    str(m.get("Machine_Name", "")),
+                    str(m.get("Serial_Number", "")),
+                    str(m.get("Customer_Location", ""))
+                ]).lower()
+            ]
         excel_bytes = report_service.generate_machines_excel_report(machines, start_date=start_date, end_date=end_date)
         b64_data = base64.b64encode(excel_bytes).decode("utf-8")
         date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
@@ -319,11 +426,26 @@ def handle_component_actions(event: dict):
         }
         st.rerun()
 
-    # 19. Export Machines to PDF (.pdf) with Date-Range Filter
+    # 22. Export Machines to PDF (.pdf) with Reports Filters
     elif action == "export_machines_pdf":
         start_date = payload.get("start_date") or None
         end_date = payload.get("end_date") or None
-        machines = machine_manager.get_all_machines_enriched(start_date=start_date, end_date=end_date)
+        cat_filter = payload.get("category") or None
+        lic_filter = payload.get("license") or None
+        search_q = (payload.get("search") or "").strip().lower()
+        machines = machine_manager.get_all_machines_enriched(
+            start_date=start_date, end_date=end_date, category=cat_filter, license_filter=lic_filter
+        )
+        if search_q:
+            machines = [
+                m for m in machines
+                if search_q in " ".join([
+                    str(m.get("Machine_ID", "")),
+                    str(m.get("Machine_Name", "")),
+                    str(m.get("Serial_Number", "")),
+                    str(m.get("Customer_Location", ""))
+                ]).lower()
+            ]
         pdf_bytes = report_service.generate_machines_pdf_report(machines, start_date=start_date, end_date=end_date)
         b64_data = base64.b64encode(pdf_bytes).decode("utf-8")
         date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
@@ -334,9 +456,61 @@ def handle_component_actions(event: dict):
         }
         st.rerun()
 
-    # 20. Clear Download Payload
+    # 23. Export Sales to Excel (.xlsx) with Reports Filters
+    elif action == "export_sales_excel":
+        start_date = payload.get("start_date") or None
+        end_date = payload.get("end_date") or None
+        search_q = payload.get("search") or None
+        sales_person = payload.get("sales_person") or None
+        sales = sales_manager.get_all_sales_enriched(
+            start_date=start_date, end_date=end_date, search=search_q, sales_person=sales_person
+        )
+        excel_bytes = report_service.generate_sales_excel_report(
+            sales, start_date=start_date, end_date=end_date, sales_person=sales_person
+        )
+        b64_data = base64.b64encode(excel_bytes).decode("utf-8")
+        date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
+        st.session_state["download_payload"] = {
+            "data": b64_data,
+            "filename": f"KMN_Sales_Invoices{date_tag}.xlsx",
+            "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        }
+        st.rerun()
+
+    # 24. Export Sales to PDF (.pdf) with Reports Filters
+    elif action == "export_sales_pdf":
+        start_date = payload.get("start_date") or None
+        end_date = payload.get("end_date") or None
+        search_q = payload.get("search") or None
+        sales_person = payload.get("sales_person") or None
+        sales = sales_manager.get_all_sales_enriched(
+            start_date=start_date, end_date=end_date, search=search_q, sales_person=sales_person
+        )
+        pdf_bytes = report_service.generate_sales_pdf_report(
+            sales, start_date=start_date, end_date=end_date, sales_person=sales_person
+        )
+        b64_data = base64.b64encode(pdf_bytes).decode("utf-8")
+        date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
+        st.session_state["download_payload"] = {
+            "data": b64_data,
+            "filename": f"KMN_Sales_Invoices_Report{date_tag}.pdf",
+            "mime": "application/pdf"
+        }
+        st.rerun()
+
+    # 25. Clear Download Payload
     elif action == "clear_download_payload":
         st.session_state["download_payload"] = None
+
+    # 26. Force Refresh / Sync from Google Drive
+    elif action == "sync_drive":
+        excel_db.init_database(force_refresh=True)
+        if excel_db.is_connected():
+            st.session_state["toast"] = "Synced latest database from Google Drive."
+            st.session_state["error"] = None
+        else:
+            st.session_state["error"] = "Failed to sync from Google Drive."
+        st.rerun()
 
 
 def main():
@@ -346,7 +520,9 @@ def main():
     devices = device_manager.get_all_devices_enriched()
     claims = claim_manager.get_all_claims_enriched()
     machines = machine_manager.get_all_machines_enriched()
+    sales = sales_manager.get_all_sales_enriched()
     notifications = notification_manager.get_notifications()
+    activity_logs = excel_db.get_activity_logs(limit=12)
     analytics = report_service.get_analytics_summary()
     claims_analytics = report_service.get_claims_analytics_summary()
     drive_configured = drive_service.is_configured()
@@ -372,13 +548,17 @@ def main():
         "devices": devices,
         "claims": claims,
         "machines": machines,
+        "sales": sales,
         "notifications": notifications,
+        "activity_logs": activity_logs,
         "analytics": analytics,
         "claims_analytics": claims_analytics,
+        "sales_profiles": getattr(config, "SALES_PROFILES", ["Admin", "Yohan", "Imasha"]),
         "cloud_sync": cloud_sync_info,
         "toast": toast_to_send,
         "toast_id": toast_id,
         "error": error_to_send,
+        "last_processed_req_id": st.session_state.get("last_processed_req_id"),
         "download_payload": st.session_state.get("download_payload"),
         "timestamp": time.time()
     }

@@ -184,11 +184,21 @@ MILESTONE_URGENCY = {
 CLAIM_SLA_DAYS = 14
 CLAIM_STATUSES = [
     "Pending",
+    "In Progress",
     "Processing",
+    "Complete",
     "Completed",
     "Rejected",
     "Cancelled"
 ]
+
+# Company & Invoice Defaults
+COMPANY_NAME = "KMN IT SOLUTIONS"
+COMPANY_SLOGAN = "SOLUTION SIMPLIFIED"
+COMPANY_ADDRESS = "NO. 211, PUTTALAM ROAD, CHILAW"
+COMPANY_EMAIL = "INFO@KMNITSOLUTIONS@GMAIL.COM"
+COMPANY_PHONE = "070 6116116 / 070 2233322"
+DEFAULT_CURRENCY = "LKR"
 
 MACHINE_CATEGORIES = [
     "Laptop",
@@ -202,9 +212,13 @@ MACHINE_CATEGORIES = [
     "Other"
 ]
 
+# Sales Profiles (User-wise tracking in Sales & Reports)
+SALES_PROFILES = ["Admin", "Yohan", "Imasha"]
+
 # Excel Database Sheets
 SHEET_CLAIMS = "Claims"
 SHEET_MACHINES = "Machines"
+SHEET_SALES = "Sales"
 SHEET_DEVICES = "Devices"
 SHEET_NOTIFICATIONS = "Notifications"
 SHEET_ACTIVITY_LOG = "Activity_Log"
@@ -212,13 +226,19 @@ SHEET_SETTINGS = "Settings"
 
 CLAIM_COLUMNS = [
     "Claim_ID",
+    "Internal_Ref_ID",
+    "Bill_Number",
     "Customer_Name",
     "Customer_Contact",
     "Machine_Name",
     "Serial_Number",
     "Claim_Date",
     "Deadline_Date",
-    "Courier_Details",
+    "Courier_Tracking_ID",
+    "Courier_Send_Date",
+    "Courier_Complete",
+    "Handover_Complete",
+    "Handover_Date",
     "Claim_Status",
     "Completed_Date",
     "Remarks",
@@ -229,14 +249,27 @@ CLAIM_COLUMNS = [
 MACHINE_COLUMNS = [
     "Machine_ID",
     "Machine_Name",
-    "Category",
-    "Brand",
-    "Model_Number",
     "Serial_Number",
-    "Customer_Location",
     "Windows_Key",
     "Office_Key",
-    "Purchase_Date",
+    "Created_At",
+    "Updated_At"
+]
+
+SALES_COLUMNS = [
+    "Bill_Number",
+    "Sale_ID",
+    "Invoice_Date",
+    "Invoice_Time",
+    "Customer_Name",
+    "Customer_Contact",
+    "Sales_Person",
+    "Items_Summary",
+    "Items_JSON",
+    "Item_Count",
+    "Unit_Price",
+    "Total_Amount",
+    "Currency",
     "Notes",
     "Created_At",
     "Updated_At"

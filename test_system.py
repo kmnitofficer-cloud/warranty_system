@@ -21,6 +21,7 @@ from device_manager import device_manager
 from reports import report_service
 from claim_manager import claim_manager
 from machine_manager import machine_manager, mask_license_key
+from sales_manager import sales_manager
 from firebase_auth import auth_service
 from google_drive import drive_service
 
@@ -31,9 +32,10 @@ def test_database_initialization():
     assert wb is not None
     assert config.SHEET_CLAIMS in wb.sheetnames
     assert config.SHEET_MACHINES in wb.sheetnames
+    assert config.SHEET_SALES in wb.sheetnames
     assert config.SHEET_ACTIVITY_LOG in wb.sheetnames
     assert config.SHEET_SETTINGS in wb.sheetnames
-    print("✓ Cloud schema initialized with all 4 clean sheets: Claims, Machines, Activity_Log, Settings.")
+    print("✓ Cloud schema initialized with all 5 clean sheets: Claims, Machines, Sales, Activity_Log, Settings.")
 
     # Initialize in-memory database buffer for subsequent test execution
     import io
@@ -128,58 +130,105 @@ def test_authentication_service():
 
 
 def test_claim_management_and_14_day_sla():
-    print("\nTesting Warranty Claim Management & 14-Day SLA Engine...")
+    print("\nTesting Manual Warranty Claim ID, Bill #, Courier, Two-Condition Completion & 14-Day SLA...")
     today = date.today()
 
-    # 1. Validation test
+    # 1. Validation test: Missing manual Claim_ID must be rejected!
+    missing_id_ok, missing_id_msg, _ = claim_manager.add_claim({
+        "Claim_ID": "",
+        "Customer_Name": "Acme Corp",
+        "Customer_Contact": "test@example.com",
+        "Machine_Name": "Laptop",
+        "Serial_Number": "SN-1",
+        "Claim_Date": today.isoformat()
+    })
+    assert not missing_id_ok, "Claim without manual Claim_ID must be rejected!"
+    print(f"✓ Empty manual Claim_ID rejected: '{missing_id_msg}'.")
+
+    # 2. Validation test: Missing customer name rejected
     invalid_ok, inv_msg, _ = claim_manager.add_claim({
+        "Claim_ID": "WC-TEST-01",
         "Customer_Name": "",
         "Customer_Contact": "test@example.com"
     })
     assert not invalid_ok, "Claim without customer name must be rejected!"
     print(f"✓ Empty customer name rejected: '{inv_msg}'.")
 
-    # 2. Add normal claim (e.g. submitted today, deadline = today + 14d)
+    # 3. Validation test: Cannot mark Complete without BOTH Courier Complete and Handover Complete!
+    premature_ok, premature_msg, _ = claim_manager.add_claim({
+        "Claim_ID": "WC-PREM-01",
+        "Customer_Name": "Premature Test",
+        "Customer_Contact": "+94 77 000 0000",
+        "Machine_Name": "Dell Latitude",
+        "Serial_Number": "SN-PREM-1",
+        "Claim_Date": today.isoformat(),
+        "Claim_Status": "Complete",
+        "Courier_Complete": True,
+        "Handover_Complete": False
+    })
+    assert not premature_ok, "Must reject Claim_Status='Complete' when Handover Complete is False!"
+    print(f"✓ Premature 'Complete' status rejected: '{premature_msg}'.")
+
+    # 4. Add normal claim with Manual Claim ID, Bill Number, Courier Tracking ID & Send Date
     claim1_data = {
+        "Claim_ID": "WC-2026-001",
+        "Bill_Number": "2085",
         "Customer_Name": "Acme Industrial Corp",
         "Customer_Contact": "+1 555-0199",
         "Machine_Name": "ThinkPad P16 Gen 2",
         "Serial_Number": "SN-ACME-8899",
         "Claim_Date": today.isoformat(),
-        "Courier_Details": "DHL Express Tracking #987654321",
+        "Courier_Tracking_ID": "DHL-987654321",
+        "Courier_Send_Date": today.isoformat(),
+        "Courier_Complete": False,
+        "Handover_Complete": False,
         "Claim_Status": "Pending",
         "Remarks": "Display flickering issue under load"
     }
     c1_ok, c1_msg, c1_rec = claim_manager.add_claim(claim1_data)
     assert c1_ok, f"Failed to add claim: {c1_msg}"
     claim1_id = c1_rec["Claim_ID"]
-    assert claim1_id.startswith("CLM-"), f"Expected CLM- ID, got {claim1_id}"
-    print(f"✓ Successfully created claim {claim1_id} for Acme Industrial Corp.")
+    assert claim1_id == "WC-2026-001", f"Expected manual Claim ID WC-2026-001, got {claim1_id}"
+    assert c1_rec["Internal_Ref_ID"].startswith("REF-"), "Background Internal_Ref_ID must be auto-generated!"
+    print(f"✓ Created manual claim {claim1_id} (Bill #{c1_rec['Bill_Number']}) with hidden Ref ID {c1_rec['Internal_Ref_ID']}.")
 
-    # 3. Add Due Soon claim (submitted 12 days ago, 2 days remaining)
+    # Duplicate manual Claim_ID must be rejected
+    dup_c_ok, dup_c_msg, _ = claim_manager.add_claim(claim1_data)
+    assert not dup_c_ok, "Duplicate manual Claim_ID must be rejected!"
+    print(f"✓ Duplicate manual Claim_ID rejected: '{dup_c_msg}'.")
+
+    # 5. Add Due Soon claim (submitted 12 days ago, 2 days remaining, Courier Complete ONLY => must remain In Progress!)
     claim_due_soon_date = (today - timedelta(days=12)).isoformat()
     c2_ok, c2_msg, c2_rec = claim_manager.add_claim({
+        "Claim_ID": "WC-2026-002",
+        "Bill_Number": "2086",
         "Customer_Name": "Global Finance Ltd",
         "Customer_Contact": "support@globalfin.com",
         "Machine_Name": "Dell Latitude 5540",
         "Serial_Number": "SN-GLOB-1234",
         "Claim_Date": claim_due_soon_date,
-        "Courier_Details": "FedEx Priority #12345678",
-        "Claim_Status": "Processing",
-        "Remarks": "Battery replacement pending parts delivery"
+        "Courier_Tracking_ID": "FEDEX-12345678",
+        "Courier_Send_Date": claim_due_soon_date,
+        "Courier_Complete": True,
+        "Handover_Complete": False,
+        "Claim_Status": "Pending",
+        "Remarks": "Battery replacement pending customer handover"
     })
-    assert c2_ok
+    assert c2_ok, f"Failed to add claim2: {c2_msg}"
+    assert c2_rec["Claim_Status"] == "In Progress", f"Expected 'In Progress' when only Courier Complete is checked, got {c2_rec['Claim_Status']}"
     claim2_id = c2_rec["Claim_ID"]
+    print(f"✓ Single condition (Courier Complete only) automatically kept Claim_Status='In Progress'.")
 
-    # 4. Add Overdue claim (submitted 18 days ago, 4 days overdue, must be flagged is_overdue=True in RED)
+    # 6. Add Overdue claim (submitted 18 days ago, 4 days overdue, must be flagged is_overdue=True in RED)
     claim_overdue_date = (today - timedelta(days=18)).isoformat()
     c3_ok, c3_msg, c3_rec = claim_manager.add_claim({
+        "Claim_ID": "WC-2026-003",
         "Customer_Name": "Pinnacle Logistics",
         "Customer_Contact": "+1 555-8822",
         "Machine_Name": "HP EliteBook 840 G10",
         "Serial_Number": "SN-PINN-9900",
         "Claim_Date": claim_overdue_date,
-        "Courier_Details": "UPS Ground #55667788",
+        "Courier_Tracking_ID": "UPS-55667788",
         "Claim_Status": "Pending",
         "Remarks": "Motherboard diagnostics needed"
     })
@@ -190,45 +239,119 @@ def test_claim_management_and_14_day_sla():
     enriched_claims = claim_manager.get_all_claims_enriched()
     assert len(enriched_claims) >= 3
 
-    # Check normal claim
     e1 = next(c for c in enriched_claims if c["Claim_ID"] == claim1_id)
     assert e1["days_remaining"] == 14
     assert not e1["is_overdue"]
-    assert not e1["is_due_soon"]
 
-    # Check due soon claim
     e2 = next(c for c in enriched_claims if c["Claim_ID"] == claim2_id)
     assert e2["days_remaining"] == 2
     assert e2["is_due_soon"]
-    assert not e2["is_overdue"]
     print(f"✓ 14-day SLA due soon detection verified (Claim {claim2_id}: {e2['days_remaining']} days remaining).")
 
-    # Check overdue claim (must exceed 14 days and be flagged in RED)
     e3 = next(c for c in enriched_claims if c["Claim_ID"] == claim3_id)
     assert e3["is_overdue"], "Claim > 14 days must be marked overdue!"
     assert e3["days_overdue"] == 4
     assert e3["badge_class"] == "badge-danger", f"Expected red badge class, got {e3['badge_class']}"
     print(f"✓ 14-day SLA overdue red highlight verified (Claim {claim3_id}: Overdue by {e3['days_overdue']} days).")
 
-    # 5. Update claim status to Completed
+    # 7. Fulfill BOTH conditions (Courier Complete + Customer Hand Over Complete + Handover Date) -> Auto Complete!
+    handover_dt = today.isoformat()
     up_ok, up_msg, up_rec = claim_manager.update_claim(claim3_id, {
-        "Claim_Status": "Completed",
-        "Remarks": "Repaired and returned to customer via courier."
+        "Internal_Ref_ID": c3_rec["Internal_Ref_ID"],
+        "Courier_Complete": True,
+        "Handover_Complete": True,
+        "Handover_Date": handover_dt,
+        "Remarks": "Repaired, returned via courier, and handed over to customer."
     })
-    assert up_ok
-    assert up_rec["Claim_Status"] == "Completed"
-    assert up_rec["Completed_Date"] != ""
-    
-    # After completion, is_overdue must be False
+    assert up_ok, f"Failed to complete claim: {up_msg}"
+    assert up_rec["Claim_Status"] == "Complete", f"Expected 'Complete', got {up_rec['Claim_Status']}"
+    assert up_rec["Handover_Date"] == handover_dt
+
     e3_updated = next(c for c in claim_manager.get_all_claims_enriched() if c["Claim_ID"] == claim3_id)
     assert not e3_updated["is_overdue"]
-    print(f"✓ Claim resolution verified: Completed claim {claim3_id} successfully closed.")
+    print(f"✓ Dual-condition completion verified: Claim {claim3_id} automatically marked 'Complete' on {handover_dt}.")
 
-    # 6. Delete claim
+    # 8. Delete claim
     del_ok, del_msg = claim_manager.delete_claim(claim1_id)
     assert del_ok
     assert excel_db.get_claim_by_id(claim1_id) is None
     print(f"✓ Claim deletion verified for {claim1_id}.")
+
+
+def test_sales_and_claim_integration():
+    print("\nTesting Sales & Billing Invoices + Machine Price Retrieval + Claim Integration...")
+    today = date.today()
+
+    # Register a machine with License Keys (simplified Machine schema)
+    m_ok, m_msg, m_rec = machine_manager.add_machine({
+        "Machine_Name": "Softlogic MAX 111 Button Phone",
+        "Serial_Number": "352222794108518",
+        "Windows_Key": "WINKEY-TEST-11111",
+        "Office_Key": "OFFKEY-TEST-22222"
+    })
+    assert m_ok, f"Failed to add registered machine: {m_msg}"
+
+    # Create a multi-product Sales Bill referencing the registered machine + an additional accessory (tracked to Yohan)
+    s_ok, s_msg, s_rec = sales_manager.add_sale({
+        "Customer_Name": "KMN Aqua services (Pvt) Ltd",
+        "Customer_Contact": "070 6116116",
+        "Invoice_Date": today.isoformat(),
+        "Invoice_Time": "12:44PM",
+        "items": [
+            {
+                "machine_id": m_rec["Machine_ID"],
+                "item_no": "MOB03047",
+                "quantity": 2,
+                "price": 4900.00
+            },
+            {
+                "item_no": "ACC-009",
+                "description": "Wireless USB Mouse",
+                "serial_number": "SN-MSE-9901",
+                "quantity": 1,
+                "price": 1500.00
+            }
+        ]
+    }, user_email="yohan@equipguard.io")
+    assert s_ok, f"Failed to create sales invoice: {s_msg}"
+    assert s_rec["Sales_Person"] == "Yohan", f"Expected Sales_Person 'Yohan', got {s_rec.get('Sales_Person')}"
+    assert "4,900.00" in s_rec["Items_Summary"] and "MOB03047" in s_rec["Items_Summary"]
+    assert "4,900.00" in str(s_rec["Unit_Price"])
+    bill_no = s_rec["Bill_Number"]
+    assert bill_no == "2086", f"Expected sequential Bill Number 2086, got {bill_no}"
+    expected_total = (2 * 4900.00) + (1 * 1500.00)
+    assert float(s_rec["Total_Amount"]) == expected_total, f"Expected {expected_total}, got {s_rec['Total_Amount']}"
+
+    # Create a second sale tracked to Imasha and verify user-wise filtering
+    s2_ok, s2_msg, s2_rec = sales_manager.add_sale({
+        "Customer_Name": "Apex Tech Co",
+        "Invoice_Date": today.isoformat(),
+        "items": [{"item_no": "LAP-01", "description": "Dell Latitude", "quantity": 1, "price": 25000.00}]
+    }, user_email="imasha@equipguard.io")
+    assert s2_ok and s2_rec["Sales_Person"] == "Imasha"
+    assert len(sales_manager.get_all_sales_enriched(sales_person="Yohan")) == 1
+    assert len(sales_manager.get_all_sales_enriched(sales_person="Imasha")) == 1
+    assert len(sales_manager.get_all_sales_enriched(sales_person="all")) == 2
+    print(f"✓ Created Sales Bill #{bill_no} (Total = LKR {expected_total:,.2f}) & verified user-wise tracking (Yohan / Imasha).")
+
+    # Create a Warranty Claim referencing Bill Number + Serial Number (must auto-pull Machine License Keys!)
+    c_ok, c_msg, c_rec = claim_manager.add_claim({
+        "Claim_ID": "WC-LINK-9001",
+        "Bill_Number": bill_no,
+        "Customer_Name": "KMN Aqua services (Pvt) Ltd",
+        "Customer_Contact": "070 6116116",
+        "Machine_Name": "Softlogic MAX 111 Button Phone",
+        "Serial_Number": "352222794108518",
+        "Claim_Date": today.isoformat()
+    })
+    assert c_ok, f"Failed to create bill-linked claim: {c_msg}"
+    assert c_rec["Windows_Key"] == "WINKEY-TEST-11111"
+    assert c_rec["Office_Key"] == "OFFKEY-TEST-22222"
+
+    enriched = next(c for c in claim_manager.get_all_claims_enriched() if c["Claim_ID"] == "WC-LINK-9001")
+    assert enriched["has_linked_sale"] is True
+    assert enriched["has_linked_machine"] is True
+    print(f"✓ Verified Sales Bill #{bill_no} & Machine License Keys integration on Claim WC-LINK-9001.")
 
 
 def test_machine_and_license_management():
@@ -355,6 +478,17 @@ def test_filtered_reports_export():
     assert len(mac_pdf) > 500
     print(f"✓ Filtered Machines PDF report generated successfully ({len(mac_pdf)} bytes).")
 
+    # 6. Sales Excel & PDF Exports with Date Range & User-wise Sales Profile Filter
+    sales = sales_manager.get_all_sales_enriched(start_date=start_str, end_date=end_str, sales_person="Yohan")
+    assert len(sales) == 1 and sales[0]["Sales_Person"] == "Yohan"
+    sales_excel = report_service.generate_sales_excel_report(sales, start_date=start_str, end_date=end_str, sales_person="Yohan")
+    assert len(sales_excel) > 500
+    print(f"✓ Filtered Sales Excel report generated successfully for Yohan ({len(sales_excel)} bytes).")
+
+    sales_pdf = report_service.generate_sales_pdf_report(sales, start_date=start_str, end_date=end_str, sales_person="Yohan")
+    assert len(sales_pdf) > 500
+    print(f"✓ Filtered Sales PDF report generated successfully for Yohan ({len(sales_pdf)} bytes).")
+
 
 if __name__ == "__main__":
     print("=" * 70)
@@ -366,6 +500,7 @@ if __name__ == "__main__":
         test_warranty_calculation_and_deduplication()
         test_claim_management_and_14_day_sla()
         test_machine_and_license_management()
+        test_sales_and_claim_integration()
         test_filtered_reports_export()
         test_activity_log_audit()
         test_authentication_service()

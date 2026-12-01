@@ -158,15 +158,70 @@ try:
       }
     ];
 
+    const mockSales = [
+      {
+        Bill_Number: "2085",
+        Sale_ID: "SAL-1001",
+        Invoice_Date: "2026-11-28",
+        Invoice_Time: "12:44PM",
+        Customer_Name: "KMN Aqua services (Pvt) Ltd",
+        Customer_Contact: "070 6116116",
+        Sales_Person: "Yohan",
+        Items_Summary: "1x Softlogic MAX 111 Button Phone (S/N: 352222794108518)",
+        Item_Count: 1,
+        Total_Amount: 4900.00,
+        Currency: "LKR",
+        items: [
+          {
+            line_no: 1,
+            item_no: "MOB03047",
+            description: "Softlogic MAX 111 Button Phone",
+            serial_number: "352222794108518",
+            quantity: 1,
+            price: 4900.00,
+            qty_uom: 1,
+            total: 4900.00
+          }
+        ]
+      },
+      {
+        Bill_Number: "2086",
+        Sale_ID: "SAL-1002",
+        Invoice_Date: "2026-11-29",
+        Invoice_Time: "03:15PM",
+        Customer_Name: "Lanka Hardware",
+        Customer_Contact: "071 2223334",
+        Sales_Person: "Imasha",
+        Items_Summary: "1x Dell Precision 5680",
+        Item_Count: 1,
+        Total_Amount: 185000.00,
+        Currency: "LKR",
+        items: [
+          {
+            line_no: 1,
+            item_no: "MAC-1001",
+            description: "Dell Precision 5680",
+            serial_number: "SN-DELL-5680-WKS",
+            quantity: 1,
+            price: 185000.00,
+            qty_uom: 1,
+            total: 185000.00
+          }
+        ]
+      }
+    ];
+
     applyServerState({
       authenticated: true,
       user: {
-        email: "admin@equipguard.io",
-        display_name: "Yohan Administrator",
-        role: "Claims Specialist"
+        email: "yohan@equipguard.io",
+        display_name: "Yohan",
+        profile_name: "Yohan",
+        role: "Sales Executive"
       },
       claims: mockClaims,
       machines: mockMachines,
+      sales: mockSales,
       cloud_sync: { configured: true, status: "Google Drive Active" }
     });
     """
@@ -202,16 +257,46 @@ try:
     assert "CLM-1003" in overdue_row.text
     print("✓ Warranty claims table verified with .row-overdue red highlight on CLM-1003.")
 
-    # 3. Test Claim Modal Opening & 14-day SLA Calculation
+    # 3. Test Claim Modal Opening, Manual Claim ID, Completion Tracking & Clean Form
     driver.execute_script("openAddClaimModal()")
     time.sleep(0.5)
     driver.save_screenshot(str(SCREENSHOTS_DIR / "4_claim_modal.png"))
 
     claim_modal = driver.find_element(By.ID, "claim-modal")
     assert claim_modal.is_displayed()
-    
+
+    # Manual Claim ID must be enabled and empty (no auto-gen)
+    claim_id_input = driver.find_element(By.ID, "form-claim-id")
+    assert claim_id_input.is_enabled(), "Warranty Claim ID must be manually editable!"
+    assert claim_id_input.get_attribute("value") == "", "Claim ID must NOT be auto-generated!"
+
+    # Ensure unnecessary Machine Registration / License Key fields are NOT inside Claim Modal
+    claim_modal_text = claim_modal.text
+    for forbidden in [
+        "Customer or Assigned Location",
+        "Model Number",
+        "Purchase Date",
+        "Windows Product Key",
+        "Microsoft Office Product Key",
+        "Quick-fill from Registered Machines",
+    ]:
+        assert forbidden not in claim_modal_text, f"Unnecessary field '{forbidden}' should not be in Claim Form!"
+
+    # Verify Bill Number, Courier Tracking ID, Send Date, and Completion checkboxes exist
+    assert driver.find_element(By.ID, "form-claim-bill-number") is not None
+    assert driver.find_element(By.ID, "form-claim-courier-tracking") is not None
+    assert driver.find_element(By.ID, "form-claim-courier-send-date") is not None
+    assert driver.find_element(By.ID, "form-claim-handover-date") is not None
+
+    # Verify two-condition Claim Status rule
+    driver.execute_script("document.getElementById('form-claim-courier-complete').checked = true; syncClaimCompletionStatus();")
+    assert driver.find_element(By.ID, "form-claim-status").get_attribute("value") == "In Progress"
+    driver.execute_script("document.getElementById('form-claim-handover-complete').checked = true; syncClaimCompletionStatus();")
+    assert driver.find_element(By.ID, "form-claim-status").get_attribute("value") == "Complete"
+    assert driver.find_element(By.ID, "form-claim-handover-date").get_attribute("value") != ""
+    print("✓ Claim modal verified: manual Claim ID, Bill #, Courier Tracking/Send Date, clean fields, and 2-condition completion rule.")
+
     # Change date to 2026-11-15 and verify deadline is 2026-11-29 (+14 days)
-    date_input = driver.find_element(By.ID, "form-claim-date")
     deadline_input = driver.find_element(By.ID, "form-claim-deadline")
     driver.execute_script("document.getElementById('form-claim-date').value = '2026-11-15'; recalculateClaimDeadline();")
     assert deadline_input.get_attribute("value") == "2026-11-29", f"Expected 2026-11-29, got {deadline_input.get_attribute('value')}"
@@ -219,6 +304,13 @@ try:
 
     driver.execute_script("closeClaimModal()")
     time.sleep(0.3)
+
+    # Verify no export buttons exist on Claims or Machines pages
+    claims_tab_html = driver.find_element(By.ID, "tab-claims").get_attribute("innerHTML")
+    assert "Export Excel" not in claims_tab_html and "Export PDF" not in claims_tab_html
+    machines_tab_html = driver.find_element(By.ID, "tab-machines").get_attribute("innerHTML")
+    assert "Export Excel" not in machines_tab_html and "Export PDF" not in machines_tab_html
+    print("✓ Confirmed PDF and Excel export buttons are removed from Claims & Machines tabs.")
 
     # 4. Switch to Machines & Licenses Tab
     driver.execute_script("switchTab('machines')")
@@ -229,11 +321,10 @@ try:
     m_rows = machines_table_body.find_elements(By.TAG_NAME, "tr")
     assert len(m_rows) == 4, f"Expected 4 machine rows, got {len(m_rows)}"
 
-    # Verify Windows & Office keys are rendered
     mac1_row = m_rows[0]
     assert "MAC-1001" in mac1_row.text
-    assert "T83GX" in mac1_row.text  # Last segment of Windows key
-    assert "WFG99" in mac1_row.text  # Last segment of Office key
+    assert "T83GX" in mac1_row.text
+    assert "WFG99" in mac1_row.text
     print("✓ Machines & software license keys table verified with masked key display and copy buttons.")
 
     # 5. Test Machine Modal Opening
@@ -242,21 +333,129 @@ try:
     driver.save_screenshot(str(SCREENSHOTS_DIR / "6_machine_modal.png"))
     machine_modal = driver.find_element(By.ID, "machine-modal")
     assert machine_modal.is_displayed()
+    assert driver.find_element(By.ID, "form-machine-name") is not None
+    assert driver.find_element(By.ID, "form-machine-serial") is not None
     assert driver.find_element(By.ID, "form-machine-windows-key") is not None
     assert driver.find_element(By.ID, "form-machine-office-key") is not None
-    print("✓ Machine & software license modal verified with Windows and Office key fields.")
+    machine_modal_text = machine_modal.text
+    for removed_label in (
+        "Customer or Assigned Location",
+        "Category",
+        "Brand",
+        "Model Number",
+        "Purchase Date",
+        "Unit Selling Price (LKR)",
+        "Hardware Specs & Other Details",
+    ):
+        assert removed_label not in machine_modal_text, f"Unwanted machine field still visible: {removed_label}"
+    print("✓ Simplified Machine & License Keys modal verified (no unwanted fields present).")
 
     driver.execute_script("closeMachineModal()")
     time.sleep(0.3)
 
-    # 6. Switch to Reports & Export Center Tab
+    # 6. Switch to Sales & Billing Tab + User-Wise Filter + Invoice Preview
+    driver.execute_script("switchTab('sales')")
+    time.sleep(0.5)
+    sales_rows = driver.find_element(By.ID, "sales-table-body").find_elements(By.TAG_NAME, "tr")
+    assert len(sales_rows) == 2
+    assert "2085" in sales_rows[0].text and "Yohan" in sales_rows[0].text
+    assert "2086" in sales_rows[1].text and "Imasha" in sales_rows[1].text
+
+    driver.execute_script("document.getElementById('sales-filter-user').value = 'Imasha'; renderSalesTable();")
+    time.sleep(0.25)
+    filtered_sales_rows = driver.find_element(By.ID, "sales-table-body").find_elements(By.TAG_NAME, "tr")
+    assert len(filtered_sales_rows) == 1 and "2086" in filtered_sales_rows[0].text
+    driver.execute_script("resetSalesFilters();")
+
+    # Verify non-admin (Yohan) cannot see Delete buttons on Claims or Machines tables
+    assert "Delete" not in claims_table_body.text, "Non-admin user (Yohan) must not see Delete button on Claims!"
+
+    # Verify new sale modal hides Sales Profile selector for non-admin (locked to 'Yohan')
+    # Check Sales & Machines Delete restrictions too
+    assert "Delete" not in driver.find_element(By.ID, "machines-table-body").text, "Non-admin must not see Delete button on Machines!"
+    assert "Delete" not in driver.find_element(By.ID, "sales-table-body").text, "Non-admin must not see Delete button on Sales!"
+
+    driver.execute_script("openAddSaleModal()")
+    time.sleep(0.35)
+    driver.save_screenshot(str(SCREENSHOTS_DIR / "10_sale_modal.png"))
+    sale_modal_text = driver.find_element(By.ID, "sale-modal").text
+    assert "Select Registered Product".upper() not in sale_modal_text.upper()
+    assert "Qty (UoM)".upper() not in sale_modal_text.upper()
+    assert "Model Name / No.".upper() in sale_modal_text.upper()
+    assert not driver.find_element(By.ID, "sale-person-group").is_displayed(), "Sales Profile dropdown must be hidden for non-admin!"
+    assert driver.find_element(By.ID, "form-sale-person").get_attribute("value") == "Yohan"
+    driver.execute_script("closeSaleModal()")
+
+    driver.execute_script("openInvoiceViewerModal('2085')")
+    time.sleep(0.4)
+    driver.save_screenshot(str(SCREENSHOTS_DIR / "8_sales_invoice.png"))
+    invoice_text = driver.find_element(By.ID, "invoice-viewer-body").text
+    assert "A/R Invoice" in invoice_text and "2085" in invoice_text and "Yohan" in invoice_text
+    assert "Terms and Conditions:" in invoice_text
+    assert "Signature:" in invoice_text
+    driver.execute_script("closeInvoiceViewerModal()")
+    print("✓ Sales tab, user-wise profile tracking (Yohan/Imasha), and A/R Invoice layout verified.")
+
+    # 7. Switch to Reports & Export Center Tab + Live Filtering (Claims & User-Wise Sales)
     driver.execute_script("switchTab('reports')")
     time.sleep(0.5)
     driver.save_screenshot(str(SCREENSHOTS_DIR / "7_reports_tab.png"))
     assert driver.find_element(By.ID, "report-dataset-select") is not None
-    assert driver.find_element(By.ID, "report-export-start-date") is not None
-    assert driver.find_element(By.ID, "report-export-end-date") is not None
-    print("✓ Reports & Export Center verified with dataset selector and date range filters.")
+    assert driver.find_element(By.ID, "report-preview-tbody") is not None
+    assert driver.find_element(By.ID, "btn-report-export-excel").is_displayed()
+    assert driver.find_element(By.ID, "btn-report-export-pdf").is_displayed()
+
+    # Apply status filter and confirm live preview updates immediately
+    driver.execute_script("document.getElementById('report-filter-claim-status').value = 'overdue'; renderReportsView();")
+    time.sleep(0.3)
+    preview_rows = driver.find_element(By.ID, "report-preview-tbody").find_elements(By.TAG_NAME, "tr")
+    assert len(preview_rows) == 1 and "CLM-1003" in preview_rows[0].text
+
+    # Switch to Sales dataset & filter by Yohan
+    driver.execute_script("document.getElementById('report-dataset-select').value = 'sales'; onReportDatasetChange(); document.getElementById('report-filter-sales-user').value = 'Yohan'; renderReportsView();")
+    time.sleep(0.3)
+    sales_preview = driver.find_element(By.ID, "report-preview-tbody").find_elements(By.TAG_NAME, "tr")
+    assert len(sales_preview) == 1 and "2085" in sales_preview[0].text and "Yohan" in sales_preview[0].text
+    print("✓ Reports & Export Center verified: exclusive PDF/Excel export and user-wise Sales preview.")
+
+    # 8. Verify Cool Loading Card Overlay & Sleek Delete Confirmation Card
+    driver.execute_script("showSyncLoadingCard('Saving Warranty Claim', 'Syncing changes with Google Drive...');")
+    time.sleep(0.4)
+    sync_overlay = driver.find_element(By.ID, "sync-loading-overlay")
+    assert "show" in sync_overlay.get_attribute("class")
+    driver.save_screenshot(str(SCREENSHOTS_DIR / "9_sync_loading_card.png"))
+    driver.execute_script("hideSyncLoadingCard();")
+    time.sleep(0.25)
+    assert "show" not in sync_overlay.get_attribute("class")
+
+    # Switch to Admin user to verify Admin sees Sales Profile selector and Delete buttons
+    driver.execute_script("""
+      applyServerState({
+        authenticated: true,
+        user: { email: "admin@equipguard.io", display_name: "Admin", profile_name: "Admin", role: "Administrator" },
+        claims: state.claims,
+        machines: state.machines,
+        sales: state.sales,
+        cloud_sync: state.cloudSync
+      });
+    """)
+    time.sleep(0.3)
+    driver.execute_script("switchTab('sales')")
+    time.sleep(0.2)
+    assert "Delete" in driver.find_element(By.ID, "sales-table-body").text, "Admin must see Delete button on Sales!"
+    driver.execute_script("openAddSaleModal()")
+    time.sleep(0.2)
+    assert driver.find_element(By.ID, "sale-person-group").is_displayed(), "Admin must see Sales Profile selector!"
+    driver.execute_script("closeSaleModal()")
+
+    driver.execute_script("switchTab('claims'); deleteClaim('CLM-1001');")
+    time.sleep(0.3)
+    confirm_modal = driver.find_element(By.ID, "confirm-delete-modal")
+    assert confirm_modal.is_displayed()
+    assert "CLM-1001" in driver.find_element(By.ID, "confirm-delete-title").text
+    driver.execute_script("closeConfirmDeleteModal();")
+    time.sleep(0.2)
+    print("✓ Animated Cloud Sync Loading Card and Delete Confirmation Card verified.")
 
     print("\n========================================================")
     print("ALL SELENIUM BROWSER VERIFICATIONS PASSED SUCCESSFULLY!")
