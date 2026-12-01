@@ -376,7 +376,12 @@ try:
     assert "Delete" not in driver.find_element(By.ID, "sales-table-body").text, "Non-admin must not see Delete button on Sales!"
 
     driver.execute_script("openAddSaleModal()")
-    time.sleep(0.25)
+    time.sleep(0.35)
+    driver.save_screenshot(str(SCREENSHOTS_DIR / "10_sale_modal.png"))
+    sale_modal_text = driver.find_element(By.ID, "sale-modal").text
+    assert "Select Registered Product".upper() not in sale_modal_text.upper()
+    assert "Qty (UoM)".upper() not in sale_modal_text.upper()
+    assert "Model Name / No.".upper() in sale_modal_text.upper()
     assert not driver.find_element(By.ID, "sale-person-group").is_displayed(), "Sales Profile dropdown must be hidden for non-admin!"
     assert driver.find_element(By.ID, "form-sale-person").get_attribute("value") == "Yohan"
     driver.execute_script("closeSaleModal()")

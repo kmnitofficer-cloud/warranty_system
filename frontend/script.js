@@ -1707,29 +1707,17 @@ function addSaleItemRow(existingItem = null) {
   if (!tbody) return;
 
   const rowIdx = tbody.children.length + 1;
-  const machinesOpts = (state.machines || []).map(m => {
-    const selected = existingItem && existingItem.machine_id === m.Machine_ID ? "selected" : "";
-    const priceLabel = Number(m.Unit_Price) > 0 ? ` — ${formatLkr(m.Unit_Price)}` : "";
-    return `<option value="${escapeHtml(m.Machine_ID)}" ${selected}>${escapeHtml(m.Machine_Name)} (${escapeHtml(m.Serial_Number)})${priceLabel}</option>`;
-  }).join("");
 
   const tr = document.createElement("tr");
   tr.className = "sale-item-row";
   tr.innerHTML = `
     <td class="sale-row-num" style="font-weight: 600; text-align: center;">${rowIdx}</td>
-    <td>
-      <select class="form-control sale-item-machine-select" onchange="onSelectProductForSaleRow(this)">
-        <option value="">— Custom / Select Product —</option>
-        ${machinesOpts}
-      </select>
-    </td>
-    <td><input type="text" class="form-control sale-item-no" placeholder="MOB03047" value="${escapeHtml(existingItem ? existingItem.item_no : '')}"></td>
-    <td><input type="text" class="form-control sale-item-desc" placeholder="Product description" required value="${escapeHtml(existingItem ? existingItem.description : '')}"></td>
-    <td><input type="text" class="form-control sale-item-serial" placeholder="Serial Number" value="${escapeHtml(existingItem ? existingItem.serial_number : '')}"></td>
-    <td><input type="number" min="1" step="1" class="form-control sale-item-qty" value="${existingItem ? (existingItem.quantity || 1) : 1}" oninput="onSaleQtyOrPriceChange(this, true)" required></td>
-    <td><input type="number" min="0" step="0.01" class="form-control sale-item-price" value="${existingItem ? (existingItem.price || 0) : 0}" oninput="onSaleQtyOrPriceChange(this, false)" required></td>
-    <td><input type="number" min="1" step="1" class="form-control sale-item-uom" value="${existingItem ? (existingItem.qty_uom || existingItem.quantity || 1) : 1}"></td>
-    <td class="sale-item-total" style="text-align: right; font-weight: 700; font-variant-numeric: tabular-nums;">LKR 0.00</td>
+    <td><input type="text" class="form-control sale-item-no" placeholder="Model Name / No." value="${escapeHtml(existingItem ? (existingItem.item_no || '') : '')}"></td>
+    <td><input type="text" class="form-control sale-item-desc" placeholder="Product description" required value="${escapeHtml(existingItem ? (existingItem.description || '') : '')}"></td>
+    <td><input type="text" class="form-control sale-item-serial" placeholder="Serial Number" value="${escapeHtml(existingItem ? (existingItem.serial_number || '') : '')}"></td>
+    <td><input type="number" min="1" step="1" class="form-control sale-item-qty" style="min-width: 62px; text-align: center;" value="${existingItem ? (existingItem.quantity || 1) : 1}" oninput="recalculateSaleTotals()" required></td>
+    <td><input type="number" min="0" step="0.01" class="form-control sale-item-price" style="min-width: 100px; text-align: right;" value="${existingItem ? (existingItem.price || 0) : 0}" oninput="recalculateSaleTotals()" required></td>
+    <td class="sale-item-total" style="text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap;">LKR 0.00</td>
     <td style="text-align: center;">
       <button type="button" class="btn-secondary" style="padding: 4px 7px; color: var(--danger); font-size: 12px;" onclick="removeSaleItemRow(this)" title="Remove Row">&times;</button>
     </td>
@@ -1747,32 +1735,6 @@ function removeSaleItemRow(btn) {
   }
   const tr = btn.closest("tr");
   if (tr) tr.remove();
-  recalculateSaleTotals();
-}
-
-function onSelectProductForSaleRow(selectEl) {
-  const macId = selectEl.value;
-  const tr = selectEl.closest("tr");
-  if (!tr || !macId) return;
-
-  const machine = (state.machines || []).find(m => m.Machine_ID === macId);
-  if (!machine) return;
-
-  tr.querySelector(".sale-item-no").value = machine.Model_Number || machine.Machine_ID || "";
-  tr.querySelector(".sale-item-desc").value = machine.Brand ? `${machine.Brand} ${machine.Machine_Name}` : machine.Machine_Name;
-  tr.querySelector(".sale-item-serial").value = machine.Serial_Number || "";
-
-  const unitPrice = Number(machine.Unit_Price) || 0;
-  tr.querySelector(".sale-item-price").value = unitPrice;
-  recalculateSaleTotals();
-}
-
-function onSaleQtyOrPriceChange(inputEl, syncUom) {
-  const tr = inputEl.closest("tr");
-  if (tr && syncUom) {
-    const uomInput = tr.querySelector(".sale-item-uom");
-    if (uomInput) uomInput.value = inputEl.value || 1;
-  }
   recalculateSaleTotals();
 }
 
@@ -1815,23 +1777,19 @@ function handleSaleFormSubmit(e) {
 
   const items = [];
   document.querySelectorAll("#sale-items-tbody tr.sale-item-row").forEach(tr => {
-    const macId = tr.querySelector(".sale-item-machine-select")?.value || "";
     const itemNo = tr.querySelector(".sale-item-no")?.value.trim() || "";
     const desc = tr.querySelector(".sale-item-desc")?.value.trim() || "";
     const serial = tr.querySelector(".sale-item-serial")?.value.trim() || "";
     const qty = Number(tr.querySelector(".sale-item-qty")?.value) || 1;
     const price = Number(tr.querySelector(".sale-item-price")?.value) || 0;
-    const qtyUom = Number(tr.querySelector(".sale-item-uom")?.value) || qty;
 
     if (desc) {
       items.push({
-        machine_id: macId,
         item_no: itemNo,
         description: desc,
         serial_number: serial,
         quantity: qty,
-        price: price,
-        qty_uom: qtyUom
+        price: price
       });
     }
   });
@@ -1947,14 +1905,13 @@ function openInvoiceViewerModal(billNumber) {
         <td>${escapeHtml(it.description || '')}</td>
         <td style="text-align: right;">${escapeHtml(it.quantity || 1)}</td>
         <td style="text-align: right;">${formatLkr(it.price || 0)}</td>
-        <td style="text-align: right;">${escapeHtml(it.qty_uom || it.quantity || 1)}</td>
         <td style="text-align: right; font-weight: 600;">${formatLkr(it.total || 0)}</td>
       </tr>`;
     if (it.serial_number && it.serial_number.trim()) {
       itemRowsHtml += `
         <tr>
           <td></td>
-          <td colspan="6" style="font-size: 12px; color: #1F2937;">Serial Numbers:${escapeHtml(it.serial_number)}</td>
+          <td colspan="5" style="font-size: 12px; color: #1F2937;">Serial Numbers: ${escapeHtml(it.serial_number)}</td>
         </tr>`;
     }
   });
@@ -2000,11 +1957,10 @@ function openInvoiceViewerModal(billNumber) {
           <thead>
             <tr>
               <th style="width: 30px;">#</th>
-              <th>Item No.</th>
+              <th>Model Name / No.</th>
               <th>Description</th>
               <th style="text-align: right;">Quantity</th>
               <th style="text-align: right;">Price</th>
-              <th style="text-align: right;">Qty(Invy UoM)</th>
               <th style="text-align: right;">Total</th>
             </tr>
           </thead>

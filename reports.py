@@ -1068,13 +1068,13 @@ class ReportService:
         total_revenue = sum(float(s.get("Total_Amount") or 0) for s in sales)
         sp_tag = f" • Sales Profile: {sales_person}" if sales_person and sales_person.lower() != "all" else " • Sales Profile: All"
 
-        ws.merge_cells("A1:I1")
+        ws.merge_cells("A1:J1")
         ws["A1"] = f"{config.COMPANY_NAME} — Sales & Invoices Report"
         ws["A1"].font = title_font
         ws["A1"].alignment = Alignment(horizontal="left", vertical="center")
         ws.row_dimensions[1].height = 34
 
-        ws.merge_cells("A2:I2")
+        ws.merge_cells("A2:J2")
         date_filter_str = f"Date Range: {start_date or 'Beginning'} to {end_date or 'Present'}" if (start_date or end_date) else "All Time Records"
         ws["A2"] = f"{date_filter_str}{sp_tag} • Invoices: {len(sales)} • Total Revenue: {config.DEFAULT_CURRENCY} {total_revenue:,.2f}"
         ws["A2"].font = meta_font
@@ -1088,7 +1088,8 @@ class ReportService:
             "Sold By",
             "Customer Name",
             "Contact",
-            "Items Sold",
+            "Items Sold (Model / Serial / Price)",
+            "Unit Price (LKR)",
             "Total Amount (LKR)",
             "Notes"
         ]
@@ -1103,6 +1104,16 @@ class ReportService:
             cell.border = THIN_BORDER
 
         for idx, s in enumerate(sales, start=5):
+            items_list = s.get("items") or []
+            u_price_cell = s.get("Unit_Price")
+            if u_price_cell in (None, ""):
+                if len(items_list) == 1:
+                    u_price_cell = float(items_list[0].get("price") or 0.0)
+                elif len(items_list) > 1:
+                    u_price_cell = " / ".join(f"{float(it.get('price') or 0.0):,.2f}" for it in items_list)
+                else:
+                    u_price_cell = 0.0
+
             row_data = [
                 s.get("Bill_Number", ""),
                 str(s.get("Invoice_Date", ""))[:10],
@@ -1111,6 +1122,7 @@ class ReportService:
                 s.get("Customer_Name", ""),
                 s.get("Customer_Contact", "") or "—",
                 s.get("Items_Summary", ""),
+                u_price_cell,
                 float(s.get("Total_Amount") or 0.0),
                 s.get("Notes", "") or ""
             ]
@@ -1124,6 +1136,10 @@ class ReportService:
                 if idx % 2 == 0:
                     cell.fill = zebra_fill
                 if col_idx == 8:
+                    if isinstance(u_price_cell, (int, float)):
+                        cell.number_format = '#,##0.00'
+                    cell.alignment = Alignment(horizontal="right", vertical="center")
+                elif col_idx == 9:
                     cell.number_format = '#,##0.00'
                     cell.alignment = Alignment(horizontal="right", vertical="center")
                 elif col_idx in (1, 2, 3, 4):
@@ -1189,25 +1205,41 @@ class ReportService:
             Paragraph("Date & Time", table_header),
             Paragraph("Sold By", table_header),
             Paragraph("Customer Name", table_header),
-            Paragraph("Items & Serial Numbers", table_header),
+            Paragraph("Items, Model & Serial", table_header),
             Paragraph("Qty", table_header),
+            Paragraph("Unit Price (LKR)", table_header),
             Paragraph("Total Amount (LKR)", table_header)
         ]]
 
         for s in sales:
             dt_str = f"{str(s.get('Invoice_Date', ''))[:10]} {s.get('Invoice_Time', '')}".strip()
+            items_list = s.get("items") or []
+            u_price_val = s.get("Unit_Price")
+            if u_price_val in (None, ""):
+                if len(items_list) == 1:
+                    u_price_str = f"{float(items_list[0].get('price') or 0.0):,.2f}"
+                elif len(items_list) > 1:
+                    u_price_str = " / ".join(f"{float(it.get('price') or 0.0):,.2f}" for it in items_list)
+                else:
+                    u_price_str = "0.00"
+            elif isinstance(u_price_val, (int, float)):
+                u_price_str = f"{float(u_price_val):,.2f}"
+            else:
+                u_price_str = str(u_price_val)
+
             row = [
                 Paragraph(f"<b>{s.get('Bill_Number', '')}</b>", table_cell),
                 Paragraph(dt_str, table_cell),
                 Paragraph(f"<b>{s.get('Sales_Person') or 'Admin'}</b>", table_cell),
-                Paragraph(str(s.get("Customer_Name", ""))[:22], table_cell),
-                Paragraph(str(s.get("Items_Summary", ""))[:72], table_cell),
-                Paragraph(str(s.get("Item_Count", len(s.get("items", [])))), ParagraphStyle("C", parent=table_cell, alignment=1)),
+                Paragraph(str(s.get("Customer_Name", ""))[:20], table_cell),
+                Paragraph(str(s.get("Items_Summary", ""))[:65], table_cell),
+                Paragraph(str(s.get("Item_Count", len(items_list))), ParagraphStyle("C", parent=table_cell, alignment=1)),
+                Paragraph(u_price_str, table_cell_right),
                 Paragraph(f"<b>{config.DEFAULT_CURRENCY} {float(s.get('Total_Amount') or 0):,.2f}</b>", table_cell_right)
             ]
             table_rows.append(row)
 
-        col_widths = [55, 85, 65, 115, 255, 45, 100]
+        col_widths = [50, 75, 58, 105, 222, 35, 85, 90]
         t = Table(table_rows, colWidths=col_widths, repeatRows=1)
         t.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#1E293B")),

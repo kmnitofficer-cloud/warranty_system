@@ -154,13 +154,23 @@ class SalesManager:
             }
             normalized.append(norm_item)
 
+            model_tag = f" [Model: {item_no}]" if item_no and not item_no.startswith("ITM-") else ""
             sn_tag = f" (S/N: {serial})" if serial else ""
-            summary_parts.append(f"{qty_display}x {desc}{sn_tag}")
+            price_tag = f" @ {config.DEFAULT_CURRENCY} {price:,.2f}"
+            summary_parts.append(f"{qty_display}x {desc}{model_tag}{sn_tag}{price_tag}")
 
         grand_total = round(grand_total, 2)
         items_summary = "; ".join(summary_parts)
         items_json = json.dumps(normalized)
         return normalized, grand_total, items_summary, items_json
+
+    def _compute_unit_price_field(self, items: List[Dict[str, Any]]) -> Any:
+        """Returns numeric unit price for single-item invoices or slash-separated prices for multi-item bills."""
+        if not items:
+            return 0.0
+        if len(items) == 1:
+            return round(float(items[0].get("price") or 0.0), 2)
+        return " / ".join(f"{float(it.get('price') or 0.0):,.2f}" for it in items)
 
     def validate_sale_input(
         self,
@@ -216,6 +226,7 @@ class SalesManager:
         raw_items = data.get("items") if "items" in data else data.get("Items_JSON")
         items, grand_total, items_summary, items_json = self._normalize_items(raw_items)
         sales_person = self.resolve_sales_person(data.get("Sales_Person"), user_email)
+        unit_price_val = self._compute_unit_price_field(items)
 
         record = {
             "Bill_Number": bill_number,
@@ -228,6 +239,7 @@ class SalesManager:
             "Items_Summary": items_summary,
             "Items_JSON": items_json,
             "Item_Count": len(items),
+            "Unit_Price": unit_price_val,
             "Total_Amount": grand_total,
             "Currency": str(data.get("Currency") or config.DEFAULT_CURRENCY).strip(),
             "Notes": str(data.get("Notes", "")).strip(),
@@ -269,6 +281,7 @@ class SalesManager:
             data.get("Sales_Person") if "Sales_Person" in data else existing.get("Sales_Person"),
             user_email
         )
+        unit_price_val = self._compute_unit_price_field(items)
 
         record = {
             "Bill_Number": str(existing.get("Bill_Number")).strip(),
@@ -281,6 +294,7 @@ class SalesManager:
             "Items_Summary": items_summary,
             "Items_JSON": items_json,
             "Item_Count": len(items),
+            "Unit_Price": unit_price_val,
             "Total_Amount": grand_total,
             "Currency": str(data.get("Currency") or existing.get("Currency") or config.DEFAULT_CURRENCY).strip(),
             "Notes": str(data.get("Notes", existing.get("Notes", "")) or "").strip(),

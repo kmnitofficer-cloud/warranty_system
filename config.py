@@ -267,6 +267,7 @@ SALES_COLUMNS = [
     "Items_Summary",
     "Items_JSON",
     "Item_Count",
+    "Unit_Price",
     "Total_Amount",
     "Currency",
     "Notes",

@@ -315,6 +315,8 @@ def test_sales_and_claim_integration():
     }, user_email="yohan@equipguard.io")
     assert s_ok, f"Failed to create sales invoice: {s_msg}"
     assert s_rec["Sales_Person"] == "Yohan", f"Expected Sales_Person 'Yohan', got {s_rec.get('Sales_Person')}"
+    assert "4,900.00" in s_rec["Items_Summary"] and "MOB03047" in s_rec["Items_Summary"]
+    assert "4,900.00" in str(s_rec["Unit_Price"])
     bill_no = s_rec["Bill_Number"]
     assert bill_no == "2086", f"Expected sequential Bill Number 2086, got {bill_no}"
     expected_total = (2 * 4900.00) + (1 * 1500.00)
