@@ -455,7 +455,7 @@
             <div class="filter-bar" style="flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
               <!-- Date Range Filter -->
               <div class="date-range-filter-box" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <span style="font-size: 12.5px; font-weight: 600; color: var(--text-muted);">Claim Date:</span>
+                <span style="font-size: 12.5px; font-weight: 600; color: var(--text-muted);">Item in Date:</span>
                 <input type="date" id="claim-filter-start-date" class="form-control" style="width: auto; padding: 6px 10px; font-size: 13px;" title="Start Date">
                 <span style="font-size: 12px; color: var(--text-muted);">to</span>
                 <input type="date" id="claim-filter-end-date" class="form-control" style="width: auto; padding: 6px 10px; font-size: 13px;" title="End Date">
@@ -486,7 +486,7 @@
                     <th>Claim ID & Bill #</th>
                     <th>Customer Name & Contact</th>
                     <th>Machine &amp; Serial #</th>
-                    <th>Claim Date</th>
+                    <th>Item in Date</th>
                     <th>14-Day SLA</th>
                     <th>Courier Details & Handover</th>
                     <th>Claim Status</th>
@@ -865,9 +865,9 @@
               <input type="text" id="form-claim-serial-number" class="form-control" placeholder="e.g. PF-3XYZ99" required>
             </div>
 
-            <!-- 7. Warranty Claim Date -->
+            <!-- 7. Item in Date -->
             <div class="form-group">
-              <label class="form-label" for="form-claim-date">Warranty Claim Date <span class="required">*</span></label>
+              <label class="form-label" for="form-claim-date">Item in Date <span class="required">*</span></label>
               <input type="date" id="form-claim-date" class="form-control" required onchange="recalculateClaimDeadline()">
             </div>
 

@@ -881,7 +881,7 @@ function renderUrgentClaimsList() {
             </div>
           </div>
           <div style="text-align: right; white-space: nowrap;">
-            <div style="font-size: 11.5px; color: var(--text-muted);">Claim Date: ${escapeHtml(c.Claim_Date || '')}</div>
+            <div style="font-size: 11.5px; color: var(--text-muted);">Item in Date: ${escapeHtml(c.Claim_Date || '')}</div>
             <div style="font-size: 11px; font-weight: 600; color: ${c.is_overdue ? 'var(--danger)' : 'var(--text-muted)'}; margin-top: 2px;">
               Deadline: ${escapeHtml(c.Deadline_Date || '')}
             </div>
@@ -1923,7 +1923,7 @@ function renderReportsView() {
         <th>Bill #</th>
         <th>Customer</th>
         <th>Machine &amp; Serial #</th>
-        <th>Claim Date</th>
+        <th>Item in Date</th>
         <th>Courier Tracking</th>
         <th>Handover Date</th>
         <th>Status / SLA</th>
@@ -2455,7 +2455,7 @@ function openClaimDetailsModal(claimId) {
           <div style="font-size: 14px; font-family: monospace; font-weight: 600;">${escapeHtml(claim.Serial_Number)}</div>
         </div>
         <div>
-          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Warranty Claim Date</div>
+          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Item in Date</div>
           <div style="font-size: 14px;">${escapeHtml(claim.Claim_Date || '—')}</div>
         </div>
         <div>

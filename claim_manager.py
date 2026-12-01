@@ -110,7 +110,7 @@ class ClaimManager:
 
         claim_date = parse_date(claim_date_val)
         if not claim_date:
-            return False, "A valid Warranty Claim Date is required (YYYY-MM-DD)."
+            return False, "A valid Item in Date is required (YYYY-MM-DD)."
 
         if status and status not in config.CLAIM_STATUSES:
             return False, f"Invalid claim status. Must be one of: {', '.join(config.CLAIM_STATUSES)}"
