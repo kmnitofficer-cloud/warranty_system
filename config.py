@@ -212,6 +212,9 @@ MACHINE_CATEGORIES = [
     "Other"
 ]
 
+# Sales Profiles (User-wise tracking in Sales & Reports)
+SALES_PROFILES = ["Admin", "Yohan", "Imasha"]
+
 # Excel Database Sheets
 SHEET_CLAIMS = "Claims"
 SHEET_MACHINES = "Machines"
@@ -229,8 +232,6 @@ CLAIM_COLUMNS = [
     "Customer_Contact",
     "Machine_Name",
     "Serial_Number",
-    "Windows_Key",
-    "Office_Key",
     "Claim_Date",
     "Deadline_Date",
     "Courier_Tracking_ID",
@@ -238,7 +239,6 @@ CLAIM_COLUMNS = [
     "Courier_Complete",
     "Handover_Complete",
     "Handover_Date",
-    "Courier_Details",
     "Claim_Status",
     "Completed_Date",
     "Remarks",
@@ -249,16 +249,9 @@ CLAIM_COLUMNS = [
 MACHINE_COLUMNS = [
     "Machine_ID",
     "Machine_Name",
-    "Category",
-    "Brand",
-    "Model_Number",
     "Serial_Number",
-    "Customer_Location",
     "Windows_Key",
     "Office_Key",
-    "Purchase_Date",
-    "Unit_Price",
-    "Notes",
     "Created_At",
     "Updated_At"
 ]
@@ -270,6 +263,7 @@ SALES_COLUMNS = [
     "Invoice_Time",
     "Customer_Name",
     "Customer_Contact",
+    "Sales_Person",
     "Items_Summary",
     "Items_JSON",
     "Item_Count",

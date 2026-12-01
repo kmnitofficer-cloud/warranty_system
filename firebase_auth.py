@@ -26,11 +26,39 @@ FIREBASE_AUTH_LOOKUP_URL = "https://identitytoolkit.googleapis.com/v1/accounts:l
 FIREBASE_AUTH_RESET_URL = "https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode"
 
 
+PROFILE_EMAIL_ALIASES = {
+    "admin": "admin@equipguard.io",
+    "yohan": "yohan@equipguard.io",
+    "imasha": "imasha@equipguard.io",
+}
+
+
+def resolve_user_profile(email: str, display_name: str = "") -> Tuple[str, str]:
+    """Resolves standardized profile name ('Admin', 'Yohan', 'Imasha') and role."""
+    e_low = (email or "").strip().lower()
+    d_low = (display_name or "").strip().lower()
+    if "yohan" in e_low or d_low == "yohan":
+        return "Yohan", "Sales Executive"
+    if "imasha" in e_low or d_low == "imasha":
+        return "Imasha", "Sales Executive"
+    if "admin" in e_low or "officer" in e_low:
+        return "Admin", "Administrator"
+    fallback_name = (display_name or (email.split("@")[0].title() if "@" in email else email) or "Admin").strip()
+    return fallback_name, "Asset Manager"
+
+
 class FirebaseAuthService:
     def __init__(self, api_key: Optional[str] = None, project_id: Optional[str] = None):
         self.api_key = api_key or os.environ.get("FIREBASE_WEB_API_KEY") or config.FIREBASE_WEB_API_KEY
         self.project_id = project_id or os.environ.get("FIREBASE_PROJECT_ID") or config.FIREBASE_PROJECT_ID
         self.local_users_store = dict(config.DEMO_USERS)
+
+    def _normalize_login_identifier(self, identifier: str) -> str:
+        """Maps shorthand profile usernames ('yohan', 'imasha', 'admin') to full login email."""
+        cleaned = (identifier or "").strip().lower()
+        if cleaned and "@" not in cleaned and cleaned in PROFILE_EMAIL_ALIASES:
+            return PROFILE_EMAIL_ALIASES[cleaned]
+        return cleaned
 
     def _get_candidate_api_keys(self) -> list:
         """Collects all candidate Firebase API keys, prioritizing verified active keys."""
@@ -136,11 +164,13 @@ class FirebaseAuthService:
                 logger.warning(f"Signature mismatch on session token for {email}.")
                 return None
 
+            profile_name, resolved_role = resolve_user_profile(email, display_name)
             return {
                 "uid": uid,
                 "email": email,
                 "display_name": display_name,
-                "role": role,
+                "profile_name": profile_name,
+                "role": role or resolved_role,
                 "department": "IT Operations",
                 "avatar": f"https://api.dicebear.com/7.x/initials/svg?seed={display_name}",
                 "token": token_str,
@@ -159,7 +189,7 @@ class FirebaseAuthService:
         Secondary Fallback: Verified Master Administrator credentials.
         Returns: (success: bool, message: str, user_data: Optional[dict])
         """
-        email = (email or "").strip().lower()
+        email = self._normalize_login_identifier(email)
         password = password or ""
 
         if not email or not password:
@@ -181,9 +211,10 @@ class FirebaseAuthService:
                 data = response.json()
 
                 if response.status_code == 200:
-                    display_name = data.get("displayName") or email.split("@")[0].title()
+                    raw_display = data.get("displayName") or email.split("@")[0].title()
+                    profile_name, role = resolve_user_profile(email, raw_display)
+                    display_name = profile_name if profile_name in ("Yohan", "Imasha", "Admin") else raw_display
                     uid = data.get("localId")
-                    role = "Administrator" if ("admin" in email or "officer" in email) else "Asset Manager"
                     session_token = self.create_session_token(
                         uid=uid, email=email, role=role, display_name=display_name, days=30
                     )
@@ -191,6 +222,7 @@ class FirebaseAuthService:
                         "uid": uid,
                         "email": data.get("email", email),
                         "display_name": display_name,
+                        "profile_name": profile_name,
                         "role": role,
                         "department": "IT Operations",
                         "avatar": f"https://api.dicebear.com/7.x/initials/svg?seed={display_name}",
@@ -235,6 +267,7 @@ class FirebaseAuthService:
                 "uid": uid,
                 "email": email,
                 "display_name": f"{display_name} (Admin)",
+                "profile_name": "Admin",
                 "role": role,
                 "department": "IT Operations",
                 "avatar": f"https://api.dicebear.com/7.x/initials/svg?seed={display_name}",
@@ -324,9 +357,10 @@ class FirebaseAuthService:
                         if users:
                             user = users[0]
                             email = user.get("email")
-                            display_name = user.get("displayName") or (email.split("@")[0].title() if email else "User")
+                            raw_display = user.get("displayName") or (email.split("@")[0].title() if email else "User")
+                            profile_name, role = resolve_user_profile(email or "", raw_display)
+                            display_name = profile_name if profile_name in ("Yohan", "Imasha", "Admin") else raw_display
                             uid = user.get("localId")
-                            role = "Administrator" if ("admin" in email or "officer" in email) else "Asset Manager"
                             session_token = self.create_session_token(
                                 uid=uid, email=email, role=role, display_name=display_name, days=30
                             )
@@ -334,6 +368,7 @@ class FirebaseAuthService:
                                 "uid": uid,
                                 "email": email,
                                 "display_name": display_name,
+                                "profile_name": profile_name,
                                 "role": role,
                                 "department": "IT Operations",
                                 "avatar": f"https://api.dicebear.com/7.x/initials/svg?seed={display_name}",

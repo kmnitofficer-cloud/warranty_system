@@ -276,6 +276,9 @@ def handle_component_actions(event: dict):
 
     # 16. Add Sales Invoice Action
     elif action == "add_sale":
+        active_user = st.session_state.get("user") or {}
+        if not str(payload.get("Sales_Person") or "").strip():
+            payload["Sales_Person"] = active_user.get("profile_name") or active_user.get("display_name") or user_email
         success, msg, new_sale = sales_manager.add_sale(payload, user_email)
         if success:
             st.session_state["toast"] = msg
@@ -430,8 +433,13 @@ def handle_component_actions(event: dict):
         start_date = payload.get("start_date") or None
         end_date = payload.get("end_date") or None
         search_q = payload.get("search") or None
-        sales = sales_manager.get_all_sales_enriched(start_date=start_date, end_date=end_date, search=search_q)
-        excel_bytes = report_service.generate_sales_excel_report(sales, start_date=start_date, end_date=end_date)
+        sales_person = payload.get("sales_person") or None
+        sales = sales_manager.get_all_sales_enriched(
+            start_date=start_date, end_date=end_date, search=search_q, sales_person=sales_person
+        )
+        excel_bytes = report_service.generate_sales_excel_report(
+            sales, start_date=start_date, end_date=end_date, sales_person=sales_person
+        )
         b64_data = base64.b64encode(excel_bytes).decode("utf-8")
         date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
         st.session_state["download_payload"] = {
@@ -446,8 +454,13 @@ def handle_component_actions(event: dict):
         start_date = payload.get("start_date") or None
         end_date = payload.get("end_date") or None
         search_q = payload.get("search") or None
-        sales = sales_manager.get_all_sales_enriched(start_date=start_date, end_date=end_date, search=search_q)
-        pdf_bytes = report_service.generate_sales_pdf_report(sales, start_date=start_date, end_date=end_date)
+        sales_person = payload.get("sales_person") or None
+        sales = sales_manager.get_all_sales_enriched(
+            start_date=start_date, end_date=end_date, search=search_q, sales_person=sales_person
+        )
+        pdf_bytes = report_service.generate_sales_pdf_report(
+            sales, start_date=start_date, end_date=end_date, sales_person=sales_person
+        )
         b64_data = base64.b64encode(pdf_bytes).decode("utf-8")
         date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
         st.session_state["download_payload"] = {
@@ -512,6 +525,7 @@ def main():
         "activity_logs": activity_logs,
         "analytics": analytics,
         "claims_analytics": claims_analytics,
+        "sales_profiles": config.SALES_PROFILES,
         "cloud_sync": cloud_sync_info,
         "toast": toast_to_send,
         "toast_id": toast_id,

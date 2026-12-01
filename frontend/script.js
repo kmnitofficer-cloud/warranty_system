@@ -1438,8 +1438,33 @@ function copyLicenseKey(keyText, btnEl) {
 // TAB 4: SALES & INVOICING (A/R INVOICE BILLING)
 // =========================================================================
 
-function filterSalesData(salesInput, startDate, endDate, searchQuery) {
+function getCurrentUserSalesProfile() {
+  const u = state.user || {};
+  const prof = String(u.profile_name || "").trim();
+  if (prof) return prof;
+  const emailLow = String(u.email || "").toLowerCase();
+  const dispLow = String(u.display_name || "").toLowerCase();
+  if (emailLow.includes("yohan") || dispLow.includes("yohan")) return "Yohan";
+  if (emailLow.includes("imasha") || dispLow.includes("imasha")) return "Imasha";
+  return "Admin";
+}
+
+function formatSalesPersonBadge(person) {
+  const p = String(person || "Admin").trim() || "Admin";
+  const low = p.toLowerCase();
+  let style = "background: rgba(37, 99, 235, 0.12); color: #2563EB;";
+  if (low === "yohan") style = "background: rgba(16, 185, 129, 0.14); color: #059669;";
+  else if (low === "imasha") style = "background: rgba(139, 92, 246, 0.14); color: #7C3AED;";
+  return `<span style="display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; ${style}">${escapeHtml(p)}</span>`;
+}
+
+function filterSalesData(salesInput, startDate, endDate, searchQuery, salesPersonFilter = "all") {
   let sales = [...(salesInput || [])];
+
+  if (salesPersonFilter && salesPersonFilter !== "all") {
+    const target = salesPersonFilter.toLowerCase();
+    sales = sales.filter(s => String(s.Sales_Person || "Admin").trim().toLowerCase() === target);
+  }
 
   if (startDate) {
     sales = sales.filter(s => s.Invoice_Date && s.Invoice_Date >= startDate);
@@ -1454,6 +1479,7 @@ function filterSalesData(salesInput, startDate, endDate, searchQuery) {
       (s.Bill_Number || "").toLowerCase().includes(q) ||
       (s.Customer_Name || "").toLowerCase().includes(q) ||
       (s.Customer_Contact || "").toLowerCase().includes(q) ||
+      (s.Sales_Person || "").toLowerCase().includes(q) ||
       (s.Items_Summary || "").toLowerCase().includes(q) ||
       (s.Items_JSON || "").toLowerCase().includes(q)
     );
@@ -1467,9 +1493,18 @@ function renderSalesTable() {
   if (!tbody) return;
 
   const allSales = state.sales || [];
+  const userFilter = document.getElementById("sales-filter-user")?.value || "all";
+  const searchQ = document.getElementById("sales-filter-search")?.value || "";
+  const startD = document.getElementById("sales-filter-start-date")?.value || "";
+  const endD = document.getElementById("sales-filter-end-date")?.value || "";
+
+  const sales = filterSalesData(allSales, startD, endD, searchQ, userFilter);
+
+  // Update KPIs cleanly for active view (all or user-filtered)
+  const kpiSource = userFilter !== "all" || startD || endD || searchQ ? sales : allSales;
   let totalRevenue = 0;
   let totalUnits = 0;
-  allSales.forEach(s => {
+  kpiSource.forEach(s => {
     totalRevenue += Number(s.Total_Amount) || 0;
     const items = s.items || [];
     if (items.length > 0) {
@@ -1483,23 +1518,18 @@ function renderSalesTable() {
   const metricRev = document.getElementById("sales-metric-revenue");
   const metricItems = document.getElementById("sales-metric-items");
   const metricLatest = document.getElementById("sales-metric-latest-bill");
-  if (metricCount) metricCount.innerText = allSales.length;
+  if (metricCount) metricCount.innerText = kpiSource.length;
   if (metricRev) metricRev.innerText = formatLkr(totalRevenue);
   if (metricItems) metricItems.innerText = totalUnits;
-  if (metricLatest) metricLatest.innerText = allSales.length > 0 ? `#${allSales[0].Bill_Number}` : "—";
+  if (metricLatest) metricLatest.innerText = kpiSource.length > 0 ? `#${kpiSource[0].Bill_Number}` : "—";
 
-  const searchQ = document.getElementById("sales-filter-search")?.value || "";
-  const startD = document.getElementById("sales-filter-start-date")?.value || "";
-  const endD = document.getElementById("sales-filter-end-date")?.value || "";
-
-  const sales = filterSalesData(allSales, startD, endD, searchQ);
   if (countLabel) countLabel.innerText = sales.length;
 
   if (sales.length === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="7" style="text-align: center; padding: 40px; color: var(--text-muted); font-size: 14px;">
-          No sales invoices recorded yet. Click "+ Create Sales Invoice" to issue your first bill.
+        <td colspan="8" style="text-align: center; padding: 40px; color: var(--text-muted); font-size: 14px;">
+          No sales invoices found matching your filter criteria.
         </td>
       </tr>`;
     notifyFrameHeight();
@@ -1518,11 +1548,14 @@ function renderSalesTable() {
           <div>${escapeHtml(s.Invoice_Date || '—')}</div>
           <div style="font-size: 11px; color: var(--text-muted);">${escapeHtml(s.Invoice_Time || '')}</div>
         </td>
+        <td style="white-space: nowrap;">
+          ${formatSalesPersonBadge(s.Sales_Person || "Admin")}
+        </td>
         <td>
           <div style="font-weight: 600; color: var(--text-primary);">${escapeHtml(s.Customer_Name)}</div>
           ${s.Customer_Contact ? `<div style="font-size: 11.5px; color: var(--text-muted);">${escapeHtml(s.Customer_Contact)}</div>` : ''}
         </td>
-        <td style="font-size: 12.5px; max-width: 300px; white-space: normal; line-height: 1.4;">
+        <td style="font-size: 12.5px; max-width: 280px; white-space: normal; line-height: 1.4;">
           ${escapeHtml(s.Items_Summary || '—')}
         </td>
         <td style="font-weight: 600; text-align: center;">
@@ -1547,9 +1580,11 @@ function renderSalesTable() {
 
 function resetSalesFilters() {
   const s = document.getElementById("sales-filter-search");
+  const u = document.getElementById("sales-filter-user");
   const sd = document.getElementById("sales-filter-start-date");
   const ed = document.getElementById("sales-filter-end-date");
   if (s) s.value = "";
+  if (u) u.value = "all";
   if (sd) sd.value = "";
   if (ed) ed.value = "";
   renderSalesTable();
@@ -1598,6 +1633,8 @@ function openAddSaleModal() {
   document.getElementById("form-sale-customer-name").value = "";
   document.getElementById("form-sale-customer-contact").value = "";
   document.getElementById("form-sale-notes").value = "";
+  const spSelect = document.getElementById("form-sale-person");
+  if (spSelect) spSelect.value = getCurrentUserSalesProfile();
 
   populateCustomersDatalist();
 
@@ -1626,6 +1663,8 @@ function openEditSaleModal(billNumber) {
   document.getElementById("form-sale-customer-name").value = sale.Customer_Name || "";
   document.getElementById("form-sale-customer-contact").value = sale.Customer_Contact || "";
   document.getElementById("form-sale-notes").value = sale.Notes || "";
+  const spSelect = document.getElementById("form-sale-person");
+  if (spSelect) spSelect.value = sale.Sales_Person || getCurrentUserSalesProfile();
 
   populateCustomersDatalist();
 
@@ -1795,6 +1834,7 @@ function handleSaleFormSubmit(e) {
     Invoice_Time: invTime,
     Customer_Name: custName,
     Customer_Contact: custContact,
+    Sales_Person: document.getElementById("form-sale-person")?.value || getCurrentUserSalesProfile(),
     Notes: notes,
     items: items
   };
@@ -1922,9 +1962,10 @@ function openInvoiceViewerModal(billNumber) {
             <strong style="font-size: 14px; color: #111827;">${escapeHtml(sale.Customer_Name)}</strong>
             ${sale.Customer_Contact ? `<div style="margin-left: 44px; font-size: 12px; color: #4B5563;">${escapeHtml(sale.Customer_Contact)}</div>` : ''}
           </div>
-          <div style="min-width: 160px;">
+          <div style="min-width: 170px;">
             <div style="display: flex; justify-content: space-between;"><span>Date</span><span>${escapeHtml(formatInvoiceDateShort(sale.Invoice_Date))}</span></div>
             <div style="display: flex; justify-content: space-between; margin-top: 3px;"><span>Time</span><span>${escapeHtml(sale.Invoice_Time || '')}</span></div>
+            <div style="display: flex; justify-content: space-between; margin-top: 3px;"><span>Sold By</span><strong>${escapeHtml(sale.Sales_Person || 'Admin')}</strong></div>
           </div>
         </div>
 
@@ -2026,9 +2067,11 @@ function onReportDatasetChange() {
   const dataset = document.getElementById("report-dataset-select")?.value || "claims";
   const claimsGrp = document.getElementById("report-filter-claims-group");
   const machinesGrp = document.getElementById("report-filter-machines-group");
+  const salesGrp = document.getElementById("report-filter-sales-group");
 
   if (claimsGrp) claimsGrp.style.display = dataset === "claims" ? "block" : "none";
   if (machinesGrp) machinesGrp.style.display = dataset === "machines" ? "block" : "none";
+  if (salesGrp) salesGrp.style.display = dataset === "sales" ? "block" : "none";
 
   renderReportsView();
 }
@@ -2038,11 +2081,13 @@ function resetReportFilters() {
   const ed = document.getElementById("report-export-end-date");
   const st = document.getElementById("report-filter-claim-status");
   const lic = document.getElementById("report-filter-machine-license");
+  const su = document.getElementById("report-filter-sales-user");
   const q = document.getElementById("report-filter-search");
   if (sd) sd.value = "";
   if (ed) ed.value = "";
   if (st) st.value = "all";
   if (lic) lic.value = "all";
+  if (su) su.value = "all";
   if (q) q.value = "";
   renderReportsView();
 }
@@ -2053,6 +2098,7 @@ function getFilteredReportRows() {
   const endDate = document.getElementById("report-export-end-date")?.value || "";
   const statusFilter = document.getElementById("report-filter-claim-status")?.value || "all";
   const licFilter = document.getElementById("report-filter-machine-license")?.value || "all";
+  const salesUserFilter = document.getElementById("report-filter-sales-user")?.value || "all";
   const searchQ = document.getElementById("report-filter-search")?.value || "";
 
   if (dataset === "claims") {
@@ -2061,7 +2107,7 @@ function getFilteredReportRows() {
   if (dataset === "machines") {
     return { dataset, rows: filterMachinesData(state.machines, "all", licFilter, startDate, endDate, searchQ) };
   }
-  return { dataset, rows: filterSalesData(state.sales, startDate, endDate, searchQ) };
+  return { dataset, rows: filterSalesData(state.sales, startDate, endDate, searchQ, salesUserFilter) };
 }
 
 function renderReportsView() {
@@ -2164,12 +2210,18 @@ function renderReportsView() {
       }).join("");
     }
   } else {
-    if (titleEl) titleEl.innerText = "Filtered Report Results — Sales & Billing Invoices";
+    const salesUserFilter = document.getElementById("report-filter-sales-user")?.value || "all";
+    const salesTotalAmt = rows.reduce((sum, s) => sum + (Number(s.Total_Amount) || 0), 0);
+    if (titleEl) {
+      const spLabel = salesUserFilter !== "all" ? ` (${salesUserFilter})` : " (All Profiles)";
+      titleEl.innerText = `Filtered Report Results — Sales & Billing Invoices${spLabel} • ${formatLkr(salesTotalAmt)}`;
+    }
     thead.innerHTML = `
       <tr>
         <th>Bill #</th>
         <th>Invoice Date</th>
         <th>Time</th>
+        <th>Sold By</th>
         <th>Customer Name</th>
         <th>Products &amp; Serials</th>
         <th>Items</th>
@@ -2177,13 +2229,14 @@ function renderReportsView() {
       </tr>`;
 
     if (rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 30px; color: var(--text-muted);">No sales invoices match the selected filters.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 30px; color: var(--text-muted);">No sales invoices match the selected filters.</td></tr>`;
     } else {
       tbody.innerHTML = rows.map(s => `
         <tr>
           <td style="font-weight: 700; font-family: monospace; color: var(--primary);">#${escapeHtml(s.Bill_Number)}</td>
           <td>${escapeHtml(s.Invoice_Date || '—')}</td>
           <td>${escapeHtml(s.Invoice_Time || '—')}</td>
+          <td>${formatSalesPersonBadge(s.Sales_Person || 'Admin')}</td>
           <td>${escapeHtml(s.Customer_Name)}</td>
           <td>${escapeHtml(s.Items_Summary || '—')}</td>
           <td>${escapeHtml(s.Item_Count || (s.items || []).length)}</td>
@@ -2229,6 +2282,7 @@ function triggerReportExport(format) {
   const endDate = document.getElementById("report-export-end-date")?.value || null;
   const statusFilter = document.getElementById("report-filter-claim-status")?.value || "all";
   const licFilter = document.getElementById("report-filter-machine-license")?.value || "all";
+  const salesUserFilter = document.getElementById("report-filter-sales-user")?.value || "all";
   const searchQ = document.getElementById("report-filter-search")?.value || "";
 
   if (dataset === "claims") {
@@ -2238,7 +2292,6 @@ function triggerReportExport(format) {
       status: statusFilter,
       search: searchQ
     });
-    showToast(`Generating filtered warranty claims ${format.toUpperCase()} export...`, "info");
   } else if (dataset === "machines") {
     sendToStreamlit(format === "excel" ? "export_machines_excel" : "export_machines_pdf", {
       start_date: startDate,
@@ -2246,14 +2299,13 @@ function triggerReportExport(format) {
       license: licFilter,
       search: searchQ
     });
-    showToast(`Generating filtered machines & licenses ${format.toUpperCase()} export...`, "info");
   } else {
     sendToStreamlit(format === "excel" ? "export_sales_excel" : "export_sales_pdf", {
       start_date: startDate,
       end_date: endDate,
+      sales_person: salesUserFilter,
       search: searchQ
     });
-    showToast(`Generating filtered sales invoices ${format.toUpperCase()} export...`, "info");
   }
 }
 

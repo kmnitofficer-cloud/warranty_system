@@ -273,6 +273,24 @@ class ExcelDatabase:
                     changed = True
                     logger.info(f"Removed obsolete legacy sheet '{obs}'.")
 
+            # Prune deprecated/unnecessary columns that contain no data
+            for title, allowed_cols in sheets_map.items():
+                if title not in wb.sheetnames:
+                    continue
+                ws = wb[title]
+                col_count = ws.max_column or 0
+                for col_idx in range(col_count, 0, -1):
+                    hdr = str(ws.cell(row=1, column=col_idx).value or "").strip()
+                    if hdr and hdr not in allowed_cols:
+                        has_data = any(
+                            ws.cell(row=r_idx, column=col_idx).value not in (None, "")
+                            for r_idx in range(2, (ws.max_row or 1) + 1)
+                        )
+                        if not has_data:
+                            ws.delete_cols(col_idx, 1)
+                            changed = True
+                            logger.info(f"Removed empty deprecated column '{hdr}' from sheet '{title}'.")
+
             # Enforce clean sheet order: Claims, Machines, Sales, Activity_Log, Settings
             desired_order = [
                 config.SHEET_CLAIMS,

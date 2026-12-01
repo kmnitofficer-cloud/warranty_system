@@ -282,22 +282,16 @@ def test_sales_and_claim_integration():
     print("\nTesting Sales & Billing Invoices + Machine Price Retrieval + Claim Integration...")
     today = date.today()
 
-    # Register a machine with Unit Price (LKR) and License Keys
+    # Register a machine with License Keys (simplified Machine schema)
     m_ok, m_msg, m_rec = machine_manager.add_machine({
         "Machine_Name": "Softlogic MAX 111 Button Phone",
         "Serial_Number": "352222794108518",
-        "Customer_Location": "KMN Aqua services (Pvt) Ltd",
-        "Category": "Other",
-        "Model_Number": "MOB03047",
-        "Purchase_Date": today.isoformat(),
-        "Unit_Price": 4900.00,
         "Windows_Key": "WINKEY-TEST-11111",
         "Office_Key": "OFFKEY-TEST-22222"
     })
-    assert m_ok, f"Failed to add priced machine: {m_msg}"
-    assert float(m_rec["Unit_Price"]) == 4900.00
+    assert m_ok, f"Failed to add registered machine: {m_msg}"
 
-    # Create a multi-product Sales Bill referencing the registered machine + an additional accessory
+    # Create a multi-product Sales Bill referencing the registered machine + an additional accessory (tracked to Yohan)
     s_ok, s_msg, s_rec = sales_manager.add_sale({
         "Customer_Name": "KMN Aqua services (Pvt) Ltd",
         "Customer_Contact": "070 6116116",
@@ -306,8 +300,9 @@ def test_sales_and_claim_integration():
         "items": [
             {
                 "machine_id": m_rec["Machine_ID"],
+                "item_no": "MOB03047",
                 "quantity": 2,
-                # Omit price to test automatic retrieval from registered Machine Unit_Price!
+                "price": 4900.00
             },
             {
                 "item_no": "ACC-009",
@@ -317,13 +312,25 @@ def test_sales_and_claim_integration():
                 "price": 1500.00
             }
         ]
-    })
+    }, user_email="yohan@equipguard.io")
     assert s_ok, f"Failed to create sales invoice: {s_msg}"
+    assert s_rec["Sales_Person"] == "Yohan", f"Expected Sales_Person 'Yohan', got {s_rec.get('Sales_Person')}"
     bill_no = s_rec["Bill_Number"]
     assert bill_no == "2086", f"Expected sequential Bill Number 2086, got {bill_no}"
     expected_total = (2 * 4900.00) + (1 * 1500.00)
     assert float(s_rec["Total_Amount"]) == expected_total, f"Expected {expected_total}, got {s_rec['Total_Amount']}"
-    print(f"✓ Created Sales Bill #{bill_no} with auto-retrieved product price & total = LKR {expected_total:,.2f}.")
+
+    # Create a second sale tracked to Imasha and verify user-wise filtering
+    s2_ok, s2_msg, s2_rec = sales_manager.add_sale({
+        "Customer_Name": "Apex Tech Co",
+        "Invoice_Date": today.isoformat(),
+        "items": [{"item_no": "LAP-01", "description": "Dell Latitude", "quantity": 1, "price": 25000.00}]
+    }, user_email="imasha@equipguard.io")
+    assert s2_ok and s2_rec["Sales_Person"] == "Imasha"
+    assert len(sales_manager.get_all_sales_enriched(sales_person="Yohan")) == 1
+    assert len(sales_manager.get_all_sales_enriched(sales_person="Imasha")) == 1
+    assert len(sales_manager.get_all_sales_enriched(sales_person="all")) == 2
+    print(f"✓ Created Sales Bill #{bill_no} (Total = LKR {expected_total:,.2f}) & verified user-wise tracking (Yohan / Imasha).")
 
     # Create a Warranty Claim referencing Bill Number + Serial Number (must auto-pull Machine License Keys!)
     c_ok, c_msg, c_rec = claim_manager.add_claim({
@@ -469,15 +476,16 @@ def test_filtered_reports_export():
     assert len(mac_pdf) > 500
     print(f"✓ Filtered Machines PDF report generated successfully ({len(mac_pdf)} bytes).")
 
-    # 6. Sales Excel & PDF Exports with Date Range
-    sales = sales_manager.get_all_sales_enriched(start_date=start_str, end_date=end_str)
-    sales_excel = report_service.generate_sales_excel_report(sales, start_date=start_str, end_date=end_str)
+    # 6. Sales Excel & PDF Exports with Date Range & User-wise Sales Profile Filter
+    sales = sales_manager.get_all_sales_enriched(start_date=start_str, end_date=end_str, sales_person="Yohan")
+    assert len(sales) == 1 and sales[0]["Sales_Person"] == "Yohan"
+    sales_excel = report_service.generate_sales_excel_report(sales, start_date=start_str, end_date=end_str, sales_person="Yohan")
     assert len(sales_excel) > 500
-    print(f"✓ Filtered Sales Excel report generated successfully ({len(sales_excel)} bytes).")
+    print(f"✓ Filtered Sales Excel report generated successfully for Yohan ({len(sales_excel)} bytes).")
 
-    sales_pdf = report_service.generate_sales_pdf_report(sales, start_date=start_str, end_date=end_str)
+    sales_pdf = report_service.generate_sales_pdf_report(sales, start_date=start_str, end_date=end_str, sales_person="Yohan")
     assert len(sales_pdf) > 500
-    print(f"✓ Filtered Sales PDF report generated successfully ({len(sales_pdf)} bytes).")
+    print(f"✓ Filtered Sales PDF report generated successfully for Yohan ({len(sales_pdf)} bytes).")
 
 
 if __name__ == "__main__":

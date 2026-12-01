@@ -18,6 +18,31 @@ logger = logging.getLogger(__name__)
 
 
 class SalesManager:
+    def resolve_sales_person(self, raw_profile: Any = None, user_email: str = "") -> str:
+        """Resolves standardized Sales Profile name ('Admin', 'Yohan', 'Imasha', etc.)."""
+        val = str(raw_profile or "").strip()
+        low = val.lower()
+        for prof in getattr(config, "SALES_PROFILES", ["Admin", "Yohan", "Imasha"]):
+            if low == prof.lower():
+                return prof
+        if "yohan" in low:
+            return "Yohan"
+        if "imasha" in low:
+            return "Imasha"
+        if "admin" in low or "officer" in low:
+            return "Admin"
+        if val:
+            return val
+
+        e_low = str(user_email or "").strip().lower()
+        if "yohan" in e_low:
+            return "Yohan"
+        if "imasha" in e_low:
+            return "Imasha"
+        if "admin" in e_low or "officer" in e_low or not e_low:
+            return "Admin"
+        return e_low.split("@")[0].title()
+
     def generate_next_bill_number(self) -> str:
         """Generates a sequential unique Bill / Invoice Number (starting after 2085 -> 2086)."""
         sales = excel_db.get_sales()
@@ -190,6 +215,7 @@ class SalesManager:
 
         raw_items = data.get("items") if "items" in data else data.get("Items_JSON")
         items, grand_total, items_summary, items_json = self._normalize_items(raw_items)
+        sales_person = self.resolve_sales_person(data.get("Sales_Person"), user_email)
 
         record = {
             "Bill_Number": bill_number,
@@ -198,6 +224,7 @@ class SalesManager:
             "Invoice_Time": inv_time,
             "Customer_Name": str(data.get("Customer_Name", "")).strip(),
             "Customer_Contact": str(data.get("Customer_Contact", "")).strip(),
+            "Sales_Person": sales_person,
             "Items_Summary": items_summary,
             "Items_JSON": items_json,
             "Item_Count": len(items),
@@ -216,7 +243,7 @@ class SalesManager:
             user_email=user_email,
             action="Sale Created",
             device_id=f"BILL-{bill_number}",
-            details=f"Created Sales Invoice #{bill_number} for {record['Customer_Name']} ({len(items)} item(s), Total: {record['Currency']} {grand_total:,.2f})."
+            details=f"Created Sales Invoice #{bill_number} for {record['Customer_Name']} by {sales_person} ({len(items)} item(s), Total: {record['Currency']} {grand_total:,.2f})."
         )
 
         record["items"] = items
@@ -238,6 +265,10 @@ class SalesManager:
 
         raw_items = data.get("items") if "items" in data else data.get("Items_JSON", existing.get("Items_JSON"))
         items, grand_total, items_summary, items_json = self._normalize_items(raw_items)
+        sales_person = self.resolve_sales_person(
+            data.get("Sales_Person") if "Sales_Person" in data else existing.get("Sales_Person"),
+            user_email
+        )
 
         record = {
             "Bill_Number": str(existing.get("Bill_Number")).strip(),
@@ -246,6 +277,7 @@ class SalesManager:
             "Invoice_Time": inv_time,
             "Customer_Name": str(data.get("Customer_Name", existing.get("Customer_Name", ""))).strip(),
             "Customer_Contact": str(data.get("Customer_Contact", existing.get("Customer_Contact", "")) or "").strip(),
+            "Sales_Person": sales_person,
             "Items_Summary": items_summary,
             "Items_JSON": items_json,
             "Item_Count": len(items),
@@ -293,14 +325,20 @@ class SalesManager:
         self,
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
-        search: Optional[str] = None
+        search: Optional[str] = None,
+        sales_person: Optional[str] = None
     ) -> List[Dict[str, Any]]:
-        """Retrieves all sales invoices with parsed line items and formatted metadata."""
+        """Retrieves all sales invoices with parsed line items, Sales Profile, and optional filters."""
         sales = excel_db.get_sales(start_date=start_date, end_date=end_date)
         enriched = []
         q = str(search or "").strip().lower()
+        sp_filter = str(sales_person or "").strip().lower()
 
         for s in sales:
+            sp_name = self.resolve_sales_person(s.get("Sales_Person"), "")
+            if sp_filter and sp_filter != "all" and sp_name.lower() != sp_filter:
+                continue
+
             raw_json = s.get("Items_JSON") or "[]"
             try:
                 items = json.loads(raw_json) if isinstance(raw_json, str) else (raw_json or [])
@@ -312,6 +350,7 @@ class SalesManager:
                     str(s.get("Bill_Number", "")),
                     str(s.get("Customer_Name", "")),
                     str(s.get("Customer_Contact", "")),
+                    sp_name,
                     str(s.get("Items_Summary", "")),
                     str(raw_json)
                 ]).lower()
@@ -328,6 +367,7 @@ class SalesManager:
                 **s,
                 "Bill_Number": str(s.get("Bill_Number", "")).strip(),
                 "Invoice_Date": inv_date,
+                "Sales_Person": sp_name,
                 "Total_Amount": round(total_amt, 2),
                 "Currency": s.get("Currency") or config.DEFAULT_CURRENCY,
                 "items": items

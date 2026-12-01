@@ -38,8 +38,8 @@
 
       <form id="login-form">
         <div class="form-group" style="margin-bottom: 16px;">
-          <label class="form-label" for="login-email">Work Email Address <span class="required">*</span></label>
-          <input type="email" id="login-email" class="form-control" placeholder="admin@equipguard.io" required autocomplete="email">
+          <label class="form-label" for="login-email">Email or Profile Username <span class="required">*</span></label>
+          <input type="text" id="login-email" class="form-control" placeholder="admin@equipguard.io, yohan, or imasha" required autocomplete="username">
         </div>
 
         <div class="form-group" style="margin-bottom: 20px;">
@@ -602,7 +602,13 @@
             <!-- Sales Filter Toolbar -->
             <div class="filter-bar" style="flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
               <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <input type="text" id="sales-filter-search" class="form-control" style="min-width: 240px; padding: 6px 12px; font-size: 13px;" placeholder="Search Bill #, Customer, Serial #..." oninput="renderSalesTable()">
+                <input type="text" id="sales-filter-search" class="form-control" style="min-width: 220px; padding: 6px 12px; font-size: 13px;" placeholder="Search Bill #, Customer, Serial #..." oninput="renderSalesTable()">
+                <select id="sales-filter-user" class="filter-select" onchange="renderSalesTable()" title="Filter sales by profile">
+                  <option value="all">All Profiles</option>
+                  <option value="Admin">Admin</option>
+                  <option value="Yohan">Yohan</option>
+                  <option value="Imasha">Imasha</option>
+                </select>
                 <span style="font-size: 12.5px; font-weight: 600; color: var(--text-muted); margin-left: 4px;">Invoice Date:</span>
                 <input type="date" id="sales-filter-start-date" class="form-control" style="width: auto; padding: 6px 10px; font-size: 13px;" onchange="renderSalesTable()">
                 <span style="font-size: 12px; color: var(--text-muted);">to</span>
@@ -620,9 +626,10 @@
                 <thead>
                   <tr>
                     <th>Bill Number</th>
-                    <th>Invoice Date & Time</th>
+                    <th>Invoice Date &amp; Time</th>
+                    <th>Sold By</th>
                     <th>Customer Name</th>
-                    <th>Products & Serial Numbers</th>
+                    <th>Products &amp; Serial Numbers</th>
                     <th>Qty</th>
                     <th>Total Amount</th>
                     <th style="text-align: right;">Actions</th>
@@ -705,6 +712,17 @@
                     <option value="windows">Has Windows Key</option>
                     <option value="office">Has Office Key</option>
                     <option value="none">No License Keys</option>
+                  </select>
+                </div>
+
+                <!-- Sales Profile Filter (Shown for Sales) -->
+                <div id="report-filter-sales-group" class="form-group" style="margin-bottom: 0; display: none;">
+                  <label class="form-label" for="report-filter-sales-user">Sales Profile (Sold By)</label>
+                  <select id="report-filter-sales-user" class="form-control" onchange="renderReportsView()">
+                    <option value="all">All Profiles</option>
+                    <option value="Admin">Admin</option>
+                    <option value="Yohan">Yohan</option>
+                    <option value="Imasha">Imasha</option>
                   </select>
                 </div>
 
@@ -1096,6 +1114,16 @@
                   <input type="text" id="form-sale-time" class="form-control" placeholder="e.g. 12:44PM">
                 </div>
               </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="form-sale-person">Sales Profile (Sold By) <span class="required">*</span></label>
+              <select id="form-sale-person" class="form-control" required>
+                <option value="Admin">Admin</option>
+                <option value="Yohan">Yohan</option>
+                <option value="Imasha">Imasha</option>
+              </select>
+              <span class="form-help">Auto-filled from your signed-in account to track user-wise sales.</span>
             </div>
           </div>
 
