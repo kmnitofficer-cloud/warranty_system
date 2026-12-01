@@ -1034,12 +1034,6 @@ function renderClaimsTable() {
         </div>
       </div>`;
 
-    const hasWin = !!(c.Windows_Key && c.Windows_Key.trim());
-    const hasOff = !!(c.Office_Key && c.Office_Key.trim());
-    const keysHint = (hasWin || hasOff)
-      ? `<div style="font-size: 11px; color: var(--primary); margin-top: 3px;">🔑 ${hasWin ? 'Win' : ''}${hasWin && hasOff ? ' &amp; ' : ''}${hasOff ? 'Office' : ''} Key linked</div>`
-      : '';
-
     return `
       <tr class="${c.is_overdue && !isCompleted ? 'row-overdue' : ''}">
         <td>
@@ -1053,7 +1047,6 @@ function renderClaimsTable() {
         <td>
           <div style="font-weight: 500; color: var(--text-primary);">${escapeHtml(c.Machine_Name)}</div>
           <div style="font-size: 11.5px; font-family: monospace; color: var(--text-muted);">S/N: ${escapeHtml(c.Serial_Number)}</div>
-          ${keysHint}
         </td>
         <td style="white-space: nowrap; font-size: 13px;">
           ${escapeHtml(c.Claim_Date || '—')}
@@ -2075,7 +2068,7 @@ function triggerReportExport(format) {
 }
 
 // =========================================================================
-// CLAIM MODALS: ADD, EDIT, DETAILS, BILL & MACHINE LINKING, 2-CHECK STATUS
+// CLAIM MODALS: ADD, EDIT, DETAILS, BILL TRACING, 2-CHECK STATUS
 // =========================================================================
 
 function populateClaimModalLookups() {
@@ -2085,41 +2078,6 @@ function populateClaimModalLookups() {
       `<option value="${escapeHtml(s.Bill_Number)}">${escapeHtml(s.Customer_Name)} — ${escapeHtml(s.Invoice_Date || '')} (${formatLkr(s.Total_Amount)})</option>`
     ).join("");
   }
-
-  const macSel = document.getElementById("form-claim-machine-lookup");
-  if (macSel) {
-    const opts = (state.machines || []).map(m =>
-      `<option value="${escapeHtml(m.Machine_ID)}">${escapeHtml(m.Machine_Name)} (S/N: ${escapeHtml(m.Serial_Number)})</option>`
-    ).join("");
-    macSel.innerHTML = `<option value="">— Quick-fill from Registered Machines —</option>${opts}`;
-  }
-}
-
-function applyRegisteredMachineToClaim() {
-  const macSel = document.getElementById("form-claim-machine-lookup");
-  if (!macSel || !macSel.value) return;
-
-  const m = (state.machines || []).find(item => item.Machine_ID === macSel.value);
-  if (!m) return;
-
-  document.getElementById("form-claim-machine-name").value = m.Machine_Name || "";
-  document.getElementById("form-claim-serial-number").value = m.Serial_Number || "";
-  document.getElementById("form-claim-windows-key").value = m.Windows_Key || "";
-  document.getElementById("form-claim-office-key").value = m.Office_Key || "";
-}
-
-function lookupMachineKeysBySerial() {
-  const serial = (document.getElementById("form-claim-serial-number")?.value || "").trim().toUpperCase();
-  if (!serial) return;
-  const m = (state.machines || []).find(item => (item.Serial_Number || "").trim().toUpperCase() === serial);
-  if (!m) return;
-
-  const winInput = document.getElementById("form-claim-windows-key");
-  const offInput = document.getElementById("form-claim-office-key");
-  const macNameInput = document.getElementById("form-claim-machine-name");
-  if (winInput && !winInput.value && m.Windows_Key) winInput.value = m.Windows_Key;
-  if (offInput && !offInput.value && m.Office_Key) offInput.value = m.Office_Key;
-  if (macNameInput && !macNameInput.value && m.Machine_Name) macNameInput.value = m.Machine_Name;
 }
 
 function lookupBillForClaim(showFeedback = false) {
@@ -2158,7 +2116,6 @@ function lookupBillForClaim(showFeedback = false) {
     if (macEl && !macEl.value.trim()) macEl.value = it.description || "";
     if (snEl && !snEl.value.trim() && it.serial_number) {
       snEl.value = it.serial_number;
-      lookupMachineKeysBySerial();
     }
   }
 
@@ -2190,7 +2147,6 @@ function selectSaleItemForClaim(billNumber, itemIndex) {
   if (sale.Customer_Contact) document.getElementById("form-claim-customer-contact").value = sale.Customer_Contact;
   document.getElementById("form-claim-machine-name").value = it.description || "";
   document.getElementById("form-claim-serial-number").value = it.serial_number || "";
-  lookupMachineKeysBySerial();
   showToast("Populated product & customer from original sale!", "info");
 }
 
@@ -2282,8 +2238,6 @@ function openAddClaimModal() {
   document.getElementById("form-claim-customer-contact").value = "";
   document.getElementById("form-claim-machine-name").value = "";
   document.getElementById("form-claim-serial-number").value = "";
-  document.getElementById("form-claim-windows-key").value = "";
-  document.getElementById("form-claim-office-key").value = "";
   document.getElementById("form-claim-courier-tracking").value = "";
   document.getElementById("form-claim-courier-send-date").value = "";
   document.getElementById("form-claim-courier-complete").checked = false;
@@ -2328,8 +2282,6 @@ function openEditClaimModal(claimId) {
   document.getElementById("form-claim-customer-contact").value = claim.Customer_Contact || "";
   document.getElementById("form-claim-machine-name").value = claim.Machine_Name || "";
   document.getElementById("form-claim-serial-number").value = claim.Serial_Number || "";
-  document.getElementById("form-claim-windows-key").value = claim.Windows_Key || "";
-  document.getElementById("form-claim-office-key").value = claim.Office_Key || "";
   document.getElementById("form-claim-date").value = claim.Claim_Date || "";
   document.getElementById("form-claim-courier-tracking").value = claim.Courier_Tracking_ID || claim.Courier_Details || "";
   document.getElementById("form-claim-courier-send-date").value = claim.Courier_Send_Date || "";
@@ -2388,8 +2340,6 @@ function handleClaimFormSubmit(e) {
   const customerContact = document.getElementById("form-claim-customer-contact")?.value.trim();
   const machineName = document.getElementById("form-claim-machine-name")?.value.trim();
   const serialNumber = document.getElementById("form-claim-serial-number")?.value.trim();
-  const winKey = document.getElementById("form-claim-windows-key")?.value.trim().toUpperCase();
-  const offKey = document.getElementById("form-claim-office-key")?.value.trim().toUpperCase();
   const claimDate = document.getElementById("form-claim-date")?.value;
   const trackingId = document.getElementById("form-claim-courier-tracking")?.value.trim();
   const sendDate = document.getElementById("form-claim-courier-send-date")?.value;
@@ -2415,8 +2365,6 @@ function handleClaimFormSubmit(e) {
     Customer_Contact: customerContact,
     Machine_Name: machineName,
     Serial_Number: serialNumber,
-    Windows_Key: winKey,
-    Office_Key: offKey,
     Claim_Date: claimDate,
     Courier_Tracking_ID: trackingId,
     Courier_Send_Date: sendDate,
@@ -2499,29 +2447,20 @@ function openClaimDetailsModal(claimId) {
           <div style="font-size: 14px; color: var(--text-primary);">${escapeHtml(claim.Customer_Contact)}</div>
         </div>
         <div>
+          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Machine Name / Model</div>
+          <div style="font-size: 14.5px; font-weight: 600; color: var(--text-primary);">${escapeHtml(claim.Machine_Name)}</div>
+        </div>
+        <div>
+          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Machine Serial Number</div>
+          <div style="font-size: 14px; font-family: monospace; font-weight: 600;">${escapeHtml(claim.Serial_Number)}</div>
+        </div>
+        <div>
           <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Warranty Claim Date</div>
           <div style="font-size: 14px;">${escapeHtml(claim.Claim_Date || '—')}</div>
         </div>
         <div>
           <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">14-Day SLA Deadline</div>
           <div style="font-size: 14px; font-weight: 600;">${escapeHtml(claim.Deadline_Date || '—')}</div>
-        </div>
-      </div>
-
-      <!-- Linked Machine & License Key Card -->
-      <div class="form-section-box" style="margin-bottom: 14px;">
-        <div style="font-size: 11.5px; text-transform: uppercase; color: var(--text-muted); font-weight: 700; margin-bottom: 8px;">Machine &amp; Software License Keys</div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px;">
-          <div><strong>Machine:</strong> ${escapeHtml(claim.Machine_Name)}</div>
-          <div><strong>Serial #:</strong> <span style="font-family: monospace;">${escapeHtml(claim.Serial_Number)}</span></div>
-          <div>
-            <strong>Windows Key:</strong>
-            ${claim.Windows_Key ? `<span style="font-family: monospace;">${escapeHtml(claim.Windows_Key)}</span> <button type="button" class="btn-secondary" style="padding: 1px 6px; font-size: 11px;" onclick="copyLicenseKey('${escapeHtml(claim.Windows_Key)}', this)">Copy</button>` : '—'}
-          </div>
-          <div>
-            <strong>Office Key:</strong>
-            ${claim.Office_Key ? `<span style="font-family: monospace;">${escapeHtml(claim.Office_Key)}</span> <button type="button" class="btn-secondary" style="padding: 1px 6px; font-size: 11px;" onclick="copyLicenseKey('${escapeHtml(claim.Office_Key)}', this)">Copy</button>` : '—'}
-          </div>
         </div>
       </div>
 

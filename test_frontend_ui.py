@@ -243,9 +243,16 @@ try:
     assert claim_id_input.is_enabled(), "Warranty Claim ID must be manually editable!"
     assert claim_id_input.get_attribute("value") == "", "Claim ID must NOT be auto-generated!"
 
-    # Ensure unnecessary Machine Registration fields are NOT inside Claim Modal
+    # Ensure unnecessary Machine Registration / License Key fields are NOT inside Claim Modal
     claim_modal_text = claim_modal.text
-    for forbidden in ["Customer or Assigned Location", "Model Number", "Purchase Date"]:
+    for forbidden in [
+        "Customer or Assigned Location",
+        "Model Number",
+        "Purchase Date",
+        "Windows Product Key",
+        "Microsoft Office Product Key",
+        "Quick-fill from Registered Machines",
+    ]:
         assert forbidden not in claim_modal_text, f"Unnecessary field '{forbidden}' should not be in Claim Form!"
 
     # Verify Bill Number, Courier Tracking ID, Send Date, and Completion checkboxes exist
