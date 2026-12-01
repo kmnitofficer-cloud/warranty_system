@@ -41,7 +41,7 @@ def test_database_initialization():
     import io
     buf = io.BytesIO()
     wb.save(buf)
-    excel_db._in_memory_bytes = buf.getvalue()
+    excel_db._set_memory_bytes(buf.getvalue())
     excel_db._is_connected = True
     excel_db._init_done = True
     excel_db._drive_file_id = "test-mock-drive-file-id"

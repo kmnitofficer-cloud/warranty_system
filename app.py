@@ -52,6 +52,9 @@ equipguard_component = components.declare_component(
 
 def initialize_app_state():
     """Initializes Streamlit session state and automated background checks."""
+    # Enable non-blocking background Google Drive uploads during interactive Streamlit CRUD
+    excel_db.async_drive_writes = True
+
     if "initialized" not in st.session_state:
         # Initialize Excel database & Google Drive synchronization
         excel_db.init_database()
@@ -504,6 +507,8 @@ def handle_component_actions(event: dict):
 
     # 26. Force Refresh / Sync from Google Drive
     elif action == "sync_drive":
+        if hasattr(excel_db, "flush_drive_sync"):
+            excel_db.flush_drive_sync(timeout=10.0)
         excel_db.init_database(force_refresh=True)
         if excel_db.is_connected():
             st.session_state["toast"] = "Synced latest database from Google Drive."
