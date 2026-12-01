@@ -29,6 +29,7 @@ from notification_manager import notification_manager
 from device_manager import device_manager
 from claim_manager import claim_manager
 from machine_manager import machine_manager
+from sales_manager import sales_manager
 from reports import report_service
 
 # Set Streamlit Page Configuration
@@ -273,11 +274,57 @@ def handle_component_actions(event: dict):
             st.session_state["error"] = msg
         st.rerun()
 
-    # 16. Export Claims to Excel (.xlsx) with Date-Range Filter
+    # 16. Add Sales Invoice Action
+    elif action == "add_sale":
+        success, msg, new_sale = sales_manager.add_sale(payload, user_email)
+        if success:
+            st.session_state["toast"] = msg
+            st.session_state["error"] = None
+        else:
+            st.session_state["error"] = msg
+        st.rerun()
+
+    # 17. Update Sales Invoice Action
+    elif action == "update_sale":
+        bill_no = payload.get("Bill_Number")
+        success, msg, updated_sale = sales_manager.update_sale(bill_no, payload, user_email)
+        if success:
+            st.session_state["toast"] = msg
+            st.session_state["error"] = None
+        else:
+            st.session_state["error"] = msg
+        st.rerun()
+
+    # 18. Delete Sales Invoice Action
+    elif action == "delete_sale":
+        bill_no = payload.get("Bill_Number")
+        success, msg = sales_manager.delete_sale(bill_no, user_email)
+        if success:
+            st.session_state["toast"] = msg
+            st.session_state["error"] = None
+        else:
+            st.session_state["error"] = msg
+        st.rerun()
+
+    # 19. Export Claims to Excel (.xlsx) with Reports Filters
     elif action == "export_claims_excel":
         start_date = payload.get("start_date") or None
         end_date = payload.get("end_date") or None
-        claims = claim_manager.get_all_claims_enriched(start_date=start_date, end_date=end_date)
+        status_filter = payload.get("status") or None
+        search_q = (payload.get("search") or "").strip().lower()
+        claims = claim_manager.get_all_claims_enriched(start_date=start_date, end_date=end_date, status=status_filter)
+        if search_q:
+            claims = [
+                c for c in claims
+                if search_q in " ".join([
+                    str(c.get("Claim_ID", "")),
+                    str(c.get("Bill_Number", "")),
+                    str(c.get("Customer_Name", "")),
+                    str(c.get("Machine_Name", "")),
+                    str(c.get("Serial_Number", "")),
+                    str(c.get("Courier_Tracking_ID", ""))
+                ]).lower()
+            ]
         excel_bytes = report_service.generate_claims_excel_report(claims, start_date=start_date, end_date=end_date)
         b64_data = base64.b64encode(excel_bytes).decode("utf-8")
         date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
@@ -288,11 +335,25 @@ def handle_component_actions(event: dict):
         }
         st.rerun()
 
-    # 17. Export Claims to PDF (.pdf) with Date-Range Filter
+    # 20. Export Claims to PDF (.pdf) with Reports Filters
     elif action == "export_claims_pdf":
         start_date = payload.get("start_date") or None
         end_date = payload.get("end_date") or None
-        claims = claim_manager.get_all_claims_enriched(start_date=start_date, end_date=end_date)
+        status_filter = payload.get("status") or None
+        search_q = (payload.get("search") or "").strip().lower()
+        claims = claim_manager.get_all_claims_enriched(start_date=start_date, end_date=end_date, status=status_filter)
+        if search_q:
+            claims = [
+                c for c in claims
+                if search_q in " ".join([
+                    str(c.get("Claim_ID", "")),
+                    str(c.get("Bill_Number", "")),
+                    str(c.get("Customer_Name", "")),
+                    str(c.get("Machine_Name", "")),
+                    str(c.get("Serial_Number", "")),
+                    str(c.get("Courier_Tracking_ID", ""))
+                ]).lower()
+            ]
         summary = report_service.get_claims_analytics_summary(start_date=start_date, end_date=end_date)
         pdf_bytes = report_service.generate_claims_pdf_report(claims, summary, start_date=start_date, end_date=end_date)
         b64_data = base64.b64encode(pdf_bytes).decode("utf-8")
@@ -304,11 +365,26 @@ def handle_component_actions(event: dict):
         }
         st.rerun()
 
-    # 18. Export Machines to Excel (.xlsx) with Date-Range Filter
+    # 21. Export Machines to Excel (.xlsx) with Reports Filters
     elif action == "export_machines_excel":
         start_date = payload.get("start_date") or None
         end_date = payload.get("end_date") or None
-        machines = machine_manager.get_all_machines_enriched(start_date=start_date, end_date=end_date)
+        cat_filter = payload.get("category") or None
+        lic_filter = payload.get("license") or None
+        search_q = (payload.get("search") or "").strip().lower()
+        machines = machine_manager.get_all_machines_enriched(
+            start_date=start_date, end_date=end_date, category=cat_filter, license_filter=lic_filter
+        )
+        if search_q:
+            machines = [
+                m for m in machines
+                if search_q in " ".join([
+                    str(m.get("Machine_ID", "")),
+                    str(m.get("Machine_Name", "")),
+                    str(m.get("Serial_Number", "")),
+                    str(m.get("Customer_Location", ""))
+                ]).lower()
+            ]
         excel_bytes = report_service.generate_machines_excel_report(machines, start_date=start_date, end_date=end_date)
         b64_data = base64.b64encode(excel_bytes).decode("utf-8")
         date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
@@ -319,11 +395,26 @@ def handle_component_actions(event: dict):
         }
         st.rerun()
 
-    # 19. Export Machines to PDF (.pdf) with Date-Range Filter
+    # 22. Export Machines to PDF (.pdf) with Reports Filters
     elif action == "export_machines_pdf":
         start_date = payload.get("start_date") or None
         end_date = payload.get("end_date") or None
-        machines = machine_manager.get_all_machines_enriched(start_date=start_date, end_date=end_date)
+        cat_filter = payload.get("category") or None
+        lic_filter = payload.get("license") or None
+        search_q = (payload.get("search") or "").strip().lower()
+        machines = machine_manager.get_all_machines_enriched(
+            start_date=start_date, end_date=end_date, category=cat_filter, license_filter=lic_filter
+        )
+        if search_q:
+            machines = [
+                m for m in machines
+                if search_q in " ".join([
+                    str(m.get("Machine_ID", "")),
+                    str(m.get("Machine_Name", "")),
+                    str(m.get("Serial_Number", "")),
+                    str(m.get("Customer_Location", ""))
+                ]).lower()
+            ]
         pdf_bytes = report_service.generate_machines_pdf_report(machines, start_date=start_date, end_date=end_date)
         b64_data = base64.b64encode(pdf_bytes).decode("utf-8")
         date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
@@ -334,7 +425,39 @@ def handle_component_actions(event: dict):
         }
         st.rerun()
 
-    # 20. Clear Download Payload
+    # 23. Export Sales to Excel (.xlsx) with Reports Filters
+    elif action == "export_sales_excel":
+        start_date = payload.get("start_date") or None
+        end_date = payload.get("end_date") or None
+        search_q = payload.get("search") or None
+        sales = sales_manager.get_all_sales_enriched(start_date=start_date, end_date=end_date, search=search_q)
+        excel_bytes = report_service.generate_sales_excel_report(sales, start_date=start_date, end_date=end_date)
+        b64_data = base64.b64encode(excel_bytes).decode("utf-8")
+        date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
+        st.session_state["download_payload"] = {
+            "data": b64_data,
+            "filename": f"KMN_Sales_Invoices{date_tag}.xlsx",
+            "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        }
+        st.rerun()
+
+    # 24. Export Sales to PDF (.pdf) with Reports Filters
+    elif action == "export_sales_pdf":
+        start_date = payload.get("start_date") or None
+        end_date = payload.get("end_date") or None
+        search_q = payload.get("search") or None
+        sales = sales_manager.get_all_sales_enriched(start_date=start_date, end_date=end_date, search=search_q)
+        pdf_bytes = report_service.generate_sales_pdf_report(sales, start_date=start_date, end_date=end_date)
+        b64_data = base64.b64encode(pdf_bytes).decode("utf-8")
+        date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
+        st.session_state["download_payload"] = {
+            "data": b64_data,
+            "filename": f"KMN_Sales_Invoices_Report{date_tag}.pdf",
+            "mime": "application/pdf"
+        }
+        st.rerun()
+
+    # 25. Clear Download Payload
     elif action == "clear_download_payload":
         st.session_state["download_payload"] = None
 
@@ -346,6 +469,7 @@ def main():
     devices = device_manager.get_all_devices_enriched()
     claims = claim_manager.get_all_claims_enriched()
     machines = machine_manager.get_all_machines_enriched()
+    sales = sales_manager.get_all_sales_enriched()
     notifications = notification_manager.get_notifications()
     analytics = report_service.get_analytics_summary()
     claims_analytics = report_service.get_claims_analytics_summary()
@@ -372,6 +496,7 @@ def main():
         "devices": devices,
         "claims": claims,
         "machines": machines,
+        "sales": sales,
         "notifications": notifications,
         "analytics": analytics,
         "claims_analytics": claims_analytics,

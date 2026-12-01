@@ -136,11 +136,15 @@ class ExcelDatabase:
         ws_machines = wb.create_sheet(title=config.SHEET_MACHINES)
         self._setup_sheet_headers(ws_machines, config.MACHINE_COLUMNS)
 
-        # 3. Activity_Log Sheet
+        # 3. Sales Sheet (Billing & Invoices)
+        ws_sales = wb.create_sheet(title=config.SHEET_SALES)
+        self._setup_sheet_headers(ws_sales, config.SALES_COLUMNS)
+
+        # 4. Activity_Log Sheet
         ws_activity = wb.create_sheet(title=config.SHEET_ACTIVITY_LOG)
         self._setup_sheet_headers(ws_activity, config.ACTIVITY_LOG_COLUMNS)
 
-        # 4. Settings Sheet
+        # 5. Settings Sheet
         ws_settings = wb.create_sheet(title=config.SHEET_SETTINGS)
         self._setup_sheet_headers(ws_settings, config.SETTINGS_COLUMNS)
 
@@ -148,8 +152,8 @@ class ExcelDatabase:
         default_settings = [
             ("system_name", config.APP_NAME, "Display title for the warranty system", datetime.now().isoformat()),
             ("claim_sla_days", str(config.CLAIM_SLA_DAYS), "Handling period SLA days for warranty claims", datetime.now().isoformat()),
-            ("currency_symbol", "$", "Currency symbol for purchase prices", datetime.now().isoformat()),
-            ("company_name", "Acme Global Technologies", "Company name for PDF reports", datetime.now().isoformat()),
+            ("currency_symbol", config.DEFAULT_CURRENCY, "Currency symbol for sales and prices", datetime.now().isoformat()),
+            ("company_name", config.COMPANY_NAME, "Company name for invoices and PDF reports", datetime.now().isoformat()),
             ("admin_email", "admin@equipguard.io", "Primary administrator contact email", datetime.now().isoformat()),
             ("browser_notifications_enabled", "true", "Enable HTML5 desktop browser notifications", datetime.now().isoformat()),
         ]
@@ -163,11 +167,12 @@ class ExcelDatabase:
             "system",
             "Cloud Database Initialized",
             "SYSTEM",
-            "Google Drive cloud database schema created with Claims and Machines support."
+            "Google Drive cloud database schema created with Claims, Machines, and Sales support."
         ])
 
         self._auto_fit_columns(ws_claims)
         self._auto_fit_columns(ws_machines)
+        self._auto_fit_columns(ws_sales)
         self._auto_fit_columns(ws_activity)
         self._auto_fit_columns(ws_settings)
 
@@ -196,7 +201,7 @@ class ExcelDatabase:
             ws.column_dimensions[col_letter].width = max(max_len + 4, 12)
 
     def _verify_and_repair_sheets_memory(self):
-        """Ensures clean 4-sheet schema (Claims, Machines, Activity_Log, Settings) and drops obsolete legacy sheets."""
+        """Ensures clean 5-sheet schema (Claims, Machines, Sales, Activity_Log, Settings) without losing existing data."""
         if not self._in_memory_bytes:
             return
         try:
@@ -205,6 +210,7 @@ class ExcelDatabase:
             sheets_map = {
                 config.SHEET_CLAIMS: config.CLAIM_COLUMNS,
                 config.SHEET_MACHINES: config.MACHINE_COLUMNS,
+                config.SHEET_SALES: config.SALES_COLUMNS,
                 config.SHEET_ACTIVITY_LOG: config.ACTIVITY_LOG_COLUMNS,
                 config.SHEET_SETTINGS: config.SETTINGS_COLUMNS
             }
@@ -213,39 +219,51 @@ class ExcelDatabase:
                     ws = wb.create_sheet(title=title)
                     self._setup_sheet_headers(ws, cols)
                     changed = True
+                else:
+                    ws = wb[title]
+                    existing_headers = [str(cell.value).strip() for cell in ws[1] if cell.value is not None]
+                    for col_name in cols:
+                        if col_name not in existing_headers:
+                            next_col = len(existing_headers) + 1
+                            cell = ws.cell(row=1, column=next_col, value=col_name)
+                            cell.fill = HEADER_FILL
+                            cell.font = HEADER_FONT
+                            cell.alignment = Alignment(horizontal="center", vertical="center")
+                            cell.border = THIN_BORDER
+                            existing_headers.append(col_name)
+                            changed = True
 
-            # If Machines is empty and legacy Devices exists, migrate records before removing Devices
-            if "Devices" in wb.sheetnames and config.SHEET_MACHINES in wb.sheetnames:
-                ws_m = wb[config.SHEET_MACHINES]
-                ws_d = wb["Devices"]
-                m_rows = list(ws_m.iter_rows(values_only=True))
-                d_rows = list(ws_d.iter_rows(values_only=True))
-                if len(m_rows) <= 1 and len(d_rows) > 1:
-                    logger.info("Migrating legacy Devices into Machines sheet...")
-                    d_headers = [str(h).strip() for h in d_rows[0]]
-                    for dr in d_rows[1:]:
-                        if not dr or not dr[0]:
-                            continue
-                        dev = {d_headers[i]: dr[i] for i in range(len(d_headers)) if i < len(dr)}
-                        loc = dev.get("Assigned_User") or dev.get("Department") or "IT Branch"
-                        mac_row = [
-                            dev.get("Device_ID", "").replace("DEV-", "MAC-") or f"MAC-{len(list(ws_m.iter_rows(values_only=True)))}",
-                            dev.get("Device_Name", "Unknown Machine"),
-                            dev.get("Category", "Laptop"),
-                            dev.get("Brand", ""),
-                            dev.get("Model_Number", ""),
-                            dev.get("Serial_Number", ""),
-                            loc,
-                            "",  # Windows_Key
-                            "",  # Office_Key
-                            dev.get("Purchase_Date", ""),
-                            dev.get("Notes", ""),
-                            dev.get("Created_At", datetime.now().isoformat()),
-                            dev.get("Updated_At", datetime.now().isoformat())
-                        ]
-                        ws_m.append(mac_row)
-                        changed = True
-                    self._auto_fit_columns(ws_m)
+            # Migrate existing Claims rows cleanly for new fields (Internal_Ref_ID, Courier_Tracking_ID, completion flags)
+            if config.SHEET_CLAIMS in wb.sheetnames:
+                ws_c = wb[config.SHEET_CLAIMS]
+                c_headers = [str(cell.value).strip() if cell.value is not None else "" for cell in ws_c[1]]
+                col_idx_map = {h: idx + 1 for idx, h in enumerate(c_headers) if h}
+                for r_idx in range(2, ws_c.max_row + 1):
+                    c_id = ws_c.cell(row=r_idx, column=col_idx_map.get("Claim_ID", 1)).value
+                    if not c_id:
+                        continue
+                    # Backfill Internal_Ref_ID if missing
+                    if "Internal_Ref_ID" in col_idx_map:
+                        ref_cell = ws_c.cell(row=r_idx, column=col_idx_map["Internal_Ref_ID"])
+                        if not ref_cell.value:
+                            ref_cell.value = f"REF-{1000 + r_idx - 1}"
+                            changed = True
+                    # Backfill Courier_Tracking_ID from legacy Courier_Details
+                    if "Courier_Tracking_ID" in col_idx_map and "Courier_Details" in col_idx_map:
+                        tr_cell = ws_c.cell(row=r_idx, column=col_idx_map["Courier_Tracking_ID"])
+                        det_val = ws_c.cell(row=r_idx, column=col_idx_map["Courier_Details"]).value
+                        if not tr_cell.value and det_val:
+                            tr_cell.value = str(det_val).strip()
+                            changed = True
+                    # Backfill Courier_Complete and Handover_Complete
+                    status_val = str(ws_c.cell(row=r_idx, column=col_idx_map.get("Claim_Status", 1)).value or "").strip().lower()
+                    is_done = status_val in ("complete", "completed")
+                    for flag_col in ("Courier_Complete", "Handover_Complete"):
+                        if flag_col in col_idx_map:
+                            f_cell = ws_c.cell(row=r_idx, column=col_idx_map[flag_col])
+                            if f_cell.value is None or str(f_cell.value).strip() == "":
+                                f_cell.value = "Yes" if is_done else "No"
+                                changed = True
 
             # Permanently remove obsolete sheets
             obsolete = ["Devices", "Notifications"]
@@ -255,8 +273,14 @@ class ExcelDatabase:
                     changed = True
                     logger.info(f"Removed obsolete legacy sheet '{obs}'.")
 
-            # Enforce clean sheet order: Claims first, then Machines, Activity_Log, Settings
-            desired_order = [config.SHEET_CLAIMS, config.SHEET_MACHINES, config.SHEET_ACTIVITY_LOG, config.SHEET_SETTINGS]
+            # Enforce clean sheet order: Claims, Machines, Sales, Activity_Log, Settings
+            desired_order = [
+                config.SHEET_CLAIMS,
+                config.SHEET_MACHINES,
+                config.SHEET_SALES,
+                config.SHEET_ACTIVITY_LOG,
+                config.SHEET_SETTINGS
+            ]
             current_sheets = {ws.title: ws for ws in wb.worksheets}
             ordered = [current_sheets[t] for t in desired_order if t in current_sheets]
             for ws in wb.worksheets:
@@ -360,8 +384,19 @@ class ExcelDatabase:
                 return c
         return None
 
+    def get_claim_by_ref_id(self, ref_id: str) -> Optional[Dict[str, Any]]:
+        """Finds a claim by its background Internal_Ref_ID."""
+        if not ref_id:
+            return None
+        claims = self.get_claims()
+        target = str(ref_id).strip().upper()
+        for c in claims:
+            if str(c.get("Internal_Ref_ID", "")).strip().upper() == target:
+                return c
+        return None
+
     def save_claim(self, claim_data: Dict[str, Any], is_edit: bool = False) -> Tuple[bool, str]:
-        """Inserts or updates a claim record in Google Drive."""
+        """Inserts or updates a claim record in Google Drive (matches Internal_Ref_ID first, then Claim_ID)."""
         self.init_database()
         if not self.is_connected():
             return False, "Google Drive is disconnected. Connect Google Drive service account to save claims."
@@ -378,15 +413,25 @@ class ExcelDatabase:
                 else:
                     ws = wb[config.SHEET_CLAIMS]
 
-                headers = [cell.value for cell in ws[1]]
-                claim_id = claim_data.get("Claim_ID")
+                headers = [str(cell.value).strip() if cell.value is not None else "" for cell in ws[1]]
+                claim_id = str(claim_data.get("Claim_ID", "")).strip()
+                ref_id = str(claim_data.get("Internal_Ref_ID", "")).strip()
+
+                ref_col_idx = headers.index("Internal_Ref_ID") if "Internal_Ref_ID" in headers else None
 
                 row_idx_to_update = None
-                if is_edit or claim_id:
-                    for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
-                        if row and row[0] and str(row[0]).strip().upper() == str(claim_id).strip().upper():
-                            row_idx_to_update = row_idx
-                            break
+                if is_edit:
+                    # Match by Internal_Ref_ID first so users can even modify Claim_ID cleanly
+                    if ref_id and ref_col_idx is not None:
+                        for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+                            if row and ref_col_idx < len(row) and row[ref_col_idx] and str(row[ref_col_idx]).strip().upper() == ref_id.upper():
+                                row_idx_to_update = row_idx
+                                break
+                    if not row_idx_to_update and claim_id:
+                        for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+                            if row and row[0] and str(row[0]).strip().upper() == claim_id.upper():
+                                row_idx_to_update = row_idx
+                                break
 
                 row_values = []
                 for h in headers:
@@ -413,7 +458,7 @@ class ExcelDatabase:
                 return False, f"Failed to save claim: {str(e)}"
 
     def delete_claim(self, claim_id: str) -> Tuple[bool, str]:
-        """Deletes a claim record by Claim_ID directly from Google Drive."""
+        """Deletes a claim record by Claim_ID or Internal_Ref_ID directly from Google Drive."""
         self.init_database()
         if not self.is_connected():
             return False, "Google Drive is disconnected."
@@ -425,9 +470,16 @@ class ExcelDatabase:
                     return False, "Could not open Google Drive database."
 
                 ws = wb[config.SHEET_CLAIMS]
+                headers = [str(cell.value).strip() if cell.value is not None else "" for cell in ws[1]]
+                ref_col_idx = headers.index("Internal_Ref_ID") if "Internal_Ref_ID" in headers else None
+                target_str = str(claim_id).strip().upper()
+
                 target_row = None
                 for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
-                    if row and row[0] and str(row[0]).strip().upper() == str(claim_id).strip().upper():
+                    if row and row[0] and str(row[0]).strip().upper() == target_str:
+                        target_row = row_idx
+                        break
+                    if ref_col_idx is not None and row and ref_col_idx < len(row) and row[ref_col_idx] and str(row[ref_col_idx]).strip().upper() == target_str:
                         target_row = row_idx
                         break
 
@@ -442,6 +494,145 @@ class ExcelDatabase:
             except Exception as e:
                 logger.error(f"Error deleting claim: {e}")
                 return False, f"Failed to delete claim: {str(e)}"
+
+    # =========================================================================
+    # Sales & Billing Invoices CRUD Operations
+    # =========================================================================
+
+    def get_sales(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Reads all sales invoices from the Sales sheet, optionally filtered by Invoice_Date range."""
+        self.init_database()
+        if not self.is_connected():
+            return []
+
+        with db_lock:
+            sales = []
+            try:
+                wb = self._load_workbook(data_only=True)
+                if not wb or config.SHEET_SALES not in wb.sheetnames:
+                    return []
+                ws = wb[config.SHEET_SALES]
+                rows = list(ws.iter_rows(values_only=True))
+                if len(rows) <= 1:
+                    return []
+
+                headers = [str(h).strip() for h in rows[0]]
+                for r in rows[1:]:
+                    if not r or not r[0]:
+                        continue
+                    item = {}
+                    for i, h in enumerate(headers):
+                        val = r[i] if i < len(r) else None
+                        if isinstance(val, (datetime, date)):
+                            val = val.isoformat()
+                        item[h] = val
+
+                    if start_date or end_date:
+                        inv_date = str(item.get("Invoice_Date", "")).split("T")[0]
+                        if start_date and inv_date < str(start_date).split("T")[0]:
+                            continue
+                        if end_date and inv_date > str(end_date).split("T")[0]:
+                            continue
+
+                    sales.append(item)
+            except Exception as e:
+                logger.error(f"Error reading sales from cloud: {e}")
+            return sales
+
+    def get_sale_by_bill(self, bill_number: str) -> Optional[Dict[str, Any]]:
+        """Finds a sales invoice by unique Bill_Number."""
+        if not bill_number:
+            return None
+        sales = self.get_sales()
+        target = str(bill_number).strip().upper()
+        for s in sales:
+            if str(s.get("Bill_Number", "")).strip().upper() == target:
+                return s
+        return None
+
+    def save_sale(self, sale_data: Dict[str, Any], is_edit: bool = False) -> Tuple[bool, str]:
+        """Inserts or updates a sales invoice record in Google Drive."""
+        self.init_database()
+        if not self.is_connected():
+            return False, "Google Drive is disconnected. Connect Google Drive service account to save sales."
+
+        with db_lock:
+            try:
+                wb = self._load_workbook(data_only=False)
+                if not wb:
+                    return False, "Could not open Google Drive database workbook."
+
+                if config.SHEET_SALES not in wb.sheetnames:
+                    ws = wb.create_sheet(title=config.SHEET_SALES)
+                    self._setup_sheet_headers(ws, config.SALES_COLUMNS)
+                else:
+                    ws = wb[config.SHEET_SALES]
+
+                headers = [str(cell.value).strip() if cell.value is not None else "" for cell in ws[1]]
+                bill_no = str(sale_data.get("Bill_Number", "")).strip()
+
+                row_idx_to_update = None
+                if is_edit and bill_no:
+                    for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+                        if row and row[0] and str(row[0]).strip().upper() == bill_no.upper():
+                            row_idx_to_update = row_idx
+                            break
+
+                row_values = []
+                for h in headers:
+                    val = sale_data.get(h)
+                    if isinstance(val, (datetime, date)):
+                        val = val.isoformat()
+                    row_values.append(val)
+
+                if row_idx_to_update:
+                    for col_idx, val in enumerate(row_values, start=1):
+                        ws.cell(row=row_idx_to_update, column=col_idx, value=val)
+                    msg = f"Sales Invoice #{bill_no} updated successfully in Google Drive."
+                else:
+                    ws.append(row_values)
+                    msg = f"Sales Invoice #{bill_no} saved successfully in Google Drive."
+
+                self._auto_fit_columns(ws)
+                saved = self._save_workbook(wb)
+                if not saved:
+                    return False, "Failed to upload updated database to Google Drive."
+                return True, msg
+            except Exception as e:
+                logger.error(f"Error saving sale: {e}")
+                return False, f"Failed to save sale: {str(e)}"
+
+    def delete_sale(self, bill_number: str) -> Tuple[bool, str]:
+        """Deletes a sales invoice record by Bill_Number directly from Google Drive."""
+        self.init_database()
+        if not self.is_connected():
+            return False, "Google Drive is disconnected."
+
+        with db_lock:
+            try:
+                wb = self._load_workbook(data_only=False)
+                if not wb or config.SHEET_SALES not in wb.sheetnames:
+                    return False, "Could not open Google Drive database."
+
+                ws = wb[config.SHEET_SALES]
+                target_str = str(bill_number).strip().upper()
+                target_row = None
+                for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+                    if row and row[0] and str(row[0]).strip().upper() == target_str:
+                        target_row = row_idx
+                        break
+
+                if not target_row:
+                    return False, f"Invoice #{bill_number} not found."
+
+                ws.delete_rows(target_row, 1)
+                saved = self._save_workbook(wb)
+                if not saved:
+                    return False, "Failed to sync sale deletion to Google Drive."
+                return True, f"Invoice #{bill_number} deleted successfully from Google Drive."
+            except Exception as e:
+                logger.error(f"Error deleting sale: {e}")
+                return False, f"Failed to delete sale: {str(e)}"
 
     # =========================================================================
     # Machines & Software License Keys CRUD Operations

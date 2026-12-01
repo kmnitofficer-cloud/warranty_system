@@ -131,9 +131,10 @@ class WarrantyChecker:
                 "formatted_deadline": "N/A",
                 "days_remaining": None,
                 "days_elapsed": 0,
+                "days_overdue": 0,
                 "is_overdue": False,
                 "is_due_soon": False,
-                "is_completed": status.lower() in ("completed", "resolved"),
+                "is_completed": status.lower() in ("complete", "completed", "resolved"),
                 "badge_class": "badge-secondary",
                 "countdown_text": "No claim date",
                 "sla_status": "unknown"
@@ -143,7 +144,7 @@ class WarrantyChecker:
         days_elapsed = (target_today - claim_date).days
         days_remaining = (deadline_date - target_today).days
 
-        is_completed = status.lower() in ("completed", "resolved")
+        is_completed = status.lower() in ("complete", "completed", "resolved")
         is_rejected = status.lower() in ("rejected", "cancelled")
 
         if is_completed:
@@ -152,11 +153,12 @@ class WarrantyChecker:
                 "formatted_deadline": deadline_date.strftime("%b %d, %Y"),
                 "days_remaining": days_remaining,
                 "days_elapsed": days_elapsed,
+                "days_overdue": 0,
                 "is_overdue": False,
                 "is_due_soon": False,
                 "is_completed": True,
                 "badge_class": "badge-success",
-                "countdown_text": "Completed",
+                "countdown_text": "Complete",
                 "sla_status": "completed"
             }
 
@@ -166,6 +168,7 @@ class WarrantyChecker:
                 "formatted_deadline": deadline_date.strftime("%b %d, %Y"),
                 "days_remaining": days_remaining,
                 "days_elapsed": days_elapsed,
+                "days_overdue": 0,
                 "is_overdue": False,
                 "is_due_soon": False,
                 "is_completed": False,

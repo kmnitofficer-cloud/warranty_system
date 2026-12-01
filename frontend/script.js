@@ -12,6 +12,7 @@ const state = {
   user: null,
   claims: [],
   machines: [],
+  sales: [],
   devices: [],
   notifications: [],
   analytics: {},
@@ -29,6 +30,12 @@ const state = {
   machinesFilters: {
     category: "all",
     license: "all",
+    startDate: "",
+    endDate: "",
+    search: ""
+  },
+
+  salesFilters: {
     startDate: "",
     endDate: "",
     search: ""
@@ -129,6 +136,7 @@ function applyServerState(serverState) {
 
   if (serverState.claims) state.claims = serverState.claims;
   if (serverState.machines) state.machines = serverState.machines;
+  if (serverState.sales) state.sales = serverState.sales;
   if (serverState.devices) state.devices = serverState.devices;
   if (serverState.notifications) state.notifications = serverState.notifications;
   if (serverState.analytics) state.analytics = serverState.analytics;
@@ -201,6 +209,7 @@ function applyServerState(serverState) {
     try { renderDashboard(); } catch (e) { console.warn("renderDashboard:", e); }
     try { renderClaimsTable(); } catch (e) { console.warn("renderClaimsTable:", e); }
     try { renderMachinesTable(); } catch (e) { console.warn("renderMachinesTable:", e); }
+    try { renderSalesTable(); } catch (e) { console.warn("renderSalesTable:", e); }
     try { renderNotificationsList(); } catch (e) { console.warn("renderNotificationsList:", e); }
     try { renderReportsView(); } catch (e) { console.warn("renderReportsView:", e); }
   } else {
@@ -356,6 +365,8 @@ function switchTab(tabName) {
     renderClaimsTable();
   } else if (tabName === "machines") {
     renderMachinesTable();
+  } else if (tabName === "sales") {
+    renderSalesTable();
   } else if (tabName === "reports") {
     renderReportsView();
   }
@@ -431,8 +442,8 @@ function initEventListeners() {
         closeClaimDetailsModal();
         closeMachineModal();
         closeMachineDetailsModal();
-        closeDeviceModal();
-        closeDeviceDetailsModal();
+        closeSaleModal();
+        closeInvoiceViewerModal();
       }
     });
   });
@@ -460,8 +471,8 @@ function initEventListeners() {
       closeClaimDetailsModal();
       closeMachineModal();
       closeMachineDetailsModal();
-      closeDeviceModal();
-      closeDeviceDetailsModal();
+      closeSaleModal();
+      closeInvoiceViewerModal();
       if (searchDropdown) searchDropdown.classList.remove("show");
       const notifDrawer = document.getElementById("notification-drawer");
       if (notifDrawer) notifDrawer.classList.remove("show");
@@ -514,10 +525,10 @@ function initEventListeners() {
     machineForm.addEventListener("submit", handleMachineFormSubmit);
   }
 
-  // Legacy Device Form Submission
-  const deviceForm = document.getElementById("device-form");
-  if (deviceForm) {
-    deviceForm.addEventListener("submit", handleDeviceFormSubmit);
+  // Sales Invoice Form Submission
+  const saleForm = document.getElementById("sale-form");
+  if (saleForm) {
+    saleForm.addEventListener("submit", handleSaleFormSubmit);
   }
 }
 
@@ -634,9 +645,9 @@ function renderDashboard() {
     if (c.is_overdue) {
       overdueCount++;
     }
-    if (status === "pending" || status === "processing") {
+    if (status === "pending" || status === "in progress" || status === "processing") {
       pendingCount++;
-    } else if (status === "completed") {
+    } else if (status === "complete" || status === "completed") {
       completedCount++;
     }
   });
@@ -736,8 +747,8 @@ function renderDashboardCharts() {
       } else {
         const s = (c.Claim_Status || "").toLowerCase();
         if (s === "pending") pending++;
-        else if (s === "processing") processing++;
-        else if (s === "completed") completed++;
+        else if (s === "in progress" || s === "processing") processing++;
+        else if (s === "complete" || s === "completed") completed++;
         else other++;
       }
     });
@@ -749,7 +760,7 @@ function renderDashboardCharts() {
     state.charts.claimStatus = new Chart(claimCtx, {
       type: "doughnut",
       data: {
-        labels: ["Pending", "Processing", "Completed", "Overdue (>14d)", "Other"],
+        labels: ["Pending", "In Progress", "Complete", "Overdue (>14d)", "Other"],
         datasets: [{
           data: [pending, processing, completed, overdue, other],
           backgroundColor: ["#3B82F6", "#8B5CF6", "#10B981", "#EF4444", "#64748B"],
@@ -818,8 +829,11 @@ function renderUrgentClaimsList() {
   if (!container) return;
 
   const claims = state.claims || [];
-  // Filter active claims (not completed)
-  const active = claims.filter(c => (c.Claim_Status || "").toLowerCase() !== "completed");
+  // Filter active claims (not complete)
+  const active = claims.filter(c => {
+    const st = (c.Claim_Status || "").toLowerCase();
+    return st !== "complete" && st !== "completed";
+  });
 
   if (active.length === 0) {
     container.innerHTML = `
@@ -849,14 +863,16 @@ function renderUrgentClaimsList() {
       slaBadge = `<span class="badge-pending">${c.days_remaining}d left</span>`;
     }
 
-    const courierInfo = c.Courier_Details ? ` • Courier: ${escapeHtml(c.Courier_Details)}` : "";
+    const trackingText = c.Courier_Tracking_ID || c.Courier_Details || "";
+    const courierInfo = trackingText ? ` • Tracking: ${escapeHtml(trackingText)}` : "";
 
     return `
       <div class="expiring-item ${c.is_overdue ? 'row-overdue' : ''}" style="cursor: pointer; padding: 12px 14px; border-radius: 8px; margin-bottom: 8px;" onclick="openClaimDetailsModal('${escapeHtml(c.Claim_ID)}')">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;">
           <div>
-            <div style="display: flex; align-items: center; gap: 8px;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
               <span style="font-weight: 700; font-size: 13px; color: var(--primary);">${escapeHtml(c.Claim_ID)}</span>
+              ${c.Bill_Number ? `<span style="font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--bg-card-subtle); color: var(--text-secondary);">Bill #${escapeHtml(c.Bill_Number)}</span>` : ""}
               <span style="font-weight: 600; font-size: 13.5px; color: var(--text-primary);">${escapeHtml(c.Customer_Name)}</span>
               ${slaBadge}
             </div>
@@ -907,28 +923,23 @@ function renderRecentActivityTimeline() {
 // TAB 2: WARRANTY CLAIMS TABLE (14-DAY SLA TRACKING)
 // =========================================================================
 
-function renderClaimsTable() {
-  const tbody = document.getElementById("claims-table-body");
-  const countLabel = document.getElementById("claims-count-label");
-  if (!tbody) return;
+function filterClaimsData(claimsInput, statusFilter, startDate, endDate, searchQuery) {
+  let claims = [...(claimsInput || [])];
 
-  let claims = [...(state.claims || [])];
-
-  // 1. Status Filter
-  const statusFilter = state.claimsFilters.status;
   if (statusFilter && statusFilter !== "all") {
-    if (statusFilter === "overdue") {
+    const sf = statusFilter.toLowerCase();
+    if (sf === "overdue") {
       claims = claims.filter(c => c.is_overdue);
-    } else if (statusFilter === "due_soon") {
+    } else if (sf === "due_soon") {
       claims = claims.filter(c => c.is_due_soon);
+    } else if (sf === "complete" || sf === "completed") {
+      claims = claims.filter(c => ["complete", "completed"].includes((c.Claim_Status || "").toLowerCase()));
+    } else if (sf === "in progress" || sf === "processing") {
+      claims = claims.filter(c => ["in progress", "processing"].includes((c.Claim_Status || "").toLowerCase()));
     } else {
-      claims = claims.filter(c => (c.Claim_Status || "").toLowerCase() === statusFilter.toLowerCase());
+      claims = claims.filter(c => (c.Claim_Status || "").toLowerCase() === sf);
     }
   }
-
-  // 2. Date Range Filter
-  const startDate = state.claimsFilters.startDate;
-  const endDate = state.claimsFilters.endDate;
 
   if (startDate) {
     claims = claims.filter(c => c.Claim_Date && c.Claim_Date >= startDate);
@@ -937,26 +948,42 @@ function renderClaimsTable() {
     claims = claims.filter(c => c.Claim_Date && c.Claim_Date <= endDate);
   }
 
-  // 3. Search Filter
-  const query = (state.claimsFilters.search || "").toLowerCase().trim();
+  const query = (searchQuery || "").toLowerCase().trim();
   if (query) {
     claims = claims.filter(c =>
       (c.Claim_ID || "").toLowerCase().includes(query) ||
+      (c.Bill_Number || "").toLowerCase().includes(query) ||
       (c.Customer_Name || "").toLowerCase().includes(query) ||
       (c.Customer_Contact || "").toLowerCase().includes(query) ||
       (c.Machine_Name || "").toLowerCase().includes(query) ||
       (c.Serial_Number || "").toLowerCase().includes(query) ||
+      (c.Courier_Tracking_ID || "").toLowerCase().includes(query) ||
       (c.Courier_Details || "").toLowerCase().includes(query) ||
       (c.Remarks || "").toLowerCase().includes(query)
     );
   }
+  return claims;
+}
+
+function renderClaimsTable() {
+  const tbody = document.getElementById("claims-table-body");
+  const countLabel = document.getElementById("claims-count-label");
+  if (!tbody) return;
+
+  const claims = filterClaimsData(
+    state.claims,
+    state.claimsFilters.status,
+    state.claimsFilters.startDate,
+    state.claimsFilters.endDate,
+    state.claimsFilters.search
+  );
 
   if (countLabel) countLabel.innerText = claims.length;
 
   if (claims.length === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="9" style="text-align: center; padding: 40px; color: var(--text-muted); font-size: 14px;">
+        <td colspan="8" style="text-align: center; padding: 40px; color: var(--text-muted); font-size: 14px;">
           No warranty claims found matching your filter criteria.
         </td>
       </tr>`;
@@ -965,36 +992,59 @@ function renderClaimsTable() {
   }
 
   const rowsHtml = claims.map(c => {
-    // SLA Remaining Cell
-    let slaCell = "";
-    const isCompleted = (c.Claim_Status || "").toLowerCase() === "completed";
+    const s = (c.Claim_Status || "Pending").toLowerCase();
+    const isCompleted = s === "complete" || s === "completed";
 
+    let slaCell = "";
     if (isCompleted) {
-      slaCell = `<span class="badge-completed">✓ Completed</span><div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Closed ${escapeHtml(c.Completed_Date || '')}</div>`;
+      slaCell = `<span class="badge-completed">✓ Complete</span><div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${escapeHtml(c.Handover_Date || c.Completed_Date || '')}</div>`;
     } else if (c.is_overdue) {
-      slaCell = `<span class="badge-overdue">⚠️ Overdue by ${c.days_overdue || Math.abs(c.days_remaining)}d</span>
-                 <div style="font-size: 11px; color: var(--danger); font-weight: 600; margin-top: 2px;">Deadline: ${escapeHtml(c.Deadline_Date || '')}</div>`;
+      slaCell = `<span class="badge-overdue">⚠️ Overdue ${c.days_overdue || Math.abs(c.days_remaining)}d</span>
+                 <div style="font-size: 11px; color: var(--danger); font-weight: 600; margin-top: 2px;">Due: ${escapeHtml(c.Deadline_Date || '')}</div>`;
     } else if (c.is_due_soon) {
       slaCell = `<span class="badge-due-soon">⏱️ ${c.days_remaining}d left</span>
-                 <div style="font-size: 11px; color: var(--warning); margin-top: 2px;">Deadline: ${escapeHtml(c.Deadline_Date || '')}</div>`;
+                 <div style="font-size: 11px; color: var(--warning); margin-top: 2px;">Due: ${escapeHtml(c.Deadline_Date || '')}</div>`;
     } else {
-      slaCell = `<span style="font-weight: 600; font-size: 13px;">${c.days_remaining} days left</span>
-                 <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Deadline: ${escapeHtml(c.Deadline_Date || '')}</div>`;
+      slaCell = `<span style="font-weight: 600; font-size: 12.5px;">${c.days_remaining}d left</span>
+                 <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Due: ${escapeHtml(c.Deadline_Date || '')}</div>`;
     }
 
-    // Status Badge
     let statusBadge = "";
-    const s = (c.Claim_Status || "Pending").toLowerCase();
     if (s === "pending") statusBadge = `<span class="badge-pending">Pending</span>`;
-    else if (s === "processing") statusBadge = `<span class="badge-processing">Processing</span>`;
-    else if (s === "completed") statusBadge = `<span class="badge-completed">Completed</span>`;
+    else if (s === "in progress" || s === "processing") statusBadge = `<span class="badge-processing">In Progress</span>`;
+    else if (isCompleted) statusBadge = `<span class="badge-completed">Complete</span>`;
     else if (s === "rejected") statusBadge = `<span class="badge-overdue">Rejected</span>`;
     else statusBadge = `<span class="badge-pending">${escapeHtml(c.Claim_Status || 'Pending')}</span>`;
 
+    const trId = c.Courier_Tracking_ID || c.Courier_Details || "";
+    const sendDate = c.Courier_Send_Date || "";
+    const courierDone = !!c.courier_complete;
+    const handoverDone = !!c.handover_complete;
+
+    const courierSummaryHtml = `
+      <div style="font-size: 12px; line-height: 1.4;">
+        <div>${trId ? `<strong>Track:</strong> ${escapeHtml(trId)}` : '<span style="color: var(--text-muted);">No Tracking ID</span>'}${sendDate ? ` (${escapeHtml(sendDate)})` : ''}</div>
+        <div style="display: flex; gap: 6px; margin-top: 3px; flex-wrap: wrap;">
+          <span style="font-size: 10.5px; padding: 1px 6px; border-radius: 4px; background: ${courierDone ? 'rgba(16,185,129,0.14)' : 'var(--bg-card-subtle)'}; color: ${courierDone ? '#059669' : 'var(--text-muted)'}; font-weight: 600;">
+            ${courierDone ? '✓ Courier' : '○ Courier'}
+          </span>
+          <span style="font-size: 10.5px; padding: 1px 6px; border-radius: 4px; background: ${handoverDone ? 'rgba(16,185,129,0.14)' : 'var(--bg-card-subtle)'}; color: ${handoverDone ? '#059669' : 'var(--text-muted)'}; font-weight: 600;">
+            ${handoverDone ? '✓ Hand Over' : '○ Hand Over'}
+          </span>
+        </div>
+      </div>`;
+
+    const hasWin = !!(c.Windows_Key && c.Windows_Key.trim());
+    const hasOff = !!(c.Office_Key && c.Office_Key.trim());
+    const keysHint = (hasWin || hasOff)
+      ? `<div style="font-size: 11px; color: var(--primary); margin-top: 3px;">🔑 ${hasWin ? 'Win' : ''}${hasWin && hasOff ? ' &amp; ' : ''}${hasOff ? 'Office' : ''} Key linked</div>`
+      : '';
+
     return `
       <tr class="${c.is_overdue && !isCompleted ? 'row-overdue' : ''}">
-        <td style="font-weight: 700; color: var(--primary); font-family: monospace; font-size: 13px;">
-          ${escapeHtml(c.Claim_ID)}
+        <td>
+          <div style="font-weight: 700; color: var(--primary); font-family: monospace; font-size: 13px;">${escapeHtml(c.Claim_ID)}</div>
+          ${c.Bill_Number ? `<div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">Bill #${escapeHtml(c.Bill_Number)}</div>` : ''}
         </td>
         <td>
           <div style="font-weight: 600; color: var(--text-primary);">${escapeHtml(c.Customer_Name)}</div>
@@ -1002,9 +1052,8 @@ function renderClaimsTable() {
         </td>
         <td>
           <div style="font-weight: 500; color: var(--text-primary);">${escapeHtml(c.Machine_Name)}</div>
-        </td>
-        <td style="font-family: monospace; font-size: 12.5px;">
-          ${escapeHtml(c.Serial_Number)}
+          <div style="font-size: 11.5px; font-family: monospace; color: var(--text-muted);">S/N: ${escapeHtml(c.Serial_Number)}</div>
+          ${keysHint}
         </td>
         <td style="white-space: nowrap; font-size: 13px;">
           ${escapeHtml(c.Claim_Date || '—')}
@@ -1012,8 +1061,8 @@ function renderClaimsTable() {
         <td>
           ${slaCell}
         </td>
-        <td style="font-size: 12.5px; max-width: 180px; white-space: normal; line-height: 1.3;">
-          ${c.Courier_Details ? escapeHtml(c.Courier_Details) : '<span style="color: var(--text-muted);">—</span>'}
+        <td style="max-width: 220px;">
+          ${courierSummaryHtml}
         </td>
         <td>
           ${statusBadge}
@@ -1062,38 +1111,22 @@ function setClaimsFilterStatus(status) {
   renderClaimsTable();
 }
 
-function exportClaimsFiltered(format) {
-  const startDate = document.getElementById("claim-filter-start-date")?.value || null;
-  const endDate = document.getElementById("claim-filter-end-date")?.value || null;
-
-  if (format === "excel") {
-    sendToStreamlit("export_claims_excel", { start_date: startDate, end_date: endDate });
-    showToast("Generating filtered claims Excel export...", "info");
-  } else {
-    sendToStreamlit("export_claims_pdf", { start_date: startDate, end_date: endDate });
-    showToast("Generating filtered claims PDF report...", "info");
-  }
-}
-
 // =========================================================================
 // TAB 3: MACHINES & SOFTWARE LICENSE KEYS MANAGEMENT
 // =========================================================================
 
-function renderMachinesTable() {
-  const tbody = document.getElementById("machines-table-body");
-  const countLabel = document.getElementById("machines-count-label");
-  if (!tbody) return;
+function formatLkr(amount) {
+  const num = Number(amount) || 0;
+  return `LKR ${num.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
 
-  let machines = [...(state.machines || [])];
+function filterMachinesData(machinesInput, catFilter, licFilter, startDate, endDate, searchQuery) {
+  let machines = [...(machinesInput || [])];
 
-  // 1. Category Filter
-  const catFilter = document.getElementById("machine-filter-category")?.value || "all";
-  if (catFilter !== "all") {
+  if (catFilter && catFilter !== "all") {
     machines = machines.filter(m => (m.Category || "").toLowerCase() === catFilter.toLowerCase());
   }
 
-  // 2. License Key Filter
-  const licFilter = document.getElementById("machine-filter-license")?.value || "all";
   if (licFilter === "both") {
     machines = machines.filter(m => m.Windows_Key && m.Windows_Key.trim() && m.Office_Key && m.Office_Key.trim());
   } else if (licFilter === "windows") {
@@ -1104,9 +1137,6 @@ function renderMachinesTable() {
     machines = machines.filter(m => (!m.Windows_Key || !m.Windows_Key.trim()) && (!m.Office_Key || !m.Office_Key.trim()));
   }
 
-  // 3. Date Range Filter (Purchase Date)
-  const startDate = document.getElementById("machine-filter-start-date")?.value;
-  const endDate = document.getElementById("machine-filter-end-date")?.value;
   if (startDate) {
     machines = machines.filter(m => m.Purchase_Date && m.Purchase_Date >= startDate);
   }
@@ -1114,8 +1144,7 @@ function renderMachinesTable() {
     machines = machines.filter(m => m.Purchase_Date && m.Purchase_Date <= endDate);
   }
 
-  // 4. Search Filter
-  const query = (state.machinesFilters.search || "").toLowerCase().trim();
+  const query = (searchQuery || "").toLowerCase().trim();
   if (query) {
     machines = machines.filter(m =>
       (m.Machine_ID || "").toLowerCase().includes(query) ||
@@ -1127,6 +1156,27 @@ function renderMachinesTable() {
       (m.Notes || "").toLowerCase().includes(query)
     );
   }
+  return machines;
+}
+
+function renderMachinesTable() {
+  const tbody = document.getElementById("machines-table-body");
+  const countLabel = document.getElementById("machines-count-label");
+  if (!tbody) return;
+
+  const catFilter = document.getElementById("machine-filter-category")?.value || "all";
+  const licFilter = document.getElementById("machine-filter-license")?.value || "all";
+  const startDate = document.getElementById("machine-filter-start-date")?.value || "";
+  const endDate = document.getElementById("machine-filter-end-date")?.value || "";
+
+  const machines = filterMachinesData(
+    state.machines,
+    catFilter,
+    licFilter,
+    startDate,
+    endDate,
+    state.machinesFilters.search
+  );
 
   if (countLabel) countLabel.innerText = machines.length;
 
@@ -1142,7 +1192,6 @@ function renderMachinesTable() {
   }
 
   const rowsHtml = machines.map(m => {
-    // Mask Windows Key
     const winKeyDisplay = m.Windows_Key && m.Windows_Key.trim()
       ? `<span class="license-key-tag" id="key-win-${escapeHtml(m.Machine_ID)}">
            <span class="key-text">${maskKey(m.Windows_Key)}</span>
@@ -1152,7 +1201,6 @@ function renderMachinesTable() {
          </span>`
       : `<span style="color: var(--text-muted); font-size: 13px;">—</span>`;
 
-    // Mask Office Key
     const offKeyDisplay = m.Office_Key && m.Office_Key.trim()
       ? `<span class="license-key-tag" id="key-off-${escapeHtml(m.Machine_ID)}">
            <span class="key-text">${maskKey(m.Office_Key)}</span>
@@ -1162,6 +1210,9 @@ function renderMachinesTable() {
          </span>`
       : `<span style="color: var(--text-muted); font-size: 13px;">—</span>`;
 
+    const unitPriceVal = Number(m.Unit_Price) || 0;
+    const priceText = unitPriceVal > 0 ? formatLkr(unitPriceVal) : '<span style="color: var(--text-muted);">—</span>';
+
     return `
       <tr>
         <td style="font-weight: 700; color: var(--primary); font-family: monospace; font-size: 13px;">
@@ -1169,7 +1220,7 @@ function renderMachinesTable() {
         </td>
         <td>
           <div style="font-weight: 600; color: var(--text-primary);">${escapeHtml(m.Machine_Name)}</div>
-          <div style="font-size: 11.5px; color: var(--text-muted);">${escapeHtml(m.Brand || '')} ${escapeHtml(m.Model_Number || '')}</div>
+          <div style="font-size: 11.5px; color: var(--text-muted);">${escapeHtml(m.Category || '')} ${m.Brand ? '• ' + escapeHtml(m.Brand) : ''} ${escapeHtml(m.Model_Number || '')}</div>
         </td>
         <td style="font-family: monospace; font-size: 13px; font-weight: 600;">
           ${escapeHtml(m.Serial_Number)}
@@ -1177,8 +1228,8 @@ function renderMachinesTable() {
         <td style="font-size: 13px; color: var(--text-primary);">
           ${escapeHtml(m.Customer_Location)}
         </td>
-        <td>
-          <span class="badge-pending" style="font-size: 11px;">${escapeHtml(m.Category || 'Other')}</span>
+        <td style="white-space: nowrap; font-size: 12.5px; font-weight: 600;">
+          ${priceText}
         </td>
         <td>
           ${winKeyDisplay}
@@ -1209,19 +1260,6 @@ function resetMachineDateFilter() {
   if (startEl) startEl.value = "";
   if (endEl) endEl.value = "";
   renderMachinesTable();
-}
-
-function exportMachinesFiltered(format) {
-  const startDate = document.getElementById("machine-filter-start-date")?.value || null;
-  const endDate = document.getElementById("machine-filter-end-date")?.value || null;
-
-  if (format === "excel") {
-    sendToStreamlit("export_machines_excel", { start_date: startDate, end_date: endDate });
-    showToast("Generating filtered machines Excel export...", "info");
-  } else {
-    sendToStreamlit("export_machines_pdf", { start_date: startDate, end_date: endDate });
-    showToast("Generating filtered machines PDF report...", "info");
-  }
 }
 
 // License Key Masking & Copy Helper
@@ -1256,12 +1294,598 @@ function copyLicenseKey(keyText, btnEl) {
 }
 
 // =========================================================================
-// TAB 4: REPORTS & EXPORT CENTER
+// TAB 4: SALES & INVOICING (A/R INVOICE BILLING)
 // =========================================================================
+
+function filterSalesData(salesInput, startDate, endDate, searchQuery) {
+  let sales = [...(salesInput || [])];
+
+  if (startDate) {
+    sales = sales.filter(s => s.Invoice_Date && s.Invoice_Date >= startDate);
+  }
+  if (endDate) {
+    sales = sales.filter(s => s.Invoice_Date && s.Invoice_Date <= endDate);
+  }
+
+  const q = (searchQuery || "").toLowerCase().trim();
+  if (q) {
+    sales = sales.filter(s =>
+      (s.Bill_Number || "").toLowerCase().includes(q) ||
+      (s.Customer_Name || "").toLowerCase().includes(q) ||
+      (s.Customer_Contact || "").toLowerCase().includes(q) ||
+      (s.Items_Summary || "").toLowerCase().includes(q) ||
+      (s.Items_JSON || "").toLowerCase().includes(q)
+    );
+  }
+  return sales;
+}
+
+function renderSalesTable() {
+  const tbody = document.getElementById("sales-table-body");
+  const countLabel = document.getElementById("sales-count-label");
+  if (!tbody) return;
+
+  const allSales = state.sales || [];
+  let totalRevenue = 0;
+  let totalUnits = 0;
+  allSales.forEach(s => {
+    totalRevenue += Number(s.Total_Amount) || 0;
+    const items = s.items || [];
+    if (items.length > 0) {
+      items.forEach(it => { totalUnits += Number(it.quantity) || 1; });
+    } else {
+      totalUnits += Number(s.Item_Count) || 0;
+    }
+  });
+
+  const metricCount = document.getElementById("sales-metric-count");
+  const metricRev = document.getElementById("sales-metric-revenue");
+  const metricItems = document.getElementById("sales-metric-items");
+  const metricLatest = document.getElementById("sales-metric-latest-bill");
+  if (metricCount) metricCount.innerText = allSales.length;
+  if (metricRev) metricRev.innerText = formatLkr(totalRevenue);
+  if (metricItems) metricItems.innerText = totalUnits;
+  if (metricLatest) metricLatest.innerText = allSales.length > 0 ? `#${allSales[0].Bill_Number}` : "—";
+
+  const searchQ = document.getElementById("sales-filter-search")?.value || "";
+  const startD = document.getElementById("sales-filter-start-date")?.value || "";
+  const endD = document.getElementById("sales-filter-end-date")?.value || "";
+
+  const sales = filterSalesData(allSales, startD, endD, searchQ);
+  if (countLabel) countLabel.innerText = sales.length;
+
+  if (sales.length === 0) {
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="7" style="text-align: center; padding: 40px; color: var(--text-muted); font-size: 14px;">
+          No sales invoices recorded yet. Click "+ Create Sales Invoice" to issue your first bill.
+        </td>
+      </tr>`;
+    notifyFrameHeight();
+    return;
+  }
+
+  tbody.innerHTML = sales.map(s => {
+    const items = s.items || [];
+    const totalQty = items.reduce((acc, it) => acc + (Number(it.quantity) || 1), 0) || (s.Item_Count || 0);
+    return `
+      <tr>
+        <td style="font-weight: 700; color: var(--primary); font-family: monospace; font-size: 13.5px;">
+          #${escapeHtml(s.Bill_Number)}
+        </td>
+        <td style="white-space: nowrap; font-size: 12.5px;">
+          <div>${escapeHtml(s.Invoice_Date || '—')}</div>
+          <div style="font-size: 11px; color: var(--text-muted);">${escapeHtml(s.Invoice_Time || '')}</div>
+        </td>
+        <td>
+          <div style="font-weight: 600; color: var(--text-primary);">${escapeHtml(s.Customer_Name)}</div>
+          ${s.Customer_Contact ? `<div style="font-size: 11.5px; color: var(--text-muted);">${escapeHtml(s.Customer_Contact)}</div>` : ''}
+        </td>
+        <td style="font-size: 12.5px; max-width: 300px; white-space: normal; line-height: 1.4;">
+          ${escapeHtml(s.Items_Summary || '—')}
+        </td>
+        <td style="font-weight: 600; text-align: center;">
+          ${totalQty}
+        </td>
+        <td style="font-weight: 700; color: var(--text-primary); white-space: nowrap; font-variant-numeric: tabular-nums;">
+          ${formatLkr(s.Total_Amount)}
+        </td>
+        <td style="text-align: right; white-space: nowrap;">
+          <div style="display: inline-flex; gap: 6px;">
+            <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openInvoiceViewerModal('${escapeHtml(s.Bill_Number)}')">Invoice</button>
+            <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="createClaimFromBill('${escapeHtml(s.Bill_Number)}')">+ Claim</button>
+            <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openEditSaleModal('${escapeHtml(s.Bill_Number)}')">Edit</button>
+            <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px; color: var(--danger);" onclick="deleteSale('${escapeHtml(s.Bill_Number)}')">Delete</button>
+          </div>
+        </td>
+      </tr>`;
+  }).join("");
+
+  notifyFrameHeight();
+}
+
+function resetSalesFilters() {
+  const s = document.getElementById("sales-filter-search");
+  const sd = document.getElementById("sales-filter-start-date");
+  const ed = document.getElementById("sales-filter-end-date");
+  if (s) s.value = "";
+  if (sd) sd.value = "";
+  if (ed) ed.value = "";
+  renderSalesTable();
+}
+
+function nextBillNumberPreview() {
+  let maxNum = 2085;
+  (state.sales || []).forEach(s => {
+    const m = String(s.Bill_Number || "").match(/(\d+)$/);
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (n > maxNum) maxNum = n;
+    }
+  });
+  return String(maxNum + 1);
+}
+
+function populateCustomersDatalist() {
+  const dl = document.getElementById("sale-customers-datalist");
+  if (!dl) return;
+  const set = new Set();
+  (state.sales || []).forEach(s => { if (s.Customer_Name) set.add(s.Customer_Name.trim()); });
+  (state.machines || []).forEach(m => { if (m.Customer_Location) set.add(m.Customer_Location.trim()); });
+  (state.claims || []).forEach(c => { if (c.Customer_Name) set.add(c.Customer_Name.trim()); });
+  dl.innerHTML = Array.from(set).map(name => `<option value="${escapeHtml(name)}">`).join("");
+}
+
+function openAddSaleModal() {
+  const modal = document.getElementById("sale-modal");
+  const title = document.getElementById("sale-modal-title");
+  const isEdit = document.getElementById("form-sale-is-edit");
+  const billInput = document.getElementById("form-sale-bill-number");
+
+  if (title) title.innerText = "Create Sales Invoice (A/R Invoice)";
+  if (isEdit) isEdit.value = "false";
+  if (billInput) billInput.value = nextBillNumberPreview();
+
+  const now = new Date();
+  document.getElementById("form-sale-date").value = now.toISOString().substring(0, 10);
+  let hours = now.getHours();
+  const mins = String(now.getMinutes()).padStart(2, "0");
+  const ampm = hours >= 12 ? "PM" : "AM";
+  hours = hours % 12 || 12;
+  document.getElementById("form-sale-time").value = `${hours}:${mins}${ampm}`;
+
+  document.getElementById("form-sale-customer-name").value = "";
+  document.getElementById("form-sale-customer-contact").value = "";
+  document.getElementById("form-sale-notes").value = "";
+
+  populateCustomersDatalist();
+
+  const tbody = document.getElementById("sale-items-tbody");
+  if (tbody) tbody.innerHTML = "";
+  addSaleItemRow();
+  recalculateSaleTotals();
+
+  if (modal) modal.classList.add("show");
+  notifyFrameHeight();
+}
+
+function openEditSaleModal(billNumber) {
+  const sale = (state.sales || []).find(s => String(s.Bill_Number) === String(billNumber));
+  if (!sale) return;
+
+  const modal = document.getElementById("sale-modal");
+  const title = document.getElementById("sale-modal-title");
+  const isEdit = document.getElementById("form-sale-is-edit");
+
+  if (title) title.innerText = `Edit Sales Invoice (#${billNumber})`;
+  if (isEdit) isEdit.value = "true";
+  document.getElementById("form-sale-bill-number").value = sale.Bill_Number || "";
+  document.getElementById("form-sale-date").value = sale.Invoice_Date || "";
+  document.getElementById("form-sale-time").value = sale.Invoice_Time || "";
+  document.getElementById("form-sale-customer-name").value = sale.Customer_Name || "";
+  document.getElementById("form-sale-customer-contact").value = sale.Customer_Contact || "";
+  document.getElementById("form-sale-notes").value = sale.Notes || "";
+
+  populateCustomersDatalist();
+
+  const tbody = document.getElementById("sale-items-tbody");
+  if (tbody) tbody.innerHTML = "";
+  const items = sale.items || [];
+  if (items.length === 0) {
+    addSaleItemRow();
+  } else {
+    items.forEach(it => addSaleItemRow(it));
+  }
+  recalculateSaleTotals();
+
+  closeInvoiceViewerModal();
+  if (modal) modal.classList.add("show");
+  notifyFrameHeight();
+}
+
+function closeSaleModal() {
+  const modal = document.getElementById("sale-modal");
+  if (modal) modal.classList.remove("show");
+  notifyFrameHeight();
+}
+
+function addSaleItemRow(existingItem = null) {
+  const tbody = document.getElementById("sale-items-tbody");
+  if (!tbody) return;
+
+  const rowIdx = tbody.children.length + 1;
+  const machinesOpts = (state.machines || []).map(m => {
+    const selected = existingItem && existingItem.machine_id === m.Machine_ID ? "selected" : "";
+    const priceLabel = Number(m.Unit_Price) > 0 ? ` — ${formatLkr(m.Unit_Price)}` : "";
+    return `<option value="${escapeHtml(m.Machine_ID)}" ${selected}>${escapeHtml(m.Machine_Name)} (${escapeHtml(m.Serial_Number)})${priceLabel}</option>`;
+  }).join("");
+
+  const tr = document.createElement("tr");
+  tr.className = "sale-item-row";
+  tr.innerHTML = `
+    <td class="sale-row-num" style="font-weight: 600; text-align: center;">${rowIdx}</td>
+    <td>
+      <select class="form-control sale-item-machine-select" onchange="onSelectProductForSaleRow(this)">
+        <option value="">— Custom / Select Product —</option>
+        ${machinesOpts}
+      </select>
+    </td>
+    <td><input type="text" class="form-control sale-item-no" placeholder="MOB03047" value="${escapeHtml(existingItem ? existingItem.item_no : '')}"></td>
+    <td><input type="text" class="form-control sale-item-desc" placeholder="Product description" required value="${escapeHtml(existingItem ? existingItem.description : '')}"></td>
+    <td><input type="text" class="form-control sale-item-serial" placeholder="Serial Number" value="${escapeHtml(existingItem ? existingItem.serial_number : '')}"></td>
+    <td><input type="number" min="1" step="1" class="form-control sale-item-qty" value="${existingItem ? (existingItem.quantity || 1) : 1}" oninput="onSaleQtyOrPriceChange(this, true)" required></td>
+    <td><input type="number" min="0" step="0.01" class="form-control sale-item-price" value="${existingItem ? (existingItem.price || 0) : 0}" oninput="onSaleQtyOrPriceChange(this, false)" required></td>
+    <td><input type="number" min="1" step="1" class="form-control sale-item-uom" value="${existingItem ? (existingItem.qty_uom || existingItem.quantity || 1) : 1}"></td>
+    <td class="sale-item-total" style="text-align: right; font-weight: 700; font-variant-numeric: tabular-nums;">LKR 0.00</td>
+    <td style="text-align: center;">
+      <button type="button" class="btn-secondary" style="padding: 4px 7px; color: var(--danger); font-size: 12px;" onclick="removeSaleItemRow(this)" title="Remove Row">&times;</button>
+    </td>
+  `;
+  tbody.appendChild(tr);
+  recalculateSaleTotals();
+}
+
+function removeSaleItemRow(btn) {
+  const tbody = document.getElementById("sale-items-tbody");
+  if (!tbody) return;
+  if (tbody.children.length <= 1) {
+    showToast("Invoice must have at least one product row.", "error");
+    return;
+  }
+  const tr = btn.closest("tr");
+  if (tr) tr.remove();
+  recalculateSaleTotals();
+}
+
+function onSelectProductForSaleRow(selectEl) {
+  const macId = selectEl.value;
+  const tr = selectEl.closest("tr");
+  if (!tr || !macId) return;
+
+  const machine = (state.machines || []).find(m => m.Machine_ID === macId);
+  if (!machine) return;
+
+  tr.querySelector(".sale-item-no").value = machine.Model_Number || machine.Machine_ID || "";
+  tr.querySelector(".sale-item-desc").value = machine.Brand ? `${machine.Brand} ${machine.Machine_Name}` : machine.Machine_Name;
+  tr.querySelector(".sale-item-serial").value = machine.Serial_Number || "";
+
+  const unitPrice = Number(machine.Unit_Price) || 0;
+  tr.querySelector(".sale-item-price").value = unitPrice;
+  recalculateSaleTotals();
+}
+
+function onSaleQtyOrPriceChange(inputEl, syncUom) {
+  const tr = inputEl.closest("tr");
+  if (tr && syncUom) {
+    const uomInput = tr.querySelector(".sale-item-uom");
+    if (uomInput) uomInput.value = inputEl.value || 1;
+  }
+  recalculateSaleTotals();
+}
+
+function recalculateSaleTotals() {
+  const rows = document.querySelectorAll("#sale-items-tbody tr.sale-item-row");
+  let grandTotal = 0;
+
+  rows.forEach((tr, idx) => {
+    const numCell = tr.querySelector(".sale-row-num");
+    if (numCell) numCell.innerText = idx + 1;
+
+    const qty = Number(tr.querySelector(".sale-item-qty")?.value) || 0;
+    const price = Number(tr.querySelector(".sale-item-price")?.value) || 0;
+    const lineTotal = qty * price;
+    grandTotal += lineTotal;
+
+    const totalCell = tr.querySelector(".sale-item-total");
+    if (totalCell) totalCell.innerText = formatLkr(lineTotal);
+  });
+
+  const grandEl = document.getElementById("form-sale-grand-total");
+  if (grandEl) grandEl.innerText = formatLkr(grandTotal);
+}
+
+function handleSaleFormSubmit(e) {
+  e.preventDefault();
+
+  const isEdit = document.getElementById("form-sale-is-edit")?.value === "true";
+  const billNo = document.getElementById("form-sale-bill-number")?.value.trim();
+  const invDate = document.getElementById("form-sale-date")?.value;
+  const invTime = document.getElementById("form-sale-time")?.value.trim();
+  const custName = document.getElementById("form-sale-customer-name")?.value.trim();
+  const custContact = document.getElementById("form-sale-customer-contact")?.value.trim();
+  const notes = document.getElementById("form-sale-notes")?.value.trim();
+
+  if (!custName || !invDate) {
+    showToast("Customer Name and Invoice Date are required.", "error");
+    return;
+  }
+
+  const items = [];
+  document.querySelectorAll("#sale-items-tbody tr.sale-item-row").forEach(tr => {
+    const macId = tr.querySelector(".sale-item-machine-select")?.value || "";
+    const itemNo = tr.querySelector(".sale-item-no")?.value.trim() || "";
+    const desc = tr.querySelector(".sale-item-desc")?.value.trim() || "";
+    const serial = tr.querySelector(".sale-item-serial")?.value.trim() || "";
+    const qty = Number(tr.querySelector(".sale-item-qty")?.value) || 1;
+    const price = Number(tr.querySelector(".sale-item-price")?.value) || 0;
+    const qtyUom = Number(tr.querySelector(".sale-item-uom")?.value) || qty;
+
+    if (desc) {
+      items.push({
+        machine_id: macId,
+        item_no: itemNo,
+        description: desc,
+        serial_number: serial,
+        quantity: qty,
+        price: price,
+        qty_uom: qtyUom
+      });
+    }
+  });
+
+  if (items.length === 0) {
+    showToast("Please add at least one product with a description.", "error");
+    return;
+  }
+
+  const payload = {
+    Bill_Number: billNo,
+    Invoice_Date: invDate,
+    Invoice_Time: invTime,
+    Customer_Name: custName,
+    Customer_Contact: custContact,
+    Notes: notes,
+    items: items
+  };
+
+  sendToStreamlit(isEdit ? "update_sale" : "add_sale", payload);
+  closeSaleModal();
+  showToast("Saving sales invoice to Google Drive...", "info");
+}
+
+function deleteSale(billNumber) {
+  if (confirm(`Are you sure you want to delete Sales Invoice #${billNumber}?`)) {
+    sendToStreamlit("delete_sale", { Bill_Number: billNumber });
+    showToast(`Deleting Invoice #${billNumber}...`, "info");
+  }
+}
+
+function formatInvoiceDateShort(isoDate) {
+  if (!isoDate) return "";
+  const parts = String(isoDate).split("-");
+  if (parts.length === 3) {
+    return `${parts[1]}/${parts[2]}/${parts[0].slice(-2)}`;
+  }
+  return isoDate;
+}
+
+function openInvoiceViewerModal(billNumber) {
+  const sale = (state.sales || []).find(s => String(s.Bill_Number) === String(billNumber));
+  if (!sale) {
+    showToast(`Invoice #${billNumber} not found.`, "error");
+    return;
+  }
+
+  const modal = document.getElementById("invoice-viewer-modal");
+  const body = document.getElementById("invoice-viewer-body");
+  const claimBtn = document.getElementById("btn-create-claim-from-invoice");
+  if (claimBtn) {
+    claimBtn.onclick = () => {
+      closeInvoiceViewerModal();
+      createClaimFromBill(billNumber);
+    };
+  }
+
+  const items = sale.items || [];
+  let itemRowsHtml = "";
+  items.forEach((it, idx) => {
+    itemRowsHtml += `
+      <tr>
+        <td style="text-align: center;">${idx + 1}</td>
+        <td>${escapeHtml(it.item_no || '')}</td>
+        <td>${escapeHtml(it.description || '')}</td>
+        <td style="text-align: right;">${escapeHtml(it.quantity || 1)}</td>
+        <td style="text-align: right;">${formatLkr(it.price || 0)}</td>
+        <td style="text-align: right;">${escapeHtml(it.qty_uom || it.quantity || 1)}</td>
+        <td style="text-align: right; font-weight: 600;">${formatLkr(it.total || 0)}</td>
+      </tr>`;
+    if (it.serial_number && it.serial_number.trim()) {
+      itemRowsHtml += `
+        <tr>
+          <td></td>
+          <td colspan="6" style="font-size: 12px; color: #1F2937;">Serial Numbers:${escapeHtml(it.serial_number)}</td>
+        </tr>`;
+    }
+  });
+
+  if (body) {
+    body.innerHTML = `
+      <div class="ar-invoice-sheet">
+        <!-- Company Logo Top Right -->
+        <div class="ar-invoice-top">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <div style="text-align: right; line-height: 1.05;">
+              <div style="font-size: 28px; font-weight: 900; letter-spacing: 1px; color: #F59E0B; -webkit-text-stroke: 0.6px #B45309;">KMN IT</div>
+              <div style="font-size: 16px; font-weight: 800; letter-spacing: 0.5px; color: #4B5563;">SOLUTIONS</div>
+            </div>
+            <div style="background: #F59E0B; color: #FFFFFF; font-weight: 900; font-size: 11px; padding: 6px 4px; writing-mode: vertical-rl; text-orientation: upright; border-radius: 3px;">KMN</div>
+            <div style="background: #6B7280; color: #FFFFFF; width: 42px; height: 42px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 24px;">T</div>
+          </div>
+        </div>
+
+        <!-- Customer & Date/Time Header -->
+        <div class="ar-invoice-meta-row">
+          <div>
+            <span style="margin-right: 28px; color: #374151;">To</span>
+            <strong style="font-size: 14px; color: #111827;">${escapeHtml(sale.Customer_Name)}</strong>
+            ${sale.Customer_Contact ? `<div style="margin-left: 44px; font-size: 12px; color: #4B5563;">${escapeHtml(sale.Customer_Contact)}</div>` : ''}
+          </div>
+          <div style="min-width: 160px;">
+            <div style="display: flex; justify-content: space-between;"><span>Date</span><span>${escapeHtml(formatInvoiceDateShort(sale.Invoice_Date))}</span></div>
+            <div style="display: flex; justify-content: space-between; margin-top: 3px;"><span>Time</span><span>${escapeHtml(sale.Invoice_Time || '')}</span></div>
+          </div>
+        </div>
+
+        <!-- A/R Invoice Title Bar -->
+        <div class="ar-invoice-title-bar">
+          <div>A/R Invoice</div>
+          <div style="text-align: center;">${escapeHtml(sale.Bill_Number)}</div>
+          <div style="text-align: right;">Original</div>
+        </div>
+
+        <!-- Product Line Items Table -->
+        <table class="ar-invoice-table">
+          <thead>
+            <tr>
+              <th style="width: 30px;">#</th>
+              <th>Item No.</th>
+              <th>Description</th>
+              <th style="text-align: right;">Quantity</th>
+              <th style="text-align: right;">Price</th>
+              <th style="text-align: right;">Qty(Invy UoM)</th>
+              <th style="text-align: right;">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${itemRowsHtml}
+          </tbody>
+        </table>
+
+        <!-- Grand Total Box -->
+        <div class="ar-invoice-total-row">
+          <span>Total</span>
+          <div class="ar-invoice-total-box">${formatLkr(sale.Total_Amount)}</div>
+        </div>
+
+        <!-- Terms and Conditions (Sample Page 1) -->
+        <div class="ar-invoice-terms">
+          <div>Terms and Conditions:</div>
+          <ol>
+            <li>Any product purchased shall only be repaired or replaced strictly subject to the following terms and conditions.</li>
+            <li>In the event of a request for repair or replacement, the product shall be subjected to an inspection by the Manufacturer/Supplier who shall after such inspection decide whether a product is liable to be repaired or replaced as per the Terms and Conditions of Warranty. The Customer may hand over the product to the Manufacturer/Supplier by him/herself or through KMN IT Solutions.</li>
+            <li>If the warranty sticker is removed or tampered warranty will be void.</li>
+            <li>Free items or any upgrades doesn't cover under the warranty unless mentioned in the invoice.</li>
+            <li>For battery &amp; adapter warranty is valid for 350 Days.</li>
+            <li>A product will only be repaired or replaced by the Manufacturer/Supplier strictly subject to the Terms and Conditions of Warranty of the Manufacturer/Supplier which the Customer after having read over and understood accepts by signing below.</li>
+            <li>The decision as to whether a product will be repaired or replaced will be solely taken by the Manufacturer/Supplier, who in such event will repair or replace the product.</li>
+            <li>Any request for repair or replacement shall be strictly subject to the Customer presenting the Original of the Warranty Card issued at the time of sale and will only be available for the original purchaser named in the Invoice.</li>
+            <li>No request for repair or replacement for warranty will be entertained unless the Invoice is fully paid.</li>
+            <li>Subject to the above, the Customer agrees that KMN IT Solutions shall not be liable to repair or replace any product purchased.</li>
+            <li>In any event, if no policy of repair or replacement is available from the Manufacturer/Supplier for a product purchased, the Customer agrees that KMN IT Solutions shall not be liable to repair or replace any product purchased.</li>
+          </ol>
+          <p style="margin: 6px 0 0 0;">
+            I, being the Customer named in the Invoice hereby state that I have read over and understood the terms and conditions set out above and agree to purchase the product(s) subject to the same. I also hereby accept the good(s) set out in the Invoice above being satisfied of its condition.
+          </p>
+        </div>
+
+        <!-- Customer Signature -->
+        <div class="ar-invoice-signature">
+          <span>Signature:</span>
+          <span class="ar-invoice-sig-line"></span>
+        </div>
+
+        <!-- Footer Brand & Contact -->
+        <div class="ar-invoice-footer">
+          <div style="font-size: 20px; font-weight: 700; color: #6B7280; letter-spacing: 0.5px;">SOLUTION SIMPLIFIED</div>
+          <div style="display: flex; justify-content: space-between; font-size: 10px; font-weight: 700; color: #374151; flex-wrap: wrap; gap: 8px;">
+            <span>📍 NO. 211, PUTTALAM ROAD, CHILAW</span>
+            <span>✉️ INFO@KMNITSOLUTIONS@GMAIL.COM</span>
+            <span>📞 070 6116116 / 070 2233322</span>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  if (modal) modal.classList.add("show");
+  notifyFrameHeight();
+}
+
+function closeInvoiceViewerModal() {
+  const modal = document.getElementById("invoice-viewer-modal");
+  if (modal) modal.classList.remove("show");
+  notifyFrameHeight();
+}
+
+function createClaimFromBill(billNumber) {
+  switchTab("claims");
+  openAddClaimModal();
+  const billInput = document.getElementById("form-claim-bill-number");
+  if (billInput) {
+    billInput.value = billNumber;
+    lookupBillForClaim(true);
+  }
+}
+
+// =========================================================================
+// TAB 5: REPORTS & EXPORT CENTER (EXCLUSIVE EXPORT HUB)
+// =========================================================================
+
+function onReportDatasetChange() {
+  const dataset = document.getElementById("report-dataset-select")?.value || "claims";
+  const claimsGrp = document.getElementById("report-filter-claims-group");
+  const machinesGrp = document.getElementById("report-filter-machines-group");
+
+  if (claimsGrp) claimsGrp.style.display = dataset === "claims" ? "block" : "none";
+  if (machinesGrp) machinesGrp.style.display = dataset === "machines" ? "block" : "none";
+
+  renderReportsView();
+}
+
+function resetReportFilters() {
+  const sd = document.getElementById("report-export-start-date");
+  const ed = document.getElementById("report-export-end-date");
+  const st = document.getElementById("report-filter-claim-status");
+  const cat = document.getElementById("report-filter-machine-category");
+  const q = document.getElementById("report-filter-search");
+  if (sd) sd.value = "";
+  if (ed) ed.value = "";
+  if (st) st.value = "all";
+  if (cat) cat.value = "all";
+  if (q) q.value = "";
+  renderReportsView();
+}
+
+function getFilteredReportRows() {
+  const dataset = document.getElementById("report-dataset-select")?.value || "claims";
+  const startDate = document.getElementById("report-export-start-date")?.value || "";
+  const endDate = document.getElementById("report-export-end-date")?.value || "";
+  const statusFilter = document.getElementById("report-filter-claim-status")?.value || "all";
+  const catFilter = document.getElementById("report-filter-machine-category")?.value || "all";
+  const searchQ = document.getElementById("report-filter-search")?.value || "";
+
+  if (dataset === "claims") {
+    return { dataset, rows: filterClaimsData(state.claims, statusFilter, startDate, endDate, searchQ) };
+  }
+  if (dataset === "machines") {
+    return { dataset, rows: filterMachinesData(state.machines, catFilter, "all", startDate, endDate, searchQ) };
+  }
+  return { dataset, rows: filterSalesData(state.sales, startDate, endDate, searchQ) };
+}
 
 function renderReportsView() {
   const claims = state.claims || [];
   const machines = state.machines || [];
+  const sales = state.sales || [];
 
   const totalClaims = claims.length;
   const overdueCount = claims.filter(c => c.is_overdue).length;
@@ -1273,10 +1897,119 @@ function renderReportsView() {
     if (m.Office_Key && m.Office_Key.trim()) totalKeys++;
   });
 
+  const { dataset, rows } = getFilteredReportRows();
+
+  animateCountUp("report-metric-matching", rows.length);
   animateCountUp("report-metric-total-claims", totalClaims);
   animateCountUp("report-metric-overdue", overdueCount);
   animateCountUp("report-metric-total-mac", totalMachines);
-  animateCountUp("report-metric-total-keys", totalKeys);
+
+  const subEl = document.getElementById("report-metric-matching-sub");
+  if (subEl) {
+    subEl.innerText = dataset === "claims" ? "Matching claims" : (dataset === "machines" ? "Matching machines" : "Matching invoices");
+  }
+  const keysEl = document.getElementById("report-metric-total-keys");
+  if (keysEl) {
+    keysEl.innerText = `${totalKeys} keys • ${sales.length} invoices`;
+  }
+
+  // Render Live Preview Table
+  const titleEl = document.getElementById("report-preview-title");
+  const countBadge = document.getElementById("report-preview-count");
+  const thead = document.getElementById("report-preview-thead");
+  const tbody = document.getElementById("report-preview-tbody");
+  if (!thead || !tbody) return;
+
+  if (countBadge) countBadge.innerText = `${rows.length} record${rows.length === 1 ? '' : 's'}`;
+
+  if (dataset === "claims") {
+    if (titleEl) titleEl.innerText = "Filtered Report Results — Warranty Claims";
+    thead.innerHTML = `
+      <tr>
+        <th>Claim ID</th>
+        <th>Bill #</th>
+        <th>Customer</th>
+        <th>Machine &amp; Serial #</th>
+        <th>Claim Date</th>
+        <th>Courier Tracking</th>
+        <th>Handover Date</th>
+        <th>Status / SLA</th>
+      </tr>`;
+
+    if (rows.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 30px; color: var(--text-muted);">No warranty claims match the selected filters.</td></tr>`;
+    } else {
+      tbody.innerHTML = rows.map(c => `
+        <tr class="${c.is_overdue ? 'row-overdue' : ''}">
+          <td style="font-weight: 700; font-family: monospace; color: var(--primary);">${escapeHtml(c.Claim_ID)}</td>
+          <td>${escapeHtml(c.Bill_Number || '—')}</td>
+          <td>${escapeHtml(c.Customer_Name)}</td>
+          <td>${escapeHtml(c.Machine_Name)} <span style="color: var(--text-muted); font-size: 11.5px;">(${escapeHtml(c.Serial_Number)})</span></td>
+          <td>${escapeHtml(c.Claim_Date || '—')}</td>
+          <td>${escapeHtml(c.Courier_Tracking_ID || c.Courier_Details || '—')}${c.Courier_Send_Date ? ` (${escapeHtml(c.Courier_Send_Date)})` : ''}</td>
+          <td>${escapeHtml(c.Handover_Date || '—')}</td>
+          <td><strong>${escapeHtml(c.Claim_Status)}</strong> <span style="font-size: 11px; color: var(--text-muted);">(${escapeHtml(c.countdown_text || '')})</span></td>
+        </tr>`).join("");
+    }
+  } else if (dataset === "machines") {
+    if (titleEl) titleEl.innerText = "Filtered Report Results — Machines & License Keys";
+    thead.innerHTML = `
+      <tr>
+        <th>Machine ID</th>
+        <th>Machine Name</th>
+        <th>Serial Number</th>
+        <th>Customer / Location</th>
+        <th>Unit Price</th>
+        <th>Windows Key</th>
+        <th>Office Key</th>
+        <th>Purchase Date</th>
+      </tr>`;
+
+    if (rows.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 30px; color: var(--text-muted);">No machines match the selected filters.</td></tr>`;
+    } else {
+      tbody.innerHTML = rows.map(m => `
+        <tr>
+          <td style="font-weight: 700; font-family: monospace; color: var(--primary);">${escapeHtml(m.Machine_ID)}</td>
+          <td>${escapeHtml(m.Machine_Name)}</td>
+          <td style="font-family: monospace;">${escapeHtml(m.Serial_Number)}</td>
+          <td>${escapeHtml(m.Customer_Location)}</td>
+          <td>${Number(m.Unit_Price) > 0 ? formatLkr(m.Unit_Price) : '—'}</td>
+          <td style="font-family: monospace; font-size: 12px;">${escapeHtml(m.Windows_Key || '—')}</td>
+          <td style="font-family: monospace; font-size: 12px;">${escapeHtml(m.Office_Key || '—')}</td>
+          <td>${escapeHtml(m.Purchase_Date || '—')}</td>
+        </tr>`).join("");
+    }
+  } else {
+    if (titleEl) titleEl.innerText = "Filtered Report Results — Sales & Billing Invoices";
+    thead.innerHTML = `
+      <tr>
+        <th>Bill #</th>
+        <th>Invoice Date</th>
+        <th>Time</th>
+        <th>Customer Name</th>
+        <th>Products &amp; Serials</th>
+        <th>Items</th>
+        <th>Total Amount</th>
+      </tr>`;
+
+    if (rows.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 30px; color: var(--text-muted);">No sales invoices match the selected filters.</td></tr>`;
+    } else {
+      tbody.innerHTML = rows.map(s => `
+        <tr>
+          <td style="font-weight: 700; font-family: monospace; color: var(--primary);">#${escapeHtml(s.Bill_Number)}</td>
+          <td>${escapeHtml(s.Invoice_Date || '—')}</td>
+          <td>${escapeHtml(s.Invoice_Time || '—')}</td>
+          <td>${escapeHtml(s.Customer_Name)}</td>
+          <td>${escapeHtml(s.Items_Summary || '—')}</td>
+          <td>${escapeHtml(s.Item_Count || (s.items || []).length)}</td>
+          <td style="font-weight: 700;">${formatLkr(s.Total_Amount)}</td>
+        </tr>`).join("");
+    }
+  }
+
+  notifyFrameHeight();
 }
 
 function setReportDatePreset(preset) {
@@ -1303,62 +2036,269 @@ function setReportDatePreset(preset) {
     startEl.value = janFirst;
     endEl.value = todayIso;
   }
+
+  renderReportsView();
 }
 
 function triggerReportExport(format) {
   const dataset = document.getElementById("report-dataset-select")?.value || "claims";
   const startDate = document.getElementById("report-export-start-date")?.value || null;
   const endDate = document.getElementById("report-export-end-date")?.value || null;
+  const statusFilter = document.getElementById("report-filter-claim-status")?.value || "all";
+  const catFilter = document.getElementById("report-filter-machine-category")?.value || "all";
+  const searchQ = document.getElementById("report-filter-search")?.value || "";
 
   if (dataset === "claims") {
     sendToStreamlit(format === "excel" ? "export_claims_excel" : "export_claims_pdf", {
       start_date: startDate,
-      end_date: endDate
+      end_date: endDate,
+      status: statusFilter,
+      search: searchQ
     });
     showToast(`Generating filtered warranty claims ${format.toUpperCase()} export...`, "info");
   } else if (dataset === "machines") {
     sendToStreamlit(format === "excel" ? "export_machines_excel" : "export_machines_pdf", {
       start_date: startDate,
-      end_date: endDate
+      end_date: endDate,
+      category: catFilter,
+      search: searchQ
     });
     showToast(`Generating filtered machines & licenses ${format.toUpperCase()} export...`, "info");
   } else {
-    sendToStreamlit(format === "excel" ? "export_excel" : "export_pdf", {});
-    showToast(`Generating device inventory ${format.toUpperCase()} export...`, "info");
+    sendToStreamlit(format === "excel" ? "export_sales_excel" : "export_sales_pdf", {
+      start_date: startDate,
+      end_date: endDate,
+      search: searchQ
+    });
+    showToast(`Generating filtered sales invoices ${format.toUpperCase()} export...`, "info");
   }
 }
 
 // =========================================================================
-// CLAIM MODALS: ADD, EDIT, DETAILS
+// CLAIM MODALS: ADD, EDIT, DETAILS, BILL & MACHINE LINKING, 2-CHECK STATUS
 // =========================================================================
+
+function populateClaimModalLookups() {
+  const billsDl = document.getElementById("sales-bills-datalist");
+  if (billsDl) {
+    billsDl.innerHTML = (state.sales || []).map(s =>
+      `<option value="${escapeHtml(s.Bill_Number)}">${escapeHtml(s.Customer_Name)} — ${escapeHtml(s.Invoice_Date || '')} (${formatLkr(s.Total_Amount)})</option>`
+    ).join("");
+  }
+
+  const macSel = document.getElementById("form-claim-machine-lookup");
+  if (macSel) {
+    const opts = (state.machines || []).map(m =>
+      `<option value="${escapeHtml(m.Machine_ID)}">${escapeHtml(m.Machine_Name)} (S/N: ${escapeHtml(m.Serial_Number)})</option>`
+    ).join("");
+    macSel.innerHTML = `<option value="">— Quick-fill from Registered Machines —</option>${opts}`;
+  }
+}
+
+function applyRegisteredMachineToClaim() {
+  const macSel = document.getElementById("form-claim-machine-lookup");
+  if (!macSel || !macSel.value) return;
+
+  const m = (state.machines || []).find(item => item.Machine_ID === macSel.value);
+  if (!m) return;
+
+  document.getElementById("form-claim-machine-name").value = m.Machine_Name || "";
+  document.getElementById("form-claim-serial-number").value = m.Serial_Number || "";
+  document.getElementById("form-claim-windows-key").value = m.Windows_Key || "";
+  document.getElementById("form-claim-office-key").value = m.Office_Key || "";
+}
+
+function lookupMachineKeysBySerial() {
+  const serial = (document.getElementById("form-claim-serial-number")?.value || "").trim().toUpperCase();
+  if (!serial) return;
+  const m = (state.machines || []).find(item => (item.Serial_Number || "").trim().toUpperCase() === serial);
+  if (!m) return;
+
+  const winInput = document.getElementById("form-claim-windows-key");
+  const offInput = document.getElementById("form-claim-office-key");
+  const macNameInput = document.getElementById("form-claim-machine-name");
+  if (winInput && !winInput.value && m.Windows_Key) winInput.value = m.Windows_Key;
+  if (offInput && !offInput.value && m.Office_Key) offInput.value = m.Office_Key;
+  if (macNameInput && !macNameInput.value && m.Machine_Name) macNameInput.value = m.Machine_Name;
+}
+
+function lookupBillForClaim(showFeedback = false) {
+  const billNo = (document.getElementById("form-claim-bill-number")?.value || "").trim();
+  const preview = document.getElementById("claim-bill-lookup-preview");
+  if (!preview) return;
+
+  if (!billNo) {
+    preview.style.display = "none";
+    preview.innerHTML = "";
+    return;
+  }
+
+  const sale = (state.sales || []).find(s => String(s.Bill_Number || "").trim().toUpperCase() === billNo.toUpperCase());
+  if (!sale) {
+    if (showFeedback) {
+      preview.style.display = "block";
+      preview.innerHTML = `<div style="font-size: 12.5px; color: var(--text-muted);">No internal sales bill matching <strong>#${escapeHtml(billNo)}</strong>. You can still save this external Bill Number on the claim.</div>`;
+    } else {
+      preview.style.display = "none";
+    }
+    return;
+  }
+
+  // Auto-fill customer details if empty
+  const custNameEl = document.getElementById("form-claim-customer-name");
+  const custContEl = document.getElementById("form-claim-customer-contact");
+  if (custNameEl && !custNameEl.value.trim()) custNameEl.value = sale.Customer_Name || "";
+  if (custContEl && !custContEl.value.trim() && sale.Customer_Contact) custContEl.value = sale.Customer_Contact;
+
+  const items = sale.items || [];
+  if (items.length === 1) {
+    const it = items[0];
+    const macEl = document.getElementById("form-claim-machine-name");
+    const snEl = document.getElementById("form-claim-serial-number");
+    if (macEl && !macEl.value.trim()) macEl.value = it.description || "";
+    if (snEl && !snEl.value.trim() && it.serial_number) {
+      snEl.value = it.serial_number;
+      lookupMachineKeysBySerial();
+    }
+  }
+
+  const chipsHtml = items.map((it, idx) => `
+    <button type="button" class="sale-item-chip" onclick="selectSaleItemForClaim('${escapeHtml(sale.Bill_Number)}', ${idx})">
+      <span>Use: ${escapeHtml(it.description)}${it.serial_number ? ` (S/N: ${escapeHtml(it.serial_number)})` : ''}</span>
+    </button>
+  `).join("");
+
+  preview.style.display = "block";
+  preview.innerHTML = `
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+      <div>
+        <div style="font-size: 12px; font-weight: 700; color: var(--primary);">✓ Original Sale Traced: Bill #${escapeHtml(sale.Bill_Number)}</div>
+        <div style="font-size: 12px; color: var(--text-secondary);">Customer: <strong>${escapeHtml(sale.Customer_Name)}</strong> • Date: ${escapeHtml(sale.Invoice_Date || '')} • Total: ${formatLkr(sale.Total_Amount)}</div>
+      </div>
+      <button type="button" class="btn-secondary" style="padding: 3px 9px; font-size: 11.5px;" onclick="openInvoiceViewerModal('${escapeHtml(sale.Bill_Number)}')">View Original Bill</button>
+    </div>
+    ${items.length > 0 ? `<div style="margin-top: 6px;">${chipsHtml}</div>` : ''}
+  `;
+}
+
+function selectSaleItemForClaim(billNumber, itemIndex) {
+  const sale = (state.sales || []).find(s => String(s.Bill_Number) === String(billNumber));
+  if (!sale || !sale.items || !sale.items[itemIndex]) return;
+  const it = sale.items[itemIndex];
+
+  document.getElementById("form-claim-customer-name").value = sale.Customer_Name || "";
+  if (sale.Customer_Contact) document.getElementById("form-claim-customer-contact").value = sale.Customer_Contact;
+  document.getElementById("form-claim-machine-name").value = it.description || "";
+  document.getElementById("form-claim-serial-number").value = it.serial_number || "";
+  lookupMachineKeysBySerial();
+  showToast("Populated product & customer from original sale!", "info");
+}
+
+function syncClaimCompletionStatus() {
+  const courierCb = document.getElementById("form-claim-courier-complete");
+  const handoverCb = document.getElementById("form-claim-handover-complete");
+  const handoverDateEl = document.getElementById("form-claim-handover-date");
+  const statusSelect = document.getElementById("form-claim-status");
+  const completeOpt = document.getElementById("opt-claim-status-complete");
+  const hint = document.getElementById("claim-status-rule-hint");
+
+  if (!courierCb || !handoverCb || !statusSelect) return;
+
+  const courierDone = courierCb.checked;
+  const handoverDone = handoverCb.checked;
+
+  if (completeOpt) {
+    completeOpt.disabled = !(courierDone && handoverDone);
+  }
+
+  if (courierDone && handoverDone) {
+    statusSelect.value = "Complete";
+    if (handoverDateEl && !handoverDateEl.value) {
+      handoverDateEl.value = new Date().toISOString().substring(0, 10);
+    }
+    if (hint) {
+      hint.innerText = "Both Courier Complete and Customer Hand Over Complete satisfied — Status automatically set to Complete.";
+      hint.style.color = "#10B981";
+    }
+  } else if (courierDone || handoverDone) {
+    if (statusSelect.value !== "Rejected" && statusSelect.value !== "Cancelled") {
+      statusSelect.value = "In Progress";
+    }
+    if (hint) {
+      hint.innerText = "Only one condition completed — Claim remains In Progress until both Courier & Customer Hand Over are done.";
+      hint.style.color = "#F59E0B";
+    }
+  } else {
+    if (statusSelect.value === "Complete" || statusSelect.value === "In Progress") {
+      statusSelect.value = "Pending";
+    }
+    if (hint) {
+      hint.innerText = "Claim is marked Complete only when both Courier Complete and Customer Hand Over Complete are checked.";
+      hint.style.color = "var(--primary)";
+    }
+  }
+}
+
+function onClaimStatusDropdownChange() {
+  const courierDone = !!document.getElementById("form-claim-courier-complete")?.checked;
+  const handoverDone = !!document.getElementById("form-claim-handover-complete")?.checked;
+  const statusSelect = document.getElementById("form-claim-status");
+  if (!statusSelect) return;
+
+  if (statusSelect.value === "Complete" && !(courierDone && handoverDone)) {
+    showToast("Both Courier Complete and Customer Hand Over Complete must be checked before marking Complete.", "error");
+    syncClaimCompletionStatus();
+  } else if ((courierDone !== handoverDone) && statusSelect.value !== "Rejected" && statusSelect.value !== "Cancelled") {
+    statusSelect.value = "In Progress";
+    showToast("Claim must remain In Progress while only one completion condition is met.", "info");
+  }
+}
 
 function openAddClaimModal() {
   const modal = document.getElementById("claim-modal");
   const title = document.getElementById("claim-modal-title");
   const isEdit = document.getElementById("form-claim-is-edit");
+  const origIdInput = document.getElementById("form-claim-orig-id");
+  const refIdInput = document.getElementById("form-claim-ref-id");
   const idInput = document.getElementById("form-claim-id");
   const dateInput = document.getElementById("form-claim-date");
 
   if (title) title.innerText = "Create Warranty Claim";
   if (isEdit) isEdit.value = "false";
+  if (origIdInput) origIdInput.value = "";
+  if (refIdInput) refIdInput.value = "";
 
-  // Pre-calculate next ID preview
-  const nextIdNum = (state.claims || []).length + 1001;
-  if (idInput) idInput.value = `CLM-${nextIdNum} (Auto)`;
+  // Manual Claim ID entry — NEVER auto-generate
+  if (idInput) {
+    idInput.disabled = false;
+    idInput.value = "";
+  }
 
   const todayIso = new Date().toISOString().substring(0, 10);
   if (dateInput) dateInput.value = todayIso;
 
-  // Clear inputs
+  document.getElementById("form-claim-bill-number").value = "";
   document.getElementById("form-claim-customer-name").value = "";
   document.getElementById("form-claim-customer-contact").value = "";
   document.getElementById("form-claim-machine-name").value = "";
   document.getElementById("form-claim-serial-number").value = "";
-  document.getElementById("form-claim-courier").value = "";
+  document.getElementById("form-claim-windows-key").value = "";
+  document.getElementById("form-claim-office-key").value = "";
+  document.getElementById("form-claim-courier-tracking").value = "";
+  document.getElementById("form-claim-courier-send-date").value = "";
+  document.getElementById("form-claim-courier-complete").checked = false;
+  document.getElementById("form-claim-handover-complete").checked = false;
+  document.getElementById("form-claim-handover-date").value = "";
   document.getElementById("form-claim-status").value = "Pending";
   document.getElementById("form-claim-remarks").value = "";
 
+  const preview = document.getElementById("claim-bill-lookup-preview");
+  if (preview) { preview.style.display = "none"; preview.innerHTML = ""; }
+
+  populateClaimModalLookups();
   recalculateClaimDeadline();
+  syncClaimCompletionStatus();
+
   if (modal) modal.classList.add("show");
   notifyFrameHeight();
 }
@@ -1370,22 +2310,43 @@ function openEditClaimModal(claimId) {
   const modal = document.getElementById("claim-modal");
   const title = document.getElementById("claim-modal-title");
   const isEdit = document.getElementById("form-claim-is-edit");
+  const origIdInput = document.getElementById("form-claim-orig-id");
+  const refIdInput = document.getElementById("form-claim-ref-id");
   const idInput = document.getElementById("form-claim-id");
 
   if (title) title.innerText = `Edit Warranty Claim (${claimId})`;
   if (isEdit) isEdit.value = "true";
-  if (idInput) idInput.value = claimId;
+  if (origIdInput) origIdInput.value = claim.Claim_ID || "";
+  if (refIdInput) refIdInput.value = claim.Internal_Ref_ID || "";
+  if (idInput) {
+    idInput.disabled = false;
+    idInput.value = claim.Claim_ID || "";
+  }
 
+  document.getElementById("form-claim-bill-number").value = claim.Bill_Number || "";
   document.getElementById("form-claim-customer-name").value = claim.Customer_Name || "";
   document.getElementById("form-claim-customer-contact").value = claim.Customer_Contact || "";
   document.getElementById("form-claim-machine-name").value = claim.Machine_Name || "";
   document.getElementById("form-claim-serial-number").value = claim.Serial_Number || "";
+  document.getElementById("form-claim-windows-key").value = claim.Windows_Key || "";
+  document.getElementById("form-claim-office-key").value = claim.Office_Key || "";
   document.getElementById("form-claim-date").value = claim.Claim_Date || "";
-  document.getElementById("form-claim-courier").value = claim.Courier_Details || "";
-  document.getElementById("form-claim-status").value = claim.Claim_Status || "Pending";
+  document.getElementById("form-claim-courier-tracking").value = claim.Courier_Tracking_ID || claim.Courier_Details || "";
+  document.getElementById("form-claim-courier-send-date").value = claim.Courier_Send_Date || "";
+  document.getElementById("form-claim-courier-complete").checked = !!claim.courier_complete;
+  document.getElementById("form-claim-handover-complete").checked = !!claim.handover_complete;
+  document.getElementById("form-claim-handover-date").value = claim.Handover_Date || "";
+
+  let statusVal = claim.Claim_Status || "Pending";
+  if (statusVal === "Completed") statusVal = "Complete";
+  if (statusVal === "Processing") statusVal = "In Progress";
+  document.getElementById("form-claim-status").value = statusVal;
   document.getElementById("form-claim-remarks").value = claim.Remarks || "";
 
+  populateClaimModalLookups();
+  lookupBillForClaim(false);
   recalculateClaimDeadline();
+  syncClaimCompletionStatus();
   closeClaimDetailsModal();
   if (modal) modal.classList.add("show");
   notifyFrameHeight();
@@ -1419,34 +2380,58 @@ function handleClaimFormSubmit(e) {
   e.preventDefault();
 
   const isEdit = document.getElementById("form-claim-is-edit")?.value === "true";
-  const claimId = document.getElementById("form-claim-id")?.value;
+  const claimId = document.getElementById("form-claim-id")?.value.trim();
+  const origId = document.getElementById("form-claim-orig-id")?.value.trim();
+  const refId = document.getElementById("form-claim-ref-id")?.value.trim();
+  const billNumber = document.getElementById("form-claim-bill-number")?.value.trim();
   const customerName = document.getElementById("form-claim-customer-name")?.value.trim();
   const customerContact = document.getElementById("form-claim-customer-contact")?.value.trim();
   const machineName = document.getElementById("form-claim-machine-name")?.value.trim();
   const serialNumber = document.getElementById("form-claim-serial-number")?.value.trim();
+  const winKey = document.getElementById("form-claim-windows-key")?.value.trim().toUpperCase();
+  const offKey = document.getElementById("form-claim-office-key")?.value.trim().toUpperCase();
   const claimDate = document.getElementById("form-claim-date")?.value;
-  const courier = document.getElementById("form-claim-courier")?.value.trim();
+  const trackingId = document.getElementById("form-claim-courier-tracking")?.value.trim();
+  const sendDate = document.getElementById("form-claim-courier-send-date")?.value;
+  const courierComplete = !!document.getElementById("form-claim-courier-complete")?.checked;
+  const handoverComplete = !!document.getElementById("form-claim-handover-complete")?.checked;
+  const handoverDate = document.getElementById("form-claim-handover-date")?.value;
   const status = document.getElementById("form-claim-status")?.value;
   const remarks = document.getElementById("form-claim-remarks")?.value.trim();
 
+  if (!claimId) {
+    showToast("Please enter Warranty Claim ID manually.", "error");
+    return;
+  }
   if (!customerName || !customerContact || !machineName || !serialNumber || !claimDate) {
     showToast("Please fill all required claim fields.", "error");
     return;
   }
 
   const payload = {
+    Claim_ID: claimId,
+    Bill_Number: billNumber,
     Customer_Name: customerName,
     Customer_Contact: customerContact,
     Machine_Name: machineName,
     Serial_Number: serialNumber,
+    Windows_Key: winKey,
+    Office_Key: offKey,
     Claim_Date: claimDate,
-    Courier_Details: courier,
+    Courier_Tracking_ID: trackingId,
+    Courier_Send_Date: sendDate,
+    Courier_Complete: courierComplete,
+    Handover_Complete: handoverComplete,
+    Handover_Date: handoverDate,
     Claim_Status: status,
     Remarks: remarks
   };
 
   if (isEdit) {
-    payload.Claim_ID = claimId;
+    payload.Internal_Ref_ID = refId;
+    if (origId && origId !== claimId && !refId) {
+      payload.Original_Claim_ID = origId;
+    }
     sendToStreamlit("update_claim", payload);
   } else {
     sendToStreamlit("add_claim", payload);
@@ -1475,9 +2460,10 @@ function openClaimDetailsModal(claimId) {
     editBtn.onclick = () => openEditClaimModal(claimId);
   }
 
+  const stLower = (claim.Claim_Status || "").toLowerCase();
   let slaAlertBox = "";
-  if (claim.Claim_Status === "Completed") {
-    slaAlertBox = `<div style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 8px; padding: 12px; margin-bottom: 16px; color: #10B981; font-weight: 600;">✓ Claim Resolved and Closed on ${escapeHtml(claim.Completed_Date || 'Record')}</div>`;
+  if (stLower === "complete" || stLower === "completed") {
+    slaAlertBox = `<div style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 8px; padding: 12px; margin-bottom: 16px; color: #10B981; font-weight: 600;">✓ Claim Complete — Handed over on ${escapeHtml(claim.Handover_Date || claim.Completed_Date || 'Record')}</div>`;
   } else if (claim.is_overdue) {
     slaAlertBox = `<div style="background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.4); border-radius: 8px; padding: 12px; margin-bottom: 16px; color: #DC2626; font-weight: 700;">⚠️ OVERDUE BY ${claim.days_overdue || Math.abs(claim.days_remaining)} DAYS — 14-day SLA deadline was ${escapeHtml(claim.Deadline_Date || '')}</div>`;
   } else if (claim.is_due_soon) {
@@ -1486,17 +2472,23 @@ function openClaimDetailsModal(claimId) {
     slaAlertBox = `<div style="background: rgba(37, 99, 235, 0.1); border: 1px solid rgba(37, 99, 235, 0.25); border-radius: 8px; padding: 12px; margin-bottom: 16px; color: #2563EB; font-weight: 600;">⏱️ ${claim.days_remaining} days remaining until 14-day deadline (${escapeHtml(claim.Deadline_Date || '')})</div>`;
   }
 
+  const billAction = claim.has_linked_sale
+    ? `<button type="button" class="btn-secondary" style="padding: 2px 8px; font-size: 11px; margin-left: 8px;" onclick="closeClaimDetailsModal(); openInvoiceViewerModal('${escapeHtml(claim.Bill_Number)}')">View Invoice</button>`
+    : '';
+
   if (body) {
     body.innerHTML = `
       ${slaAlertBox}
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
         <div>
-          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Claim ID</div>
+          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Warranty Claim ID</div>
           <div style="font-size: 16px; font-weight: 700; color: var(--primary); font-family: monospace;">${escapeHtml(claim.Claim_ID)}</div>
         </div>
         <div>
-          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Current Status</div>
-          <div style="font-size: 15px; font-weight: 600;">${escapeHtml(claim.Claim_Status || 'Pending')}</div>
+          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Bill Number (Invoice #)</div>
+          <div style="font-size: 15px; font-weight: 600; display: flex; align-items: center;">
+            ${claim.Bill_Number ? `#${escapeHtml(claim.Bill_Number)}` : '—'}${billAction}
+          </div>
         </div>
         <div>
           <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Customer Name</div>
@@ -1507,32 +2499,47 @@ function openClaimDetailsModal(claimId) {
           <div style="font-size: 14px; color: var(--text-primary);">${escapeHtml(claim.Customer_Contact)}</div>
         </div>
         <div>
-          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Machine Name / Model</div>
-          <div style="font-size: 14.5px; font-weight: 600; color: var(--text-primary);">${escapeHtml(claim.Machine_Name)}</div>
-        </div>
-        <div>
-          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Hardware Serial Number</div>
-          <div style="font-size: 14px; font-family: monospace; font-weight: 600;">${escapeHtml(claim.Serial_Number)}</div>
-        </div>
-        <div>
           <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Warranty Claim Date</div>
           <div style="font-size: 14px;">${escapeHtml(claim.Claim_Date || '—')}</div>
         </div>
         <div>
-          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">14-Day Deadline</div>
+          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">14-Day SLA Deadline</div>
           <div style="font-size: 14px; font-weight: 600;">${escapeHtml(claim.Deadline_Date || '—')}</div>
         </div>
       </div>
 
-      <div style="margin-bottom: 16px;">
-        <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600; margin-bottom: 4px;">Courier & Shipping Details</div>
-        <div style="background: var(--bg-card-subtle); padding: 10px 14px; border-radius: 8px; font-size: 13.5px; border: 1px solid var(--border-subtle);">
-          ${claim.Courier_Details ? escapeHtml(claim.Courier_Details) : 'No courier details recorded.'}
+      <!-- Linked Machine & License Key Card -->
+      <div class="form-section-box" style="margin-bottom: 14px;">
+        <div style="font-size: 11.5px; text-transform: uppercase; color: var(--text-muted); font-weight: 700; margin-bottom: 8px;">Machine &amp; Software License Keys</div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px;">
+          <div><strong>Machine:</strong> ${escapeHtml(claim.Machine_Name)}</div>
+          <div><strong>Serial #:</strong> <span style="font-family: monospace;">${escapeHtml(claim.Serial_Number)}</span></div>
+          <div>
+            <strong>Windows Key:</strong>
+            ${claim.Windows_Key ? `<span style="font-family: monospace;">${escapeHtml(claim.Windows_Key)}</span> <button type="button" class="btn-secondary" style="padding: 1px 6px; font-size: 11px;" onclick="copyLicenseKey('${escapeHtml(claim.Windows_Key)}', this)">Copy</button>` : '—'}
+          </div>
+          <div>
+            <strong>Office Key:</strong>
+            ${claim.Office_Key ? `<span style="font-family: monospace;">${escapeHtml(claim.Office_Key)}</span> <button type="button" class="btn-secondary" style="padding: 1px 6px; font-size: 11px;" onclick="copyLicenseKey('${escapeHtml(claim.Office_Key)}', this)">Copy</button>` : '—'}
+          </div>
+        </div>
+      </div>
+
+      <!-- Courier & Completion Tracking Card -->
+      <div class="form-section-box" style="margin-bottom: 14px;">
+        <div style="font-size: 11.5px; text-transform: uppercase; color: var(--text-muted); font-weight: 700; margin-bottom: 8px;">Courier Details &amp; Completion Status</div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px;">
+          <div><strong>Tracking ID:</strong> ${escapeHtml(claim.Courier_Tracking_ID || claim.Courier_Details || '—')}</div>
+          <div><strong>Send Date:</strong> ${escapeHtml(claim.Courier_Send_Date || '—')}</div>
+          <div><strong>Courier Complete:</strong> ${claim.courier_complete ? '<span style="color:#10B981;font-weight:700;">✓ Yes</span>' : 'No'}</div>
+          <div><strong>Customer Hand Over Complete:</strong> ${claim.handover_complete ? '<span style="color:#10B981;font-weight:700;">✓ Yes</span>' : 'No'}</div>
+          <div><strong>Customer Hand Over Date:</strong> ${escapeHtml(claim.Handover_Date || '—')}</div>
+          <div><strong>Overall Claim Status:</strong> <strong>${escapeHtml(claim.Claim_Status || 'Pending')}</strong></div>
         </div>
       </div>
 
       <div>
-        <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600; margin-bottom: 4px;">Additional Remarks & Technical Notes</div>
+        <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600; margin-bottom: 4px;">Additional Remarks &amp; Technical Notes</div>
         <div style="background: var(--bg-card-subtle); padding: 10px 14px; border-radius: 8px; font-size: 13.5px; border: 1px solid var(--border-subtle); white-space: pre-wrap;">
           ${claim.Remarks ? escapeHtml(claim.Remarks) : 'No remarks entered.'}
         </div>
@@ -1572,6 +2579,8 @@ function openAddMachineModal() {
   document.getElementById("form-machine-brand").value = "";
   document.getElementById("form-machine-model").value = "";
   document.getElementById("form-machine-purchase-date").value = new Date().toISOString().substring(0, 10);
+  const priceEl = document.getElementById("form-machine-unit-price");
+  if (priceEl) priceEl.value = "";
   document.getElementById("form-machine-windows-key").value = "";
   document.getElementById("form-machine-office-key").value = "";
   document.getElementById("form-machine-notes").value = "";
@@ -1600,6 +2609,8 @@ function openEditMachineModal(machineId) {
   document.getElementById("form-machine-brand").value = machine.Brand || "";
   document.getElementById("form-machine-model").value = machine.Model_Number || "";
   document.getElementById("form-machine-purchase-date").value = machine.Purchase_Date || "";
+  const priceEl = document.getElementById("form-machine-unit-price");
+  if (priceEl) priceEl.value = machine.Unit_Price || "";
   document.getElementById("form-machine-windows-key").value = machine.Windows_Key || "";
   document.getElementById("form-machine-office-key").value = machine.Office_Key || "";
   document.getElementById("form-machine-notes").value = machine.Notes || "";
@@ -1627,6 +2638,7 @@ function handleMachineFormSubmit(e) {
   const brand = document.getElementById("form-machine-brand")?.value.trim();
   const model = document.getElementById("form-machine-model")?.value.trim();
   const purchaseDate = document.getElementById("form-machine-purchase-date")?.value;
+  const unitPrice = parseFloat(document.getElementById("form-machine-unit-price")?.value || "0") || 0;
   const winKey = document.getElementById("form-machine-windows-key")?.value.trim().toUpperCase();
   const offKey = document.getElementById("form-machine-office-key")?.value.trim().toUpperCase();
   const notes = document.getElementById("form-machine-notes")?.value.trim();
@@ -1644,6 +2656,7 @@ function handleMachineFormSubmit(e) {
     Brand: brand,
     Model_Number: model,
     Purchase_Date: purchaseDate,
+    Unit_Price: unitPrice,
     Windows_Key: winKey,
     Office_Key: offKey,
     Notes: notes
@@ -1713,8 +2726,8 @@ function openMachineDetailsModal(machineId) {
           <div style="font-size: 14.5px; font-weight: 600; color: var(--text-primary);">${escapeHtml(machine.Customer_Location)}</div>
         </div>
         <div>
-          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Category</div>
-          <div style="font-size: 14px;">${escapeHtml(machine.Category || 'Other')}</div>
+          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Category / Unit Price</div>
+          <div style="font-size: 14px;">${escapeHtml(machine.Category || 'Other')} ${Number(machine.Unit_Price) > 0 ? `• <strong>${formatLkr(machine.Unit_Price)}</strong>` : ''}</div>
         </div>
         <div>
           <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Purchase Date</div>
@@ -1736,7 +2749,7 @@ function openMachineDetailsModal(machineId) {
       </div>
 
       <div>
-        <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600; margin-bottom: 4px;">Hardware Specs & Notes</div>
+        <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600; margin-bottom: 4px;">Hardware Specs &amp; Notes</div>
         <div style="background: var(--bg-card-subtle); padding: 10px 14px; border-radius: 8px; font-size: 13.5px; border: 1px solid var(--border-subtle); white-space: pre-wrap;">
           ${machine.Notes ? escapeHtml(machine.Notes) : 'No additional hardware notes recorded.'}
         </div>
@@ -1770,9 +2783,11 @@ function handleGlobalSearchInput(query) {
   const q = query.toLowerCase();
   const matchedClaims = (state.claims || []).filter(c =>
     (c.Claim_ID || "").toLowerCase().includes(q) ||
+    (c.Bill_Number || "").toLowerCase().includes(q) ||
     (c.Customer_Name || "").toLowerCase().includes(q) ||
     (c.Machine_Name || "").toLowerCase().includes(q) ||
-    (c.Serial_Number || "").toLowerCase().includes(q)
+    (c.Serial_Number || "").toLowerCase().includes(q) ||
+    (c.Courier_Tracking_ID || "").toLowerCase().includes(q)
   ).slice(0, 4);
 
   const matchedMachines = (state.machines || []).filter(m =>
@@ -1782,8 +2797,14 @@ function handleGlobalSearchInput(query) {
     (m.Customer_Location || "").toLowerCase().includes(q)
   ).slice(0, 4);
 
-  if (matchedClaims.length === 0 && matchedMachines.length === 0) {
-    dropdown.innerHTML = `<div style="padding: 12px 16px; font-size: 13px; color: var(--text-muted);">No claims or machines matching "${escapeHtml(query)}"</div>`;
+  const matchedSales = (state.sales || []).filter(s =>
+    (s.Bill_Number || "").toLowerCase().includes(q) ||
+    (s.Customer_Name || "").toLowerCase().includes(q) ||
+    (s.Items_Summary || "").toLowerCase().includes(q)
+  ).slice(0, 4);
+
+  if (matchedClaims.length === 0 && matchedMachines.length === 0 && matchedSales.length === 0) {
+    dropdown.innerHTML = `<div style="padding: 12px 16px; font-size: 13px; color: var(--text-muted);">No claims, machines, or invoices matching "${escapeHtml(query)}"</div>`;
     dropdown.classList.add("show");
     return;
   }
@@ -1796,6 +2817,17 @@ function handleGlobalSearchInput(query) {
         <div style="padding: 10px 14px; border-bottom: 1px solid var(--border-subtle); cursor: pointer;" onclick="openClaimDetailsModal('${escapeHtml(c.Claim_ID)}'); document.getElementById('search-results-dropdown').classList.remove('show');">
           <div style="font-weight: 600; font-size: 13px; color: var(--primary);">${escapeHtml(c.Claim_ID)}: ${escapeHtml(c.Customer_Name)}</div>
           <div style="font-size: 12px; color: var(--text-muted);">${escapeHtml(c.Machine_Name)} • S/N: ${escapeHtml(c.Serial_Number)}</div>
+        </div>`;
+    });
+  }
+
+  if (matchedSales.length > 0) {
+    html += `<div style="padding: 8px 14px; font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); background: var(--bg-card-subtle);">Sales Invoices</div>`;
+    matchedSales.forEach(s => {
+      html += `
+        <div style="padding: 10px 14px; border-bottom: 1px solid var(--border-subtle); cursor: pointer;" onclick="openInvoiceViewerModal('${escapeHtml(s.Bill_Number)}'); document.getElementById('search-results-dropdown').classList.remove('show');">
+          <div style="font-weight: 600; font-size: 13px; color: var(--success);">Bill #${escapeHtml(s.Bill_Number)}: ${escapeHtml(s.Customer_Name)}</div>
+          <div style="font-size: 12px; color: var(--text-muted);">${escapeHtml(s.Invoice_Date || '')} • ${formatLkr(s.Total_Amount)}</div>
         </div>`;
     });
   }
