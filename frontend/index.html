@@ -7,7 +7,7 @@
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <title>EquipGuard - Enterprise Warranty Claims & Machine License Center</title>
-  <link rel="stylesheet" href="style.css?v=3.0.0">
+  <link rel="stylesheet" href="style.css?v=4.2.0">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -171,11 +171,14 @@
           </div>
 
           <div class="header-right">
-            <!-- Google Drive Cloud Sync Pill -->
-            <div id="cloud-sync-pill" class="sync-status-pill" title="Live Google Drive Database Status">
+            <!-- Google Drive Cloud Sync Pill (Clickable to Refresh) -->
+            <button type="button" id="cloud-sync-pill" class="sync-status-pill" onclick="triggerManualDriveSync()" title="Click to sync latest records from Google Drive">
               <span class="status-indicator-dot"></span>
               <span id="cloud-sync-text">Google Drive Synced</span>
-            </div>
+              <svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="opacity: 0.75; margin-left: 2px;">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+              </svg>
+            </button>
 
             <!-- Light / Dark Mode Toggle -->
             <button type="button" id="btn-theme-toggle" class="header-btn-icon" title="Toggle Light/Dark Theme">
@@ -1167,7 +1170,67 @@
     </div>
   </div>
 
+  <!-- =========================================================================
+       MODAL 7: SLEEK DELETE CONFIRMATION CARD
+       ========================================================================= -->
+  <div id="confirm-delete-modal" class="modal-backdrop">
+    <div class="modal-dialog confirm-delete-dialog">
+      <div class="confirm-delete-body">
+        <div class="confirm-delete-icon-ring">
+          <svg width="26" height="26" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+          </svg>
+        </div>
+        <h3 id="confirm-delete-title" class="confirm-delete-title">Delete Record?</h3>
+        <p id="confirm-delete-message" class="confirm-delete-message">This action will permanently remove the record from Google Drive and cannot be undone.</p>
+      </div>
+      <div class="modal-footer" style="justify-content: center; gap: 12px;">
+        <button type="button" class="btn-secondary" onclick="closeConfirmDeleteModal()">Cancel</button>
+        <button type="button" id="btn-confirm-delete-proceed" class="btn-danger-solid">Delete Permanently</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       COOL ANIMATED CLOUD SYNC & CRUD LOADING CARD OVERLAY
+       ========================================================================= -->
+  <div id="sync-loading-overlay" class="sync-loading-overlay" aria-live="polite" aria-hidden="true">
+    <div class="sync-loader-card">
+      <div class="sync-loader-top-bar"></div>
+      <div class="sync-loader-visual">
+        <div class="sync-orbital-outer"></div>
+        <div class="sync-orbital-inner"></div>
+        <div class="sync-core-badge">
+          <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+          </svg>
+        </div>
+      </div>
+
+      <h3 id="sync-loader-title" class="sync-loader-title">Syncing Changes...</h3>
+      <p id="sync-loader-subtitle" class="sync-loader-subtitle">Updating your live records &amp; Google Drive Excel database</p>
+
+      <div class="sync-progress-track">
+        <div class="sync-progress-shimmer"></div>
+      </div>
+
+      <div class="sync-steps-row">
+        <span class="sync-step-pill active" id="sync-step-1">
+          <span class="sync-step-dot"></span> Validate
+        </span>
+        <span class="sync-step-sep"></span>
+        <span class="sync-step-pill" id="sync-step-2">
+          <span class="sync-step-dot"></span> Update Sheet
+        </span>
+        <span class="sync-step-sep"></span>
+        <span class="sync-step-pill" id="sync-step-3">
+          <span class="sync-step-dot"></span> Refresh View
+        </span>
+      </div>
+    </div>
+  </div>
+
   <!-- Main JavaScript App Logic -->
-  <script src="script.js?v=4.0.0"></script>
+  <script src="script.js?v=4.2.0"></script>
 </body>
 </html>

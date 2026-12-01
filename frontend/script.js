@@ -15,6 +15,7 @@ const state = {
   sales: [],
   devices: [],
   notifications: [],
+  activityLogs: [],
   analytics: {},
   claimsAnalytics: {},
   cloudSync: { configured: false, email: null, status: "Local Storage" },
@@ -60,28 +61,143 @@ const state = {
   lastSeenToastId: null,
   autoLoginAttempted: false,
   isStreamlitConnected: false,
+  componentReady: false,
+  pendingRequestId: null,
+  pendingAction: null,
+  syncSafetyTimer: null,
+  syncStepTimer: null,
   theme: "light",
   sidebarCollapsed: false
 };
 
 // =========================================================================
-// Streamlit Custom Component Protocol Bridge
+// Streamlit Custom Component Protocol Bridge & Cool Loading Card Engine
 // =========================================================================
 
+const CRUD_LOADING_MESSAGES = {
+  add_claim: { title: "Saving Warranty Claim", subtitle: "Recording claim details & syncing with Google Drive..." },
+  update_claim: { title: "Updating Warranty Claim", subtitle: "Applying status & handover updates to Google Drive..." },
+  delete_claim: { title: "Deleting Warranty Claim", subtitle: "Removing claim record & updating cloud sheet..." },
+  add_machine: { title: "Registering Machine & Keys", subtitle: "Saving machine & license keys to Google Drive..." },
+  update_machine: { title: "Updating Machine & Keys", subtitle: "Syncing updated hardware & license keys..." },
+  delete_machine: { title: "Deleting Machine Record", subtitle: "Removing machine & keys from Google Drive..." },
+  add_sale: { title: "Issuing Sales Invoice", subtitle: "Calculating totals & syncing invoice to Google Drive..." },
+  update_sale: { title: "Updating Sales Invoice", subtitle: "Applying invoice edits & syncing cloud sheet..." },
+  delete_sale: { title: "Deleting Sales Invoice", subtitle: "Removing invoice & updating sales ledger..." },
+  add_device: { title: "Adding Device", subtitle: "Syncing device record with Google Drive..." },
+  update_device: { title: "Updating Device", subtitle: "Syncing updated device with Google Drive..." },
+  delete_device: { title: "Deleting Device", subtitle: "Removing device from Google Drive..." },
+  sync_drive: { title: "Syncing Google Drive", subtitle: "Refreshing live records from your cloud Excel workbook..." },
+  export_claims_excel: { title: "Exporting Claims Excel", subtitle: "Compiling filtered warranty claims into .xlsx..." },
+  export_claims_pdf: { title: "Exporting Claims PDF", subtitle: "Building formatted warranty claims PDF report..." },
+  export_machines_excel: { title: "Exporting Machines Excel", subtitle: "Compiling machines & license keys into .xlsx..." },
+  export_machines_pdf: { title: "Exporting Machines PDF", subtitle: "Building machines & license keys PDF report..." },
+  export_sales_excel: { title: "Exporting Sales Excel", subtitle: "Compiling sales invoices ledger into .xlsx..." },
+  export_sales_pdf: { title: "Exporting Sales PDF", subtitle: "Building formatted sales invoices PDF report..." }
+};
+
+function setSyncLoadingSteps(activeStep) {
+  const s1 = document.getElementById("sync-step-1");
+  const s2 = document.getElementById("sync-step-2");
+  const s3 = document.getElementById("sync-step-3");
+  const steps = [s1, s2, s3];
+  steps.forEach((el, idx) => {
+    if (!el) return;
+    const stepNum = idx + 1;
+    el.classList.remove("active", "done");
+    if (stepNum < activeStep) el.classList.add("done");
+    else if (stepNum === activeStep) el.classList.add("active");
+  });
+}
+
+function showSyncLoadingCard(title, subtitle) {
+  const overlay = document.getElementById("sync-loading-overlay");
+  const titleEl = document.getElementById("sync-loader-title");
+  const subEl = document.getElementById("sync-loader-subtitle");
+  if (!overlay) return;
+
+  if (titleEl && title) titleEl.innerText = title;
+  if (subEl && subtitle) subEl.innerText = subtitle;
+
+  if (state.syncStepTimer) {
+    clearTimeout(state.syncStepTimer);
+    state.syncStepTimer = null;
+  }
+  if (state.syncSafetyTimer) {
+    clearTimeout(state.syncSafetyTimer);
+    state.syncSafetyTimer = null;
+  }
+
+  setSyncLoadingSteps(1);
+  overlay.classList.add("show");
+  overlay.setAttribute("aria-hidden", "false");
+
+  state.syncStepTimer = setTimeout(() => {
+    setSyncLoadingSteps(2);
+  }, 450);
+
+  // Fallback safeguard so UI never remains locked if transport drops
+  state.syncSafetyTimer = setTimeout(() => {
+    state.pendingRequestId = null;
+    state.pendingAction = null;
+    hideSyncLoadingCard();
+  }, 30000);
+}
+
+function hideSyncLoadingCard(markComplete = false) {
+  const overlay = document.getElementById("sync-loading-overlay");
+  if (!overlay) return;
+
+  if (state.syncStepTimer) {
+    clearTimeout(state.syncStepTimer);
+    state.syncStepTimer = null;
+  }
+  if (state.syncSafetyTimer) {
+    clearTimeout(state.syncSafetyTimer);
+    state.syncSafetyTimer = null;
+  }
+
+  if (markComplete && overlay.classList.contains("show")) {
+    setSyncLoadingSteps(3);
+    setTimeout(() => {
+      overlay.classList.remove("show");
+      overlay.setAttribute("aria-hidden", "true");
+    }, 180);
+  } else {
+    overlay.classList.remove("show");
+    overlay.setAttribute("aria-hidden", "true");
+  }
+}
+
+function triggerManualDriveSync() {
+  sendToStreamlit("sync_drive", {});
+}
+
 function sendToStreamlit(action, payload = {}) {
+  const reqId = Date.now() + "_" + Math.random().toString(36).substring(2, 9);
+  const loaderMeta = CRUD_LOADING_MESSAGES[action];
+
+  if (loaderMeta && state.isStreamlitConnected) {
+    state.pendingRequestId = reqId;
+    state.pendingAction = action;
+    showSyncLoadingCard(loaderMeta.title, loaderMeta.subtitle);
+  }
+
   const message = {
     isStreamlitMessage: true,
     type: "streamlit:setComponentValue",
     value: {
       action: action,
       payload: payload,
-      requestId: Date.now() + "_" + Math.random().toString(36).substring(2, 9),
+      requestId: reqId,
     }
   };
   window.parent.postMessage(message, "*");
+  return reqId;
 }
 
 function notifyFrameHeight() {
+  if (!state.componentReady) return;
   const height = Math.max(
     document.documentElement.scrollHeight,
     document.body.scrollHeight,
@@ -111,6 +227,7 @@ window.addEventListener("load", function() {
     type: "streamlit:componentReady",
     apiVersion: 1
   }, "*");
+  state.componentReady = true;
   notifyFrameHeight();
 });
 
@@ -131,14 +248,30 @@ document.addEventListener("DOMContentLoaded", function() {
 function applyServerState(serverState) {
   if (!serverState) return;
 
+  // Ignore the initial pre-action stale render while a tracked CRUD/sync action is still processing
+  if (state.pendingRequestId) {
+    if (serverState.last_processed_req_id && serverState.last_processed_req_id === state.pendingRequestId) {
+      state.pendingRequestId = null;
+      state.pendingAction = null;
+      hideSyncLoadingCard(true);
+    } else if (serverState.last_processed_req_id !== undefined) {
+      return;
+    } else {
+      state.pendingRequestId = null;
+      state.pendingAction = null;
+      hideSyncLoadingCard(false);
+    }
+  }
+
   state.authenticated = !!serverState.authenticated;
   state.user = serverState.user || null;
 
-  if (serverState.claims) state.claims = serverState.claims;
-  if (serverState.machines) state.machines = serverState.machines;
-  if (serverState.sales) state.sales = serverState.sales;
-  if (serverState.devices) state.devices = serverState.devices;
-  if (serverState.notifications) state.notifications = serverState.notifications;
+  if (Array.isArray(serverState.claims)) state.claims = serverState.claims;
+  if (Array.isArray(serverState.machines)) state.machines = serverState.machines;
+  if (Array.isArray(serverState.sales)) state.sales = serverState.sales;
+  if (Array.isArray(serverState.devices)) state.devices = serverState.devices;
+  if (Array.isArray(serverState.notifications)) state.notifications = serverState.notifications;
+  if (Array.isArray(serverState.activity_logs)) state.activityLogs = serverState.activity_logs;
   if (serverState.analytics) state.analytics = serverState.analytics;
   if (serverState.claims_analytics) state.claimsAnalytics = serverState.claims_analytics;
   if (serverState.cloud_sync) state.cloudSync = serverState.cloud_sync;
@@ -150,16 +283,20 @@ function applyServerState(serverState) {
     } catch(e) {}
   }
 
-  // Handle server-side errors
+  // Handle server-side errors cleanly without wiping an active authenticated session
   if (serverState.error) {
-    try {
-      localStorage.removeItem("equipguard_session_token");
-    } catch(e) {}
-    showLoginAlert(serverState.error);
-    const submitBtn = document.getElementById("btn-login-submit");
-    if (submitBtn) {
-      submitBtn.disabled = false;
-      submitBtn.innerHTML = `<span>Sign In to Dashboard</span><svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>`;
+    if (state.authenticated && state.user) {
+      showToast(serverState.error, "error");
+    } else {
+      try {
+        localStorage.removeItem("equipguard_session_token");
+      } catch(e) {}
+      showLoginAlert(serverState.error);
+      const submitBtn = document.getElementById("btn-login-submit");
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `<span>Sign In to Dashboard</span><svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>`;
+      }
     }
   } else {
     hideLoginAlert();
@@ -897,7 +1034,25 @@ function renderRecentActivityTimeline() {
   const container = document.getElementById("activity-timeline");
   if (!container) return;
 
+  const logs = state.activityLogs && state.activityLogs.length > 0 ? state.activityLogs : [];
   const notifs = state.notifications || [];
+
+  if (logs.length > 0) {
+    container.innerHTML = logs.slice(0, 6).map(log => {
+      const ts = (log.Timestamp || "").replace("T", " ").substring(0, 19);
+      return `
+        <div class="timeline-item" style="display: flex; gap: 12px; margin-bottom: 14px; align-items: flex-start;">
+          <span class="timeline-dot" style="width: 8px; height: 8px; border-radius: 50%; background: var(--primary); margin-top: 6px; flex-shrink: 0;"></span>
+          <div>
+            <div style="font-size: 13px; font-weight: 600; color: var(--text-primary);">${escapeHtml(log.Action || 'Activity')}: ${escapeHtml(log.Device_ID || '')}</div>
+            <div style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">${escapeHtml(log.Details || '')}</div>
+            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${escapeHtml(ts)} • ${escapeHtml(log.User_Email || '')}</div>
+          </div>
+        </div>`;
+    }).join("");
+    return;
+  }
+
   if (notifs.length === 0) {
     container.innerHTML = `<div style="padding: 20px; text-align: center; color: var(--text-muted); font-size: 13px;">No recent system activity recorded.</div>`;
     return;
@@ -1646,14 +1801,55 @@ function handleSaleFormSubmit(e) {
 
   sendToStreamlit(isEdit ? "update_sale" : "add_sale", payload);
   closeSaleModal();
-  showToast("Saving sales invoice to Google Drive...", "info");
 }
 
-function deleteSale(billNumber) {
-  if (confirm(`Are you sure you want to delete Sales Invoice #${billNumber}?`)) {
-    sendToStreamlit("delete_sale", { Bill_Number: billNumber });
-    showToast(`Deleting Invoice #${billNumber}...`, "info");
+let pendingConfirmDeleteCallback = null;
+
+function openConfirmDeleteModal(title, message, onConfirm) {
+  const modal = document.getElementById("confirm-delete-modal");
+  const titleEl = document.getElementById("confirm-delete-title");
+  const msgEl = document.getElementById("confirm-delete-message");
+  const proceedBtn = document.getElementById("btn-confirm-delete-proceed");
+
+  if (!modal || !proceedBtn) {
+    if (confirm(message)) onConfirm();
+    return;
   }
+
+  if (titleEl) titleEl.innerText = title || "Delete Record?";
+  if (msgEl) msgEl.innerText = message || "This action cannot be undone.";
+  pendingConfirmDeleteCallback = onConfirm;
+
+  proceedBtn.onclick = () => {
+    const cb = pendingConfirmDeleteCallback;
+    closeConfirmDeleteModal();
+    if (typeof cb === "function") cb();
+  };
+
+  modal.classList.add("show");
+  notifyFrameHeight();
+}
+
+function closeConfirmDeleteModal() {
+  const modal = document.getElementById("confirm-delete-modal");
+  pendingConfirmDeleteCallback = null;
+  if (modal) modal.classList.remove("show");
+  notifyFrameHeight();
+}
+
+function deleteSale(billNumber, skipConfirm = false) {
+  const execDelete = () => {
+    sendToStreamlit("delete_sale", { Bill_Number: billNumber });
+  };
+  if (skipConfirm) {
+    execDelete();
+    return;
+  }
+  openConfirmDeleteModal(
+    `Delete Invoice #${billNumber}?`,
+    `This will permanently remove Sales Invoice #${billNumber} from Google Drive and update your ledger immediately.`,
+    execDelete
+  );
 }
 
 function formatInvoiceDateShort(isoDate) {
@@ -2380,14 +2576,21 @@ function handleClaimFormSubmit(e) {
   }
 
   closeClaimModal();
-  showToast("Saving claim to database...", "info");
 }
 
-function deleteClaim(claimId) {
-  if (confirm(`Are you sure you want to delete warranty claim ${claimId}? This action cannot be undone.`)) {
+function deleteClaim(claimId, skipConfirm = false) {
+  const execDelete = () => {
     sendToStreamlit("delete_claim", { Claim_ID: claimId });
-    showToast(`Deleting claim ${claimId}...`, "info");
+  };
+  if (skipConfirm) {
+    execDelete();
+    return;
   }
+  openConfirmDeleteModal(
+    `Delete Claim ${claimId}?`,
+    `This will permanently delete Warranty Claim ${claimId} from Google Drive. This action cannot be undone.`,
+    execDelete
+  );
 }
 
 function openClaimDetailsModal(claimId) {
@@ -2573,14 +2776,21 @@ function handleMachineFormSubmit(e) {
   }
 
   closeMachineModal();
-  showToast("Saving machine...", "info");
 }
 
-function deleteMachine(machineId) {
-  if (confirm(`Are you sure you want to delete machine ${machineId}? This action cannot be undone.`)) {
+function deleteMachine(machineId, skipConfirm = false) {
+  const execDelete = () => {
     sendToStreamlit("delete_machine", { Machine_ID: machineId });
-    showToast(`Deleting machine ${machineId}...`, "info");
+  };
+  if (skipConfirm) {
+    execDelete();
+    return;
   }
+  openConfirmDeleteModal(
+    `Delete Machine ${machineId}?`,
+    `This will permanently remove Machine ${machineId} and its stored license keys from Google Drive.`,
+    execDelete
+  );
 }
 
 function openMachineDetailsModal(machineId) {

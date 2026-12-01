@@ -360,6 +360,25 @@ try:
     assert len(preview_rows) == 1 and "CLM-1003" in preview_rows[0].text
     print("✓ Reports & Export Center verified: exclusive PDF/Excel export and immediate filtered preview results.")
 
+    # 8. Verify Cool Loading Card Overlay & Sleek Delete Confirmation Card
+    driver.execute_script("showSyncLoadingCard('Saving Warranty Claim', 'Syncing changes with Google Drive...');")
+    time.sleep(0.4)
+    sync_overlay = driver.find_element(By.ID, "sync-loading-overlay")
+    assert "show" in sync_overlay.get_attribute("class")
+    driver.save_screenshot(str(SCREENSHOTS_DIR / "9_sync_loading_card.png"))
+    driver.execute_script("hideSyncLoadingCard();")
+    time.sleep(0.25)
+    assert "show" not in sync_overlay.get_attribute("class")
+
+    driver.execute_script("deleteClaim('CLM-1001');")
+    time.sleep(0.3)
+    confirm_modal = driver.find_element(By.ID, "confirm-delete-modal")
+    assert confirm_modal.is_displayed()
+    assert "CLM-1001" in driver.find_element(By.ID, "confirm-delete-title").text
+    driver.execute_script("closeConfirmDeleteModal();")
+    time.sleep(0.2)
+    print("✓ Animated Cloud Sync Loading Card and Delete Confirmation Card verified.")
+
     print("\n========================================================")
     print("ALL SELENIUM BROWSER VERIFICATIONS PASSED SUCCESSFULLY!")
     print("========================================================")

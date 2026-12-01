@@ -461,6 +461,16 @@ def handle_component_actions(event: dict):
     elif action == "clear_download_payload":
         st.session_state["download_payload"] = None
 
+    # 26. Force Refresh / Sync from Google Drive
+    elif action == "sync_drive":
+        excel_db.init_database(force_refresh=True)
+        if excel_db.is_connected():
+            st.session_state["toast"] = "Synced latest database from Google Drive."
+            st.session_state["error"] = None
+        else:
+            st.session_state["error"] = "Failed to sync from Google Drive."
+        st.rerun()
+
 
 def main():
     initialize_app_state()
@@ -471,6 +481,7 @@ def main():
     machines = machine_manager.get_all_machines_enriched()
     sales = sales_manager.get_all_sales_enriched()
     notifications = notification_manager.get_notifications()
+    activity_logs = excel_db.get_activity_logs(limit=12)
     analytics = report_service.get_analytics_summary()
     claims_analytics = report_service.get_claims_analytics_summary()
     drive_configured = drive_service.is_configured()
@@ -498,12 +509,14 @@ def main():
         "machines": machines,
         "sales": sales,
         "notifications": notifications,
+        "activity_logs": activity_logs,
         "analytics": analytics,
         "claims_analytics": claims_analytics,
         "cloud_sync": cloud_sync_info,
         "toast": toast_to_send,
         "toast_id": toast_id,
         "error": error_to_send,
+        "last_processed_req_id": st.session_state.get("last_processed_req_id"),
         "download_payload": st.session_state.get("download_payload"),
         "timestamp": time.time()
     }
