@@ -20,7 +20,10 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(na
 logger = logging.getLogger("EquipGuard")
 
 # Import application core modules
+import importlib
 import config
+if not hasattr(config, "SALES_PROFILES"):
+    importlib.reload(config)
 from firebase_auth import auth_service
 from google_drive import drive_service
 from excel_database import excel_db
@@ -525,7 +528,7 @@ def main():
         "activity_logs": activity_logs,
         "analytics": analytics,
         "claims_analytics": claims_analytics,
-        "sales_profiles": config.SALES_PROFILES,
+        "sales_profiles": getattr(config, "SALES_PROFILES", ["Admin", "Yohan", "Imasha"]),
         "cloud_sync": cloud_sync_info,
         "toast": toast_to_send,
         "toast_id": toast_id,
