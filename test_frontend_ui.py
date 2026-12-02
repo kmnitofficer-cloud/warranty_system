@@ -273,8 +273,23 @@ try:
     assert len(monitor_list.find_elements(By.CSS_SELECTOR, ".warranty-bar-red")) >= 1, "Expected Red Expired warranty bar (UPS Battery 12m)!"
     assert len(monitor_list.find_elements(By.CSS_SELECTOR, ".warranty-bar-yellow")) >= 1, "Expected Yellow Expiring <=30d warranty bar!"
     assert "Battery" in monitor_list.text and "Prolink 1200VA UPS" in monitor_list.text
+    # Ensure Main Unit Coverage renders ABOVE nested Sub-Part inside its grouped card!
+    ups_card_text = monitor_list.find_element(By.XPATH, ".//div[contains(@class,'warranty-monitor-row') and contains(., 'Prolink 1200VA UPS')]").text
+    assert ups_card_text.index("Main Unit Coverage") < ups_card_text.index("Part Warranty: Battery"), (
+        f"Main Unit must stay above nested Sub-Part! Card text:\n{ups_card_text}"
+    )
+
+    # Test new Dashboard Warranty Coverage filters (Split / Sub-Part Coverage + Profile)
+    driver.execute_script("document.getElementById('dashboard-warranty-type').value = 'subparts'; renderDashboardWarrantyMonitor();")
+    time.sleep(0.2)
+    assert len(monitor_list.find_elements(By.CSS_SELECTOR, ".warranty-monitor-row")) == 1
+    driver.execute_script("document.getElementById('sold-warranty-monitor-card').scrollIntoView({block:'center'});")
+    time.sleep(0.25)
+    driver.save_screenshot(str(SCREENSHOTS_DIR / "11_dashboard_warranty_monitor.png"))
+    driver.execute_script("resetDashboardWarrantyFilters(); window.scrollTo(0, 0);")
+    time.sleep(0.2)
     driver.save_screenshot(str(SCREENSHOTS_DIR / "2_dashboard_view.png"))
-    print(f"✓ Dashboard metrics & Sold Warranty Coverage card verified (Active={active_w_el.text}: {w_sum_el.text}).")
+    print(f"✓ Dashboard metrics & Grouped Sold Warranty Coverage card verified (Active={active_w_el.text}: {w_sum_el.text}).")
 
     # Check overdue action alert banner is visible
     banner = driver.find_element(By.ID, "action-alert-banner")
@@ -445,18 +460,29 @@ try:
     driver.execute_script("closeMachineModal()")
     time.sleep(0.3)
 
-    # 6. Switch to Sales & Billing Tab + User-Wise Filter + Invoice Preview
+    # 6. Switch to Sales & Billing Tab + Mini Warranty Bars + Warranty & User Filters + Invoice Preview
     driver.execute_script("switchTab('sales')")
     time.sleep(0.5)
-    sales_rows = driver.find_element(By.ID, "sales-table-body").find_elements(By.TAG_NAME, "tr")
+    sales_table_body = driver.find_element(By.ID, "sales-table-body")
+    driver.execute_script("document.getElementById('sales-table').scrollIntoView({block:'center'});")
+    time.sleep(0.2)
+    driver.save_screenshot(str(SCREENSHOTS_DIR / "12_sales_tab.png"))
+    sales_rows = sales_table_body.find_elements(By.TAG_NAME, "tr")
     assert len(sales_rows) == 2
     assert "2085" in sales_rows[0].text and "Yohan" in sales_rows[0].text
     assert "2086" in sales_rows[1].text and "Imasha" in sales_rows[1].text
+    assert len(sales_table_body.find_elements(By.CSS_SELECTOR, ".sale-mini-warranty-list .warranty-bar-track.mini")) >= 3, "Sales table must render mini warranty bars!"
 
     driver.execute_script("document.getElementById('sales-filter-user').value = 'Imasha'; renderSalesTable();")
     time.sleep(0.25)
     filtered_sales_rows = driver.find_element(By.ID, "sales-table-body").find_elements(By.TAG_NAME, "tr")
     assert len(filtered_sales_rows) == 1 and "2086" in filtered_sales_rows[0].text
+    driver.execute_script("resetSalesFilters();")
+
+    driver.execute_script("document.getElementById('sales-filter-warranty').value = 'subparts'; renderSalesTable();")
+    time.sleep(0.25)
+    subpart_sales_rows = driver.find_element(By.ID, "sales-table-body").find_elements(By.TAG_NAME, "tr")
+    assert len(subpart_sales_rows) == 1 and "2086" in subpart_sales_rows[0].text
     driver.execute_script("resetSalesFilters();")
 
     # Verify non-admin (Yohan) cannot see Delete buttons on Claims or Machines tables

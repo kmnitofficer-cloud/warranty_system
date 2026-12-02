@@ -7,7 +7,7 @@
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <title>EquipGuard - Enterprise Warranty Claims & Machine License Center</title>
-  <link rel="stylesheet" href="style.css?v=4.9.1">
+  <link rel="stylesheet" href="style.css?v=4.9.2">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -455,24 +455,43 @@
 
             <!-- Sold Product & Part Warranty Coverage Monitor Card -->
             <div class="card" id="sold-warranty-monitor-card" style="margin-top: 22px;">
-              <div class="card-header" style="flex-wrap: wrap; gap: 12px;">
-                <div>
-                  <h3 class="card-title">Sold Product &amp; Sub-Part Warranty Coverage</h3>
-                  <p class="card-subtitle">Month-based warranty countdowns for invoiced hardware &amp; sub-components (e.g. UPS unit vs Battery).</p>
-                </div>
-                <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                  <input type="text" id="dashboard-warranty-search" class="form-control" style="min-width: 210px; padding: 5px 10px; font-size: 12px;" placeholder="Filter Serial #, Customer, Product..." oninput="renderDashboardWarrantyMonitor()">
-                  <div style="display: inline-flex; gap: 4px; flex-wrap: wrap;">
-                    <button type="button" class="btn-secondary warranty-monitor-filter active" data-wfilter="all" style="padding: 4px 10px; font-size: 11.5px;" onclick="setDashboardWarrantyFilter('all', this)">All</button>
-                    <button type="button" class="btn-secondary warranty-monitor-filter" data-wfilter="green" style="padding: 4px 10px; font-size: 11.5px; color: #10B981;" onclick="setDashboardWarrantyFilter('green', this)">Active</button>
-                    <button type="button" class="btn-secondary warranty-monitor-filter" data-wfilter="yellow" style="padding: 4px 10px; font-size: 11.5px; color: #D97706;" onclick="setDashboardWarrantyFilter('yellow', this)">Expiring ≤30d</button>
-                    <button type="button" class="btn-secondary warranty-monitor-filter" data-wfilter="red" style="padding: 4px 10px; font-size: 11.5px; color: #EF4444;" onclick="setDashboardWarrantyFilter('red', this)">Expired</button>
+              <div class="card-header" style="flex-direction: column; align-items: stretch; gap: 12px;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
+                  <div>
+                    <h3 class="card-title">Sold Product &amp; Sub-Part Warranty Coverage</h3>
+                    <p class="card-subtitle">Month-based warranty countdowns grouped by sold device (Main Unit first, Sub-Parts nested below).</p>
                   </div>
+                  <div style="display: inline-flex; gap: 6px; flex-wrap: wrap;">
+                    <button type="button" class="btn-secondary warranty-monitor-filter active" data-wfilter="all" style="padding: 5px 11px; font-size: 11.5px;" onclick="setDashboardWarrantyFilter('all', this)">All</button>
+                    <button type="button" class="btn-secondary warranty-monitor-filter" data-wfilter="green" style="padding: 5px 11px; font-size: 11.5px; color: #10B981;" onclick="setDashboardWarrantyFilter('green', this)">● Active</button>
+                    <button type="button" class="btn-secondary warranty-monitor-filter" data-wfilter="yellow" style="padding: 5px 11px; font-size: 11.5px; color: #D97706;" onclick="setDashboardWarrantyFilter('yellow', this)">● Expiring ≤30d</button>
+                    <button type="button" class="btn-secondary warranty-monitor-filter" data-wfilter="red" style="padding: 5px 11px; font-size: 11.5px; color: #EF4444;" onclick="setDashboardWarrantyFilter('red', this)">● Expired</button>
+                  </div>
+                </div>
+                <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-top: 8px; border-top: 1px dashed var(--border-subtle);">
+                  <input type="text" id="dashboard-warranty-search" class="form-control" style="min-width: 210px; flex: 1; max-width: 300px; padding: 5px 10px; font-size: 12px;" placeholder="Search Serial #, Customer, Bill #, Product..." oninput="renderDashboardWarrantyMonitor()">
+                  <select id="dashboard-warranty-profile" class="filter-select" style="padding: 5px 10px; font-size: 12px;" onchange="renderDashboardWarrantyMonitor()" title="Filter by Sales Profile">
+                    <option value="all">All Profiles</option>
+                    <option value="Admin">Admin</option>
+                    <option value="Yohan">Yohan</option>
+                    <option value="Imasha">Imasha</option>
+                  </select>
+                  <select id="dashboard-warranty-type" class="filter-select" style="padding: 5px 10px; font-size: 12px;" onchange="renderDashboardWarrantyMonitor()" title="Filter by Coverage Structure">
+                    <option value="all">All Coverage Types</option>
+                    <option value="subparts">Split / Sub-Part Coverage Only</option>
+                    <option value="single">Main Unit Only</option>
+                  </select>
+                  <select id="dashboard-warranty-sort" class="filter-select" style="padding: 5px 10px; font-size: 12px;" onchange="renderDashboardWarrantyMonitor()" title="Sort Warranty Cards">
+                    <option value="urgent">Sort: Most Urgent First</option>
+                    <option value="newest">Sort: Newest Sale First</option>
+                    <option value="longest">Sort: Longest Remaining</option>
+                  </select>
+                  <button type="button" class="btn-secondary" style="padding: 5px 10px; font-size: 12px;" onclick="resetDashboardWarrantyFilters()">Reset</button>
                 </div>
               </div>
               <div class="card-body" style="padding: 16px;">
                 <div id="sold-warranty-monitor-list">
-                  <!-- Populated dynamically with Green / Yellow / Red progress bars -->
+                  <!-- Populated dynamically with grouped cards & Green / Yellow / Red progress bars -->
                 </div>
               </div>
             </div>
@@ -620,7 +639,7 @@
             </div>
 
             <!-- Sales Summary Cards -->
-            <div class="metrics-grid" style="margin-bottom: 24px;">
+            <div class="metrics-grid sales-metrics-grid" style="margin-bottom: 24px;">
               <div class="metric-card">
                 <div class="metric-label">Total Invoices</div>
                 <div id="sales-metric-count" class="metric-value">0</div>
@@ -652,6 +671,13 @@
                   <option value="Admin">Admin</option>
                   <option value="Yohan">Yohan</option>
                   <option value="Imasha">Imasha</option>
+                </select>
+                <select id="sales-filter-warranty" class="filter-select" onchange="renderSalesTable()" title="Filter invoices by warranty status">
+                  <option value="all">All Warranties</option>
+                  <option value="green">Active Warranty (Green)</option>
+                  <option value="yellow">Expiring ≤30d (Yellow)</option>
+                  <option value="red">Expired Warranty (Red)</option>
+                  <option value="subparts">Split / Sub-Part Coverage</option>
                 </select>
                 <span style="font-size: 12.5px; font-weight: 600; color: var(--text-muted); margin-left: 4px;">Invoice Date:</span>
                 <input type="date" id="sales-filter-start-date" class="form-control" style="width: auto; padding: 6px 10px; font-size: 13px;" onchange="renderSalesTable()">
@@ -1316,6 +1342,6 @@
   </div>
 
   <!-- Main JavaScript App Logic -->
-  <script src="script.js?v=4.9.1"></script>
+  <script src="script.js?v=4.9.2"></script>
 </body>
 </html>

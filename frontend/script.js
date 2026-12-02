@@ -992,12 +992,76 @@ function collectSoldWarrantyEntries() {
   return entries;
 }
 
-function renderWarrantyBarHtml(wInfo, showExpiry = true) {
+function collectSoldWarrantyGroups() {
+  const groups = [];
+  (state.sales || []).forEach(sale => {
+    const invDate = String(sale.Invoice_Date || "").split("T")[0];
+    const sp = String(sale.Sales_Person || "Admin").trim() || "Admin";
+    (sale.items || []).forEach(it => {
+      const modelLabel = getSaleItemModelLabel(it) || "Sold Product";
+      const serial = String(it.serial_number || "").trim();
+      const eff = getEffectiveItemWarranty(it);
+      const mainMonths = eff.warranty_months;
+      const mainInfo = mainMonths > 0 ? computeSoldWarrantyStatus(invDate, mainMonths) : null;
+
+      const subParts = eff.sub_warranties
+        .filter(sub => String(sub.part || "").trim() && (parseInt(sub.warranty_months || 0, 10) || 0) > 0)
+        .map(sub => {
+          const sMonths = parseInt(sub.warranty_months || 0, 10) || 0;
+          return {
+            part: String(sub.part || "").trim(),
+            months: sMonths,
+            info: computeSoldWarrantyStatus(invDate, sMonths)
+          };
+        });
+
+      if (!mainInfo && subParts.length === 0) return;
+
+      const daysCandidates = [];
+      const colorsSet = new Set();
+      if (mainInfo && mainInfo.has_warranty) {
+        colorsSet.add(mainInfo.color);
+        if (mainInfo.days_remaining !== null) daysCandidates.push(mainInfo.days_remaining);
+      }
+      subParts.forEach(spItem => {
+        if (spItem.info && spItem.info.has_warranty) {
+          colorsSet.add(spItem.info.color);
+          if (spItem.info.days_remaining !== null) daysCandidates.push(spItem.info.days_remaining);
+        }
+      });
+
+      groups.push({
+        modelLabel: modelLabel,
+        serial_number: serial,
+        bill_number: sale.Bill_Number,
+        customer_name: sale.Customer_Name || "",
+        sales_person: sp,
+        invoice_date: invDate,
+        mainMonths: mainMonths,
+        mainInfo: mainInfo,
+        subParts: subParts,
+        colorsSet: colorsSet,
+        minDaysRemaining: daysCandidates.length > 0 ? Math.min(...daysCandidates) : 99999
+      });
+    });
+  });
+  return groups;
+}
+
+function renderWarrantyBarHtml(wInfo, showExpiry = true, mini = false) {
   if (!wInfo || !wInfo.has_warranty) return "";
   const color = wInfo.color || "green";
   const pillClass = color === "red" ? "warranty-pill-red" : (color === "yellow" ? "warranty-pill-yellow" : "warranty-pill-green");
   const barClass = color === "red" ? "warranty-bar-red" : (color === "yellow" ? "warranty-bar-yellow" : "warranty-bar-green");
   const widthPct = color === "red" ? 100 : (wInfo.percent_remaining || 10);
+
+  if (mini) {
+    return `
+      <div class="warranty-bar-track mini" style="margin-top: 3px;">
+        <div class="warranty-bar-fill ${barClass}" style="width: ${widthPct}%;"></div>
+      </div>
+    `;
+  }
 
   return `
     <div style="margin-top: 6px;">
@@ -1026,55 +1090,115 @@ function setDashboardWarrantyFilter(filterKey, btnEl) {
   renderDashboardWarrantyMonitor();
 }
 
+function resetDashboardWarrantyFilters() {
+  const qEl = document.getElementById("dashboard-warranty-search");
+  const pEl = document.getElementById("dashboard-warranty-profile");
+  const tEl = document.getElementById("dashboard-warranty-type");
+  const sEl = document.getElementById("dashboard-warranty-sort");
+  if (qEl) qEl.value = "";
+  if (pEl) pEl.value = "all";
+  if (tEl) tEl.value = "all";
+  if (sEl) sEl.value = "urgent";
+  const allBtn = document.querySelector('.warranty-monitor-filter[data-wfilter="all"]');
+  setDashboardWarrantyFilter("all", allBtn);
+}
+
 function renderDashboardWarrantyMonitor() {
   const container = document.getElementById("sold-warranty-monitor-list");
   if (!container) return;
 
-  const allEntries = collectSoldWarrantyEntries();
+  const groups = collectSoldWarrantyGroups();
   const filterKey = state.dashboardWarrantyFilter || "all";
   const q = (document.getElementById("dashboard-warranty-search")?.value || "").trim().toLowerCase();
+  const profileFilter = document.getElementById("dashboard-warranty-profile")?.value || "all";
+  const typeFilter = document.getElementById("dashboard-warranty-type")?.value || "all";
+  const sortBy = document.getElementById("dashboard-warranty-sort")?.value || "urgent";
 
-  let filtered = allEntries.filter(e => {
-    if (filterKey !== "all" && e.info.color !== filterKey) return false;
+  let filtered = groups.filter(g => {
+    if (filterKey !== "all" && !g.colorsSet.has(filterKey)) return false;
+    if (profileFilter !== "all" && g.sales_person.toLowerCase() !== profileFilter.toLowerCase()) return false;
+    if (typeFilter === "subparts" && g.subParts.length === 0) return false;
+    if (typeFilter === "single" && g.subParts.length > 0) return false;
     if (q) {
-      const hay = `${e.label} ${e.partName} ${e.serial_number} ${e.bill_number} ${e.customer_name} ${e.info.status}`.toLowerCase();
+      const subText = g.subParts.map(sp => `${sp.part} ${sp.info.status}`).join(" ");
+      const hay = `${g.modelLabel} ${g.serial_number} ${g.bill_number} ${g.customer_name} ${g.sales_person} ${g.mainInfo?.status || ""} ${subText}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
 
-  // Sort by urgency: Expired / soonest expiry first
-  filtered.sort((a, b) => (a.info.days_remaining ?? 99999) - (b.info.days_remaining ?? 99999));
+  if (sortBy === "newest") {
+    filtered.sort((a, b) => String(b.invoice_date || "").localeCompare(String(a.invoice_date || "")));
+  } else if (sortBy === "longest") {
+    filtered.sort((a, b) => b.minDaysRemaining - a.minDaysRemaining);
+  } else {
+    filtered.sort((a, b) => a.minDaysRemaining - b.minDaysRemaining);
+  }
 
-  if (allEntries.length === 0) {
+  if (groups.length === 0) {
     container.innerHTML = `<div style="padding: 20px; text-align: center; color: var(--text-muted); font-size: 13px;">No invoiced warranties recorded yet. Enter <strong>Warranty (Months)</strong> when creating a Sales Invoice to track expiry bars here.</div>`;
     return;
   }
 
   if (filtered.length === 0) {
-    container.innerHTML = `<div style="padding: 20px; text-align: center; color: var(--text-muted); font-size: 13px;">No sold product warranties match the selected filter.</div>`;
+    container.innerHTML = `<div style="padding: 20px; text-align: center; color: var(--text-muted); font-size: 13px;">No sold product warranties match the selected filters.</div>`;
     return;
   }
 
-  container.innerHTML = filtered.map(e => `
-    <div class="warranty-monitor-row ${e.isSub ? 'warranty-row-sub' : ''}">
-      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
-        <div>
-          <div style="font-size: 13px; font-weight: 700; color: var(--text-primary);">
-            ${e.isSub ? `<span style="color: var(--primary);">↳ Part Warranty:</span> ` : ""}${escapeHtml(e.label)}
+  container.innerHTML = filtered.map(g => {
+    const showMain = g.mainInfo && g.mainInfo.has_warranty && (filterKey === "all" || g.mainInfo.color === filterKey || g.subParts.some(sp => sp.info.color === filterKey));
+    const visibleSubs = filterKey === "all" ? g.subParts : g.subParts.filter(sp => sp.info.color === filterKey || g.subParts.length > 0);
+
+    const mainSection = showMain ? `
+      <div style="margin-top: 8px;">
+        <div style="font-size: 11.5px; font-weight: 700; color: var(--text-secondary);">Main Unit Coverage (${g.mainMonths} mo)</div>
+        ${renderWarrantyBarHtml(g.mainInfo, true)}
+      </div>
+    ` : "";
+
+    const subSection = visibleSubs.length > 0 ? `
+      <div class="warranty-subparts-panel">
+        ${visibleSubs.map(sp => `
+          <div class="warranty-subpart-item">
+            <div style="font-size: 12px; font-weight: 700; color: var(--text-primary);">
+              <span style="color: var(--primary);">↳ Part Warranty:</span> ${escapeHtml(sp.part)} (${sp.months} mo)
+            </div>
+            ${renderWarrantyBarHtml(sp.info, true)}
           </div>
-          <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
-            Customer: <strong>${escapeHtml(e.customer_name)}</strong>
-            • Bill #${escapeHtml(e.bill_number)}
-            ${e.serial_number ? ` • S/N: <strong>${escapeHtml(e.serial_number)}</strong>` : ""}
-            • Sold: ${escapeHtml(e.invoice_date)}
+        `).join("")}
+      </div>
+    ` : "";
+
+    const coverageTag = g.subParts.length > 0
+      ? `<span style="font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: rgba(37, 99, 235, 0.12); color: var(--primary); margin-left: 6px;">Unit + ${g.subParts.length} Part${g.subParts.length > 1 ? "s" : ""}</span>`
+      : "";
+
+    return `
+      <div class="warranty-monitor-row">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
+          <div>
+            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 4px;">
+              <span style="font-size: 13.5px; font-weight: 700; color: var(--text-primary);">${escapeHtml(g.modelLabel)}</span>
+              ${coverageTag}
+              <span style="margin-left: 4px;">${formatSalesPersonBadge(g.sales_person)}</span>
+            </div>
+            <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 3px;">
+              Customer: <strong>${escapeHtml(g.customer_name)}</strong>
+              • Bill #<strong>${escapeHtml(g.bill_number)}</strong>
+              ${g.serial_number ? ` • S/N: <strong>${escapeHtml(g.serial_number)}</strong>` : ""}
+              • Sold: ${escapeHtml(g.invoice_date)}
+            </div>
+          </div>
+          <div style="display: inline-flex; gap: 6px; white-space: nowrap;">
+            <button type="button" class="btn-secondary" style="padding: 3px 9px; font-size: 11.5px;" onclick="createClaimFromBill('${escapeHtml(g.bill_number)}')">+ Claim</button>
+            <button type="button" class="btn-secondary" style="padding: 3px 9px; font-size: 11.5px;" onclick="openInvoiceViewerModal('${escapeHtml(g.bill_number)}')">View Bill</button>
           </div>
         </div>
-        <button type="button" class="btn-secondary" style="padding: 3px 9px; font-size: 11.5px; white-space: nowrap;" onclick="openInvoiceViewerModal('${escapeHtml(e.bill_number)}')">View Bill</button>
+        ${mainSection}
+        ${subSection}
       </div>
-      ${renderWarrantyBarHtml(e.info, true)}
-    </div>
-  `).join("");
+    `;
+  }).join("");
   notifyFrameHeight();
 }
 
@@ -1801,12 +1925,29 @@ function formatSalesPersonBadge(person) {
   return `<span style="display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; ${style}">${escapeHtml(p)}</span>`;
 }
 
-function filterSalesData(salesInput, startDate, endDate, searchQuery, salesPersonFilter = "all") {
+function filterSalesData(salesInput, startDate, endDate, searchQuery, salesPersonFilter = "all", warrantyFilter = "all") {
   let sales = [...(salesInput || [])];
 
   if (salesPersonFilter && salesPersonFilter !== "all") {
     const target = salesPersonFilter.toLowerCase();
     sales = sales.filter(s => String(s.Sales_Person || "Admin").trim().toLowerCase() === target);
+  }
+
+  if (warrantyFilter && warrantyFilter !== "all") {
+    sales = sales.filter(s => {
+      const invDate = String(s.Invoice_Date || "").split("T")[0];
+      const items = s.items || [];
+      if (warrantyFilter === "subparts") {
+        return items.some(it => getEffectiveItemWarranty(it).sub_warranties.length > 0);
+      }
+      return items.some(it => {
+        const eff = getEffectiveItemWarranty(it);
+        if (eff.warranty_months > 0 && computeSoldWarrantyStatus(invDate, eff.warranty_months).color === warrantyFilter) {
+          return true;
+        }
+        return eff.sub_warranties.some(sub => sub.warranty_months > 0 && computeSoldWarrantyStatus(invDate, sub.warranty_months).color === warrantyFilter);
+      });
+    });
   }
 
   if (startDate) {
@@ -1830,6 +1971,45 @@ function filterSalesData(salesInput, startDate, endDate, searchQuery, salesPerso
   return sales;
 }
 
+function renderMiniWarrantyBarsForSale(sale) {
+  const invDate = String(sale.Invoice_Date || "").split("T")[0];
+  const rows = [];
+  (sale.items || []).forEach(it => {
+    const model = getSaleItemModelLabel(it) || "Item";
+    const eff = getEffectiveItemWarranty(it);
+    if (eff.warranty_months > 0) {
+      const info = computeSoldWarrantyStatus(invDate, eff.warranty_months);
+      const colStyle = info.color === "red" ? "#EF4444" : (info.color === "yellow" ? "#D97706" : "#10B981");
+      rows.push(`
+        <div class="sale-mini-warranty-item">
+          <div style="display: flex; justify-content: space-between; gap: 6px;">
+            <span style="font-weight: 600; color: var(--text-secondary);">${escapeHtml(model)} (${eff.warranty_months}m)</span>
+            <span style="font-weight: 700; color: ${colStyle};">${escapeHtml(info.countdown_text)}</span>
+          </div>
+          ${renderWarrantyBarHtml(info, false, true)}
+        </div>
+      `);
+    }
+    eff.sub_warranties.forEach(sub => {
+      const sMo = parseInt(sub.warranty_months || 0, 10) || 0;
+      if (sub.part && sMo > 0) {
+        const sInfo = computeSoldWarrantyStatus(invDate, sMo);
+        const sStyle = sInfo.color === "red" ? "#EF4444" : (sInfo.color === "yellow" ? "#D97706" : "#10B981");
+        rows.push(`
+          <div class="sale-mini-warranty-item" style="padding-left: 8px; border-left: 2px solid var(--primary);">
+            <div style="display: flex; justify-content: space-between; gap: 6px;">
+              <span style="color: var(--text-secondary);">↳ ${escapeHtml(sub.part)} (${sMo}m)</span>
+              <span style="font-weight: 700; color: ${sStyle};">${escapeHtml(sInfo.countdown_text)}</span>
+            </div>
+            ${renderWarrantyBarHtml(sInfo, false, true)}
+          </div>
+        `);
+      }
+    });
+  });
+  return rows.length > 0 ? `<div class="sale-mini-warranty-list">${rows.join("")}</div>` : "";
+}
+
 function renderSalesTable() {
   const tbody = document.getElementById("sales-table-body");
   const countLabel = document.getElementById("sales-count-label");
@@ -1837,14 +2017,15 @@ function renderSalesTable() {
 
   const allSales = state.sales || [];
   const userFilter = document.getElementById("sales-filter-user")?.value || "all";
+  const warrantyFilter = document.getElementById("sales-filter-warranty")?.value || "all";
   const searchQ = document.getElementById("sales-filter-search")?.value || "";
   const startD = document.getElementById("sales-filter-start-date")?.value || "";
   const endD = document.getElementById("sales-filter-end-date")?.value || "";
 
-  const sales = filterSalesData(allSales, startD, endD, searchQ, userFilter);
+  const sales = filterSalesData(allSales, startD, endD, searchQ, userFilter, warrantyFilter);
 
   // Update KPIs cleanly for active view (all or user-filtered)
-  const kpiSource = userFilter !== "all" || startD || endD || searchQ ? sales : allSales;
+  const kpiSource = userFilter !== "all" || warrantyFilter !== "all" || startD || endD || searchQ ? sales : allSales;
   let totalRevenue = 0;
   let totalUnits = 0;
   kpiSource.forEach(s => {
@@ -1898,8 +2079,9 @@ function renderSalesTable() {
           <div style="font-weight: 600; color: var(--text-primary);">${escapeHtml(s.Customer_Name)}</div>
           ${s.Customer_Contact ? `<div style="font-size: 11.5px; color: var(--text-muted);">${escapeHtml(s.Customer_Contact)}</div>` : ''}
         </td>
-        <td style="font-size: 12.5px; max-width: 280px; white-space: normal; line-height: 1.4;">
-          ${escapeHtml(s.Items_Summary || '—')}
+        <td style="font-size: 12.5px; max-width: 310px; white-space: normal; line-height: 1.4;">
+          <div>${escapeHtml(s.Items_Summary || '—')}</div>
+          ${renderMiniWarrantyBarsForSale(s)}
         </td>
         <td style="font-weight: 600; text-align: center;">
           ${totalQty}
@@ -1924,10 +2106,12 @@ function renderSalesTable() {
 function resetSalesFilters() {
   const s = document.getElementById("sales-filter-search");
   const u = document.getElementById("sales-filter-user");
+  const wf = document.getElementById("sales-filter-warranty");
   const sd = document.getElementById("sales-filter-start-date");
   const ed = document.getElementById("sales-filter-end-date");
   if (s) s.value = "";
   if (u) u.value = "all";
+  if (wf) wf.value = "all";
   if (sd) sd.value = "";
   if (ed) ed.value = "";
   renderSalesTable();
