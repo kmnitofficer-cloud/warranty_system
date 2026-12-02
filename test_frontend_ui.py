@@ -463,10 +463,8 @@ try:
     # 6. Switch to Sales & Billing Tab + Mini Warranty Bars + Warranty & User Filters + Invoice Preview
     driver.execute_script("switchTab('sales')")
     time.sleep(0.5)
-    sales_table_body = driver.find_element(By.ID, "sales-table-body")
-    driver.execute_script("document.getElementById('sales-table').scrollIntoView({block:'center'});")
-    time.sleep(0.2)
     driver.save_screenshot(str(SCREENSHOTS_DIR / "12_sales_tab.png"))
+    sales_table_body = driver.find_element(By.ID, "sales-table-body")
     sales_rows = sales_table_body.find_elements(By.TAG_NAME, "tr")
     assert len(sales_rows) == 2
     assert "2085" in sales_rows[0].text and "Yohan" in sales_rows[0].text
@@ -563,18 +561,143 @@ try:
     time.sleep(0.25)
     assert "show" not in sync_overlay.get_attribute("class")
 
-    # Switch to Admin user to verify Admin sees Sales Profile selector and Delete buttons
+    # Ensure non-Master Admin (Yohan) cannot see Master Admin Permissions or Recycle Bin nav links
+    assert not driver.find_element(By.ID, "nav-master-section").is_displayed(), "Staff must NOT see Master Admin section!"
+
+    # Test Sub-Admin (admin2@equipguard.io with Delete permission, NOT Master Admin)
     driver.execute_script("""
       applyServerState({
         authenticated: true,
-        user: { email: "admin@equipguard.io", display_name: "Admin", profile_name: "Admin", role: "Administrator" },
+        user: {
+          email: "admin2@equipguard.io",
+          display_name: "Kasun (Admin 2)",
+          profile_name: "Kasun",
+          role: "Administrator",
+          role_level: "Admin",
+          is_master_admin: false,
+          is_admin_role: true,
+          is_active: true,
+          permissions: {
+            claims: { view: true, add: true, edit: true, delete: true },
+            machines: { view: true, add: true, edit: true, delete: true },
+            sales: { view: true, add: true, edit: true, delete: true },
+            reports: { view: true, export: true }
+          }
+        },
         claims: state.claims,
         machines: state.machines,
         sales: state.sales,
         cloud_sync: state.cloudSync
       });
     """)
+    time.sleep(0.25)
+    assert not driver.find_element(By.ID, "nav-master-section").is_displayed(), "Sub-Admin must NOT see Master Admin Recycle Bin / Permissions tabs!"
+    driver.execute_script("switchTab('sales')")
+    time.sleep(0.2)
+    assert "Delete" in driver.find_element(By.ID, "sales-table-body").text, "Sub-Admin with delete perm MUST see Delete button!"
+
+    # Switch to Master Admin (admin@equipguard.io) to verify Master Admin tabs, Permissions Matrix, and Audit-Only Recycle Bin
+    driver.execute_script("""
+      applyServerState({
+        authenticated: true,
+        user: {
+          email: "admin@equipguard.io",
+          display_name: "Master Admin",
+          profile_name: "Admin",
+          role: "Administrator",
+          role_level: "Master Admin",
+          is_master_admin: true,
+          is_admin_role: true,
+          is_active: true
+        },
+        claims: state.claims,
+        machines: state.machines,
+        sales: state.sales,
+        user_permissions: [
+          {
+            User_Email: "admin@equipguard.io",
+            Display_Name: "Master Admin",
+            Role_Level: "Master Admin",
+            Is_Active: true,
+            is_master_admin: true,
+            permissions: { claims: {view:true,add:true,edit:true,delete:true}, machines: {view:true,add:true,edit:true,delete:true}, sales: {view:true,add:true,edit:true,delete:true}, reports: {view:true,export:true} }
+          },
+          {
+            User_Email: "admin2@equipguard.io",
+            Display_Name: "Kasun (Admin 2)",
+            Role_Level: "Admin",
+            Is_Active: true,
+            is_master_admin: false,
+            permissions: { claims: {view:true,add:true,edit:true,delete:true}, machines: {view:true,add:true,edit:true,delete:true}, sales: {view:true,add:true,edit:true,delete:true}, reports: {view:true,export:true} }
+          },
+          {
+            User_Email: "yohan@equipguard.io",
+            Display_Name: "Yohan",
+            Role_Level: "Staff",
+            Is_Active: true,
+            is_master_admin: false,
+            permissions: { claims: {view:true,add:true,edit:true,delete:false}, machines: {view:true,add:true,edit:true,delete:false}, sales: {view:true,add:true,edit:true,delete:false}, reports: {view:true,export:true} }
+          }
+        ],
+        recycle_bin: [
+          {
+            Trash_ID: "BIN-1001",
+            Entity_Type: "Sale",
+            Record_ID: "2084",
+            Summary: "Bill #2084 • Test Client (LKR 15,000.00)",
+            Deleted_By_Email: "admin2@equipguard.io",
+            Deleted_By_Name: "Kasun (Admin 2)",
+            Deleted_By_Role: "Admin",
+            Deleted_At: "2026-12-02T09:15:00",
+            original_data: { Bill_Number: "2084", Customer_Name: "Test Client", Total_Amount: 15000 }
+          },
+          {
+            Trash_ID: "BIN-1002",
+            Entity_Type: "Claim",
+            Record_ID: "CLM-1000",
+            Summary: "Master Admin Cleanup — Dell Monitor",
+            Deleted_By_Email: "admin@equipguard.io",
+            Deleted_By_Name: "Master Admin",
+            Deleted_By_Role: "Master Admin",
+            Deleted_At: "2026-12-02T09:45:00",
+            original_data: { Claim_ID: "CLM-1000", Customer_Name: "Master Admin Cleanup" }
+          }
+        ],
+        cloud_sync: state.cloudSync
+      });
+    """)
     time.sleep(0.3)
+    assert driver.find_element(By.ID, "nav-master-section").is_displayed(), "Master Admin MUST see Permissions & Recycle Bin section!"
+
+    # Verify Master Admin Permissions Tab
+    driver.execute_script("switchTab('permissions')")
+    time.sleep(0.3)
+    perm_tbl_text = driver.find_element(By.ID, "permissions-table-body").text
+    assert "Master Admin" in perm_tbl_text and "Kasun (Admin 2)" in perm_tbl_text and "Yohan" in perm_tbl_text
+    driver.save_screenshot(str(SCREENSHOTS_DIR / "13_permissions_tab.png"))
+
+    driver.execute_script("openUserPermissionModal()")
+    time.sleep(0.25)
+    assert driver.find_element(By.ID, "user-permission-modal").is_displayed()
+    assert driver.find_element(By.ID, "perm-claims-delete").is_displayed()
+    driver.execute_script("closeUserPermissionModal()")
+
+    # Verify Master Admin Audit Recycle Bin Tab (No Restore / Audit-Only)
+    driver.execute_script("switchTab('recycle-bin')")
+    time.sleep(0.3)
+    recycle_tab_el = driver.find_element(By.ID, "tab-recycle-bin")
+    recycle_text = recycle_tab_el.text
+    assert "BIN-1001" in recycle_text and "Kasun (Admin 2)" in recycle_text and "Master Admin" in recycle_text
+    assert "Restore" not in recycle_text, "Audit Recycle Bin must NOT contain any Restore button!"
+    driver.save_screenshot(str(SCREENSHOTS_DIR / "14_recycle_bin_tab.png"))
+
+    driver.execute_script("openRecycleSnapshotModal('BIN-1001')")
+    time.sleep(0.25)
+    snap_modal = driver.find_element(By.ID, "recycle-snapshot-modal")
+    assert snap_modal.is_displayed() and "Test Client" in snap_modal.text and "Restore" not in snap_modal.text
+    driver.execute_script("closeRecycleSnapshotModal()")
+    print("✓ Master Admin Permissions Matrix & Audit-Only Recycle Bin verified.")
+
     driver.execute_script("switchTab('sales')")
     time.sleep(0.2)
     assert "Delete" in driver.find_element(By.ID, "sales-table-body").text, "Admin must see Delete button on Sales!"

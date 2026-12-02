@@ -408,6 +408,44 @@ class FirebaseAuthService:
 
         return False, "Password reset request failed. Please contact your system administrator."
 
+    def create_user(self, email: str, password: str, display_name: str = "") -> Tuple[bool, str, Optional[Dict[str, Any]]]:
+        """Creates a new user login in Firebase Auth via Identity Toolkit signUp REST API without altering Master session."""
+        clean_email = (email or "").strip().lower()
+        clean_pass = password or ""
+        clean_name = (display_name or clean_email.split("@")[0].title()).strip()
+
+        if not clean_email or "@" not in clean_email:
+            return False, "A valid email address is required.", None
+        if len(clean_pass) < 6:
+            return False, "Password must be at least 6 characters long.", None
+
+        last_err = "Failed to create Firebase user account."
+        for key in self._get_candidate_api_keys():
+            try:
+                payload = {
+                    "email": clean_email,
+                    "password": clean_pass,
+                    "displayName": clean_name,
+                    "returnSecureToken": False
+                }
+                response = requests.post(FIREBASE_AUTH_SIGNUP_URL, params={"key": key}, json=payload, timeout=8)
+                data = response.json()
+                if response.status_code == 200:
+                    return True, f"Firebase account created for {clean_email}.", {
+                        "uid": data.get("localId"),
+                        "email": data.get("email", clean_email),
+                        "display_name": clean_name
+                    }
+                error_code = data.get("error", {}).get("message", "SIGNUP_FAILED")
+                last_err = self._translate_error(error_code)
+                if error_code == "EMAIL_EXISTS":
+                    return False, last_err, None
+            except requests.RequestException as e:
+                logger.error(f"Network error during Firebase signUp: {e}")
+                last_err = f"Network error connecting to Firebase: {str(e)}"
+
+        return False, last_err, None
+
     def _translate_error(self, error_code: str) -> str:
         """Translates Firebase error codes into human-readable messages."""
         translations = {

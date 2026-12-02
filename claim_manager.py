@@ -349,13 +349,19 @@ class ClaimManager:
 
         return True, f"Claim {new_claim_id} updated successfully.", updated_record
 
-    def delete_claim(self, claim_id: str, user_email: str = "admin@equipguard.io") -> Tuple[bool, str]:
-        """Deletes a warranty claim record."""
+    def delete_claim(
+        self,
+        claim_id: str,
+        user_email: str = "admin@equipguard.io",
+        deleted_by: Optional[Dict[str, Any]] = None
+    ) -> Tuple[bool, str]:
+        """Archives and deletes a warranty claim record."""
         existing = excel_db.get_claim_by_id(claim_id) or excel_db.get_claim_by_ref_id(claim_id)
         if not existing:
             return False, f"Claim with ID {claim_id} not found."
 
-        success, msg = excel_db.delete_claim(claim_id)
+        actor = deleted_by or {"email": user_email}
+        success, msg = excel_db.delete_claim(claim_id, deleted_by=actor)
         if not success:
             return False, msg
 
@@ -363,10 +369,10 @@ class ClaimManager:
             user_email=user_email,
             action="Claim Deleted",
             device_id=existing.get("Claim_ID", claim_id),
-            details=f"Warranty claim {existing.get('Claim_ID', claim_id)} for {existing.get('Customer_Name')} was deleted."
+            details=f"Warranty claim {existing.get('Claim_ID', claim_id)} for {existing.get('Customer_Name')} was archived to Recycle Bin and deleted."
         )
 
-        return True, f"Claim {existing.get('Claim_ID', claim_id)} deleted successfully."
+        return True, f"Claim {existing.get('Claim_ID', claim_id)} deleted and archived to Audit Recycle Bin."
 
     def get_all_claims_enriched(
         self,

@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,13 +8,14 @@
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <title>EquipGuard - Enterprise Warranty Claims & Machine License Center</title>
-  <link rel="stylesheet" href="style.css?v=4.9.2">
+  <link rel="stylesheet" href="style.css?v=5.0.0">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <!-- Chart.js for analytics -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
+
 <body>
 
   <!-- Toast Notification Container -->
@@ -26,9 +28,11 @@
     <div class="login-card">
       <div class="login-header">
         <svg class="login-logo" viewBox="0 0 48 48" fill="none">
-          <rect width="48" height="48" rx="14" fill="#2563EB"/>
-          <path d="M24 11L14 15.5V23.5C14 29.8 18.25 35.8 24 37.3C29.75 35.8 34 29.8 34 23.5V15.5L24 11Z" fill="white" fill-opacity="0.15" stroke="white" stroke-width="2.5" stroke-linejoin="round"/>
-          <path d="M20 23.5L23 26.5L28.5 20.5" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect width="48" height="48" rx="14" fill="#2563EB" />
+          <path d="M24 11L14 15.5V23.5C14 29.8 18.25 35.8 24 37.3C29.75 35.8 34 29.8 34 23.5V15.5L24 11Z" fill="white"
+            fill-opacity="0.15" stroke="white" stroke-width="2.5" stroke-linejoin="round" />
+          <path d="M20 23.5L23 26.5L28.5 20.5" stroke="white" stroke-width="3" stroke-linecap="round"
+            stroke-linejoin="round" />
         </svg>
         <h1 class="login-title">EquipGuard</h1>
         <p class="login-subtitle">Warranty Claims & Machine License Intelligence</p>
@@ -39,23 +43,33 @@
       <form id="login-form">
         <div class="form-group" style="margin-bottom: 16px;">
           <label class="form-label" for="login-email">Email or Profile Username <span class="required">*</span></label>
-          <input type="text" id="login-email" class="form-control" placeholder="admin@equipguard.io, yohan, or imasha" required autocomplete="username">
+          <input type="text" id="login-email" class="form-control" placeholder="admin@equipguard.io, yohan, or imasha"
+            required autocomplete="username">
         </div>
 
         <div class="form-group" style="margin-bottom: 20px;">
           <label class="form-label" for="login-password">Password <span class="required">*</span></label>
-          <input type="password" id="login-password" class="form-control" placeholder="••••••••" required autocomplete="current-password">
+          <input type="password" id="login-password" class="form-control" placeholder="••••••••" required
+            autocomplete="current-password">
         </div>
 
-        <button type="submit" id="btn-login-submit" class="btn-primary" style="width: 100%; justify-content: center; padding: 12px;">
+        <button type="submit" id="btn-login-submit" class="btn-primary"
+          style="width: 100%; justify-content: center; padding: 12px;">
           <span>Sign In to Dashboard</span>
-          <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+          <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+          </svg>
         </button>
       </form>
 
-      <div style="background: var(--bg-card-subtle); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 12px; margin-top: 24px; text-align: center;">
-        <div style="font-size: 12px; color: var(--text-muted); display: flex; align-items: center; justify-content: center; gap: 6px;">
-          <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+      <div
+        style="background: var(--bg-card-subtle); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 12px; margin-top: 24px; text-align: center;">
+        <div
+          style="font-size: 12px; color: var(--text-muted); display: flex; align-items: center; justify-content: center; gap: 6px;">
+          <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
           <span>Secured with <strong>Firebase Authentication</strong> & Cloud Sync</span>
         </div>
       </div>
@@ -74,7 +88,8 @@
           <div class="brand-wrapper">
             <div class="sidebar-logo">
               <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"
+                  d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
               </svg>
             </div>
             <div class="sidebar-title">
@@ -84,18 +99,21 @@
           </div>
           <button type="button" id="btn-toggle-sidebar" class="sidebar-toggle-btn" title="Toggle Sidebar">
             <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"/>
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
             </svg>
           </button>
         </div>
 
         <nav class="sidebar-nav">
           <div class="nav-section-title">Main Navigation</div>
-          
+
           <!-- 1. Dashboard -->
           <div class="nav-item active" data-tab="dashboard" title="Dashboard">
             <span class="nav-icon">
-              <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+              <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+              </svg>
             </span>
             <span class="nav-label">Dashboard</span>
           </div>
@@ -103,7 +121,10 @@
           <!-- 2. Warranty Claims (14-Day SLA) -->
           <div class="nav-item" data-tab="claims" title="Warranty Claims">
             <span class="nav-icon">
-              <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+              <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+              </svg>
             </span>
             <span class="nav-label">Warranty Claims</span>
             <span id="sidebar-overdue-badge" class="nav-badge badge-overdue-pill" style="display: none;">0</span>
@@ -112,7 +133,10 @@
           <!-- 3. Machines & Licenses -->
           <div class="nav-item" data-tab="machines" title="Machines & Licenses">
             <span class="nav-icon">
-              <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+              <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              </svg>
             </span>
             <span class="nav-label">Machines & Keys</span>
           </div>
@@ -120,17 +144,49 @@
           <!-- 4. Sales & Billing -->
           <div class="nav-item" data-tab="sales" title="Sales & Billing">
             <span class="nav-icon">
-              <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z"/></svg>
+              <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z" />
+              </svg>
             </span>
             <span class="nav-label">Sales & Billing</span>
           </div>
 
           <!-- 5. Reports & Export -->
-          <div class="nav-item" data-tab="reports" title="Reports & Export">
+          <div class="nav-item" data-tab="reports" id="nav-item-reports" title="Reports & Export">
             <span class="nav-icon">
-              <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+              <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+              </svg>
             </span>
             <span class="nav-label">Reports & Export</span>
+          </div>
+
+          <!-- Master Admin Exclusive Governance Section -->
+          <div id="nav-master-section" style="display: none;">
+            <div class="nav-section-title" style="margin-top: 14px;">Master Admin</div>
+
+            <div class="nav-item" data-tab="permissions" id="nav-item-permissions" title="User Permissions">
+              <span class="nav-icon">
+                <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                </svg>
+              </span>
+              <span class="nav-label">Permissions &amp; Users</span>
+            </div>
+
+            <div class="nav-item" data-tab="recycle-bin" id="nav-item-recycle-bin" title="Audit Recycle Bin">
+              <span class="nav-icon">
+                <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+              </span>
+              <span class="nav-label">Recycle Bin (Audit)</span>
+              <span id="sidebar-recycle-badge" class="nav-badge" style="display: none;">0</span>
+            </div>
           </div>
         </nav>
 
@@ -146,7 +202,10 @@
               <div id="sidebar-user-role" class="user-role">Claims Specialist</div>
             </div>
             <button class="btn-logout" id="btn-logout" title="Sign Out">
-              <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+              <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+              </svg>
             </button>
           </div>
         </div>
@@ -160,9 +219,11 @@
           <div class="header-left">
             <div class="search-container">
               <svg class="search-icon" width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
-              <input type="text" id="global-search-input" class="search-input" placeholder="Search claims, bill #, serial #, machines, or sales...">
+              <input type="text" id="global-search-input" class="search-input"
+                placeholder="Search claims, bill #, serial #, machines, or sales...">
               <kbd class="search-kbd">Ctrl K</kbd>
 
               <!-- Live Search Quick Results Dropdown -->
@@ -172,21 +233,27 @@
 
           <div class="header-right">
             <!-- Google Drive Cloud Sync Pill (Clickable to Refresh) -->
-            <button type="button" id="cloud-sync-pill" class="sync-status-pill" onclick="triggerManualDriveSync()" title="Click to sync latest records from Google Drive">
+            <button type="button" id="cloud-sync-pill" class="sync-status-pill" onclick="triggerManualDriveSync()"
+              title="Click to sync latest records from Google Drive">
               <span class="status-indicator-dot"></span>
               <span id="cloud-sync-text">Google Drive Synced</span>
-              <svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="opacity: 0.75; margin-left: 2px;">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+              <svg width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                style="opacity: 0.75; margin-left: 2px;">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
               </svg>
             </button>
 
             <!-- Light / Dark Mode Toggle -->
             <button type="button" id="btn-theme-toggle" class="header-btn-icon" title="Toggle Light/Dark Theme">
               <svg id="theme-icon-sun" width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
               </svg>
-              <svg id="theme-icon-moon" style="display: none;" width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+              <svg id="theme-icon-moon" style="display: none;" width="18" height="18" fill="none" stroke="currentColor"
+                viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
               </svg>
             </button>
 
@@ -194,7 +261,8 @@
             <div style="position: relative;">
               <button type="button" id="btn-notification-bell" class="header-btn-icon" title="Notifications & Alerts">
                 <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                 </svg>
                 <span id="notif-count-badge" class="notif-badge-pill" style="display: none;">0</span>
               </button>
@@ -206,26 +274,35 @@
                   <button type="button" id="btn-mark-all-read" class="notif-mark-all-btn">Mark all read</button>
                 </div>
                 <div id="notif-items-list" class="notif-list">
-                  <div style="padding: 24px; text-align: center; color: var(--text-muted); font-size: 13px;">No unread alerts.</div>
+                  <div style="padding: 24px; text-align: center; color: var(--text-muted); font-size: 13px;">No unread
+                    alerts.</div>
                 </div>
               </div>
             </div>
 
             <!-- "+ New Sale" Button -->
             <button type="button" id="btn-header-add-sale" class="btn-secondary" onclick="openAddSaleModal()">
-              <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z"/></svg>
+              <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z" />
+              </svg>
               <span>+ New Sale</span>
             </button>
 
             <!-- "+ New Claim" Button -->
             <button type="button" id="btn-header-add-claim" class="btn-primary" onclick="openAddClaimModal()">
-              <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+              <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+              </svg>
               <span>+ New Claim</span>
             </button>
 
             <!-- "+ Machine" Button -->
             <button type="button" id="btn-header-add-machine" class="btn-secondary" onclick="openAddMachineModal()">
-              <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+              <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              </svg>
               <span>+ Machine</span>
             </button>
           </div>
@@ -238,13 +315,17 @@
           <div id="action-alert-banner" class="action-alert-banner" style="display: none;">
             <div class="action-alert-left">
               <svg class="alert-pulse-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               </svg>
-              <span id="action-alert-text" class="action-alert-text">Warranty claims exceed the 14-day handling SLA period!</span>
+              <span id="action-alert-text" class="action-alert-text">Warranty claims exceed the 14-day handling SLA
+                period!</span>
             </div>
             <div class="action-alert-right">
-              <button type="button" class="btn-review-now" onclick="switchTab('claims'); setClaimsFilterStatus('overdue');">Review Overdue Claims</button>
-              <button type="button" class="btn-dismiss-alert" onclick="dismissActionAlert()" title="Dismiss">&times;</button>
+              <button type="button" class="btn-review-now"
+                onclick="switchTab('claims'); setClaimsFilterStatus('overdue');">Review Overdue Claims</button>
+              <button type="button" class="btn-dismiss-alert" onclick="dismissActionAlert()"
+                title="Dismiss">&times;</button>
             </div>
           </div>
 
@@ -256,21 +337,32 @@
               <div class="page-title-row">
                 <div>
                   <h2 class="page-title">Warranty Claims & Assets Dashboard</h2>
-                  <p class="page-subtitle">14-day claim resolution SLA tracking, active hardware inventory, and license management.</p>
+                  <p class="page-subtitle">14-day claim resolution SLA tracking, active hardware inventory, and license
+                    management.</p>
                 </div>
 
                 <!-- 14-Day SLA Health Score Gauge -->
-                <div id="sla-health-card" style="display: flex; align-items: center; gap: 14px; background: var(--bg-card); border: 1px solid var(--border-subtle); padding: 8px 18px; border-radius: var(--radius-card); box-shadow: var(--shadow-sm);">
+                <div id="sla-health-card"
+                  style="display: flex; align-items: center; gap: 14px; background: var(--bg-card); border: 1px solid var(--border-subtle); padding: 8px 18px; border-radius: var(--radius-card); box-shadow: var(--shadow-sm);">
                   <div style="position: relative; width: 44px; height: 44px;">
                     <svg width="44" height="44" viewBox="0 0 36 36" style="transform: rotate(-90deg);">
-                      <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="var(--bg-card-subtle)" stroke-width="3.5" />
-                      <path id="health-score-circle" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#10B981" stroke-width="3.5" stroke-dasharray="100, 100" stroke-dashoffset="0" stroke-linecap="round" style="transition: stroke-dashoffset 800ms ease;" />
+                      <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                        fill="none" stroke="var(--bg-card-subtle)" stroke-width="3.5" />
+                      <path id="health-score-circle"
+                        d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none"
+                        stroke="#10B981" stroke-width="3.5" stroke-dasharray="100, 100" stroke-dashoffset="0"
+                        stroke-linecap="round" style="transition: stroke-dashoffset 800ms ease;" />
                     </svg>
-                    <div id="health-score-label" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: var(--text-primary);">100%</div>
+                    <div id="health-score-label"
+                      style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: var(--text-primary);">
+                      100%</div>
                   </div>
                   <div>
-                    <div style="font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em;">14-Day SLA Compliance</div>
-                    <div id="health-score-status" style="font-size: 13.5px; font-weight: 700; color: #10B981;">All Claims On Time</div>
+                    <div
+                      style="font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em;">
+                      14-Day SLA Compliance</div>
+                    <div id="health-score-status" style="font-size: 13.5px; font-weight: 700; color: #10B981;">All
+                      Claims On Time</div>
                   </div>
                 </div>
               </div>
@@ -279,68 +371,85 @@
             <!-- 5 Summary KPI Cards -->
             <div class="metrics-grid">
               <!-- KPI 1: Total Claims -->
-              <div class="metric-card" onclick="switchTab('claims'); setClaimsFilterStatus('all');" style="cursor: pointer;">
+              <div class="metric-card" onclick="switchTab('claims'); setClaimsFilterStatus('all');"
+                style="cursor: pointer;">
                 <div class="metric-card-top">
                   <span class="metric-label">Total Claims</span>
                   <div class="metric-icon-box metric-icon-blue">
-                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                    </svg>
                   </div>
                 </div>
                 <div class="metric-middle">
                   <div id="metric-total-claims" class="metric-value">0</div>
                   <svg class="metric-sparkline" viewBox="0 0 80 30" fill="none">
-                    <path d="M2 24 Q 20 8, 40 16 T 78 6" stroke="#2563EB" stroke-width="2.5" stroke-linecap="round"/>
+                    <path d="M2 24 Q 20 8, 40 16 T 78 6" stroke="#2563EB" stroke-width="2.5" stroke-linecap="round" />
                   </svg>
                 </div>
                 <div class="metric-meta">All logged warranty claims</div>
               </div>
 
               <!-- KPI 2: Pending Claims -->
-              <div class="metric-card" onclick="switchTab('claims'); setClaimsFilterStatus('Pending');" style="cursor: pointer;">
+              <div class="metric-card" onclick="switchTab('claims'); setClaimsFilterStatus('Pending');"
+                style="cursor: pointer;">
                 <div class="metric-card-top">
                   <span class="metric-label">Pending Claims</span>
                   <div class="metric-icon-box metric-icon-amber">
-                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
                   </div>
                 </div>
                 <div class="metric-middle">
                   <div id="metric-pending-claims" class="metric-value" style="color: var(--warning);">0</div>
                   <svg class="metric-sparkline" viewBox="0 0 80 30" fill="none">
-                    <path d="M2 20 Q 22 10, 44 18 T 78 12" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round"/>
+                    <path d="M2 20 Q 22 10, 44 18 T 78 12" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" />
                   </svg>
                 </div>
                 <div class="metric-meta">Awaiting processing or technician</div>
               </div>
 
               <!-- KPI 3: Overdue Claims (>14 Days) - Red Accent -->
-              <div class="metric-card metric-card-expired" onclick="switchTab('claims'); setClaimsFilterStatus('overdue');" style="cursor: pointer;">
+              <div class="metric-card metric-card-expired"
+                onclick="switchTab('claims'); setClaimsFilterStatus('overdue');" style="cursor: pointer;">
                 <div class="metric-card-top">
-                  <span class="metric-label" style="color: var(--danger); font-weight: 700;">Overdue Claims (&gt;14d)</span>
+                  <span class="metric-label" style="color: var(--danger); font-weight: 700;">Overdue Claims
+                    (&gt;14d)</span>
                   <div class="metric-icon-box metric-icon-red">
-                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
                   </div>
                 </div>
                 <div class="metric-middle">
                   <div id="metric-overdue-claims" class="metric-value" style="color: var(--danger);">0</div>
                   <svg class="metric-sparkline" viewBox="0 0 80 30" fill="none">
-                    <path d="M2 18 Q 22 6, 48 24 T 78 4" stroke="#EF4444" stroke-width="2.5" stroke-linecap="round"/>
+                    <path d="M2 18 Q 22 6, 48 24 T 78 4" stroke="#EF4444" stroke-width="2.5" stroke-linecap="round" />
                   </svg>
                 </div>
                 <div class="metric-meta" style="color: var(--danger); font-weight: 600;">Immediate action required</div>
               </div>
 
               <!-- KPI 4: Completed Claims -->
-              <div class="metric-card" onclick="switchTab('claims'); setClaimsFilterStatus('Completed');" style="cursor: pointer;">
+              <div class="metric-card" onclick="switchTab('claims'); setClaimsFilterStatus('Completed');"
+                style="cursor: pointer;">
                 <div class="metric-card-top">
                   <span class="metric-label">Completed Claims</span>
                   <div class="metric-icon-box metric-icon-green">
-                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
                   </div>
                 </div>
                 <div class="metric-middle">
                   <div id="metric-completed-claims" class="metric-value" style="color: var(--success);">0</div>
                   <svg class="metric-sparkline" viewBox="0 0 80 30" fill="none">
-                    <path d="M2 22 Q 22 24, 42 12 T 78 4" stroke="#10B981" stroke-width="2.5" stroke-linecap="round"/>
+                    <path d="M2 22 Q 22 24, 42 12 T 78 4" stroke="#10B981" stroke-width="2.5" stroke-linecap="round" />
                   </svg>
                 </div>
                 <div id="metric-resolution-rate" class="metric-meta metric-trend-up">100% resolution rate</div>
@@ -351,30 +460,37 @@
                 <div class="metric-card-top">
                   <span class="metric-label">Machines & Licenses</span>
                   <div class="metric-icon-box metric-icon-purple">
-                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                    </svg>
                   </div>
                 </div>
                 <div class="metric-middle">
                   <div id="metric-total-machines" class="metric-value">0</div>
                   <svg class="metric-sparkline" viewBox="0 0 80 30" fill="none">
-                    <path d="M2 14 Q 26 6, 50 20 T 78 8" stroke="#8B5CF6" stroke-width="2.5" stroke-linecap="round"/>
+                    <path d="M2 14 Q 26 6, 50 20 T 78 8" stroke="#8B5CF6" stroke-width="2.5" stroke-linecap="round" />
                   </svg>
                 </div>
                 <div id="metric-license-summary" class="metric-meta">0 Windows & 0 Office keys</div>
               </div>
 
               <!-- KPI 6: Sold Product Warranties -->
-              <div class="metric-card" id="kpi-sold-warranties-card" onclick="scrollToSoldWarrantyMonitor()" style="cursor: pointer;">
+              <div class="metric-card" id="kpi-sold-warranties-card" onclick="scrollToSoldWarrantyMonitor()"
+                style="cursor: pointer;">
                 <div class="metric-card-top">
                   <span class="metric-label">Sold Warranties</span>
                   <div class="metric-icon-box metric-icon-green">
-                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                    </svg>
                   </div>
                 </div>
                 <div class="metric-middle">
                   <div id="metric-active-warranties" class="metric-value" style="color: var(--success);">0</div>
                   <svg class="metric-sparkline" viewBox="0 0 80 30" fill="none">
-                    <path d="M2 18 Q 22 6, 46 14 T 78 6" stroke="#10B981" stroke-width="2.5" stroke-linecap="round"/>
+                    <path d="M2 18 Q 22 6, 46 14 T 78 6" stroke="#10B981" stroke-width="2.5" stroke-linecap="round" />
                   </svg>
                 </div>
                 <div id="metric-warranties-summary" class="metric-meta">0 Active • 0 ≤30d • 0 Expired</div>
@@ -424,10 +540,15 @@
                     <p class="card-subtitle">Claims requiring action, courier dispatch, or closing</p>
                   </div>
                   <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
-                    <button type="button" class="btn-secondary active-claim-filter active" data-filter="all" style="padding: 3px 8px; font-size: 11px;">All Active</button>
-                    <button type="button" class="btn-secondary active-claim-filter" data-filter="overdue" style="padding: 3px 8px; font-size: 11px; color: var(--danger);">Overdue</button>
-                    <button type="button" class="btn-secondary active-claim-filter" data-filter="due_soon" style="padding: 3px 8px; font-size: 11px; color: var(--warning);">Due Soon</button>
-                    <button type="button" class="btn-secondary" style="padding: 3px 10px; font-size: 11px; margin-left: 2px;" onclick="switchTab('claims')">View All Claims</button>
+                    <button type="button" class="btn-secondary active-claim-filter active" data-filter="all"
+                      style="padding: 3px 8px; font-size: 11px;">All Active</button>
+                    <button type="button" class="btn-secondary active-claim-filter" data-filter="overdue"
+                      style="padding: 3px 8px; font-size: 11px; color: var(--danger);">Overdue</button>
+                    <button type="button" class="btn-secondary active-claim-filter" data-filter="due_soon"
+                      style="padding: 3px 8px; font-size: 11px; color: var(--warning);">Due Soon</button>
+                    <button type="button" class="btn-secondary"
+                      style="padding: 3px 10px; font-size: 11px; margin-left: 2px;" onclick="switchTab('claims')">View
+                      All Claims</button>
                   </div>
                 </div>
                 <div class="card-body" style="padding: 16px;">
@@ -456,37 +577,56 @@
             <!-- Sold Product & Part Warranty Coverage Monitor Card -->
             <div class="card" id="sold-warranty-monitor-card" style="margin-top: 22px;">
               <div class="card-header" style="flex-direction: column; align-items: stretch; gap: 12px;">
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
+                <div
+                  style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
                   <div>
                     <h3 class="card-title">Sold Product &amp; Sub-Part Warranty Coverage</h3>
-                    <p class="card-subtitle">Month-based warranty countdowns grouped by sold device (Main Unit first, Sub-Parts nested below).</p>
+                    <p class="card-subtitle">Month-based warranty countdowns grouped by sold device (Main Unit first,
+                      Sub-Parts nested below).</p>
                   </div>
                   <div style="display: inline-flex; gap: 6px; flex-wrap: wrap;">
-                    <button type="button" class="btn-secondary warranty-monitor-filter active" data-wfilter="all" style="padding: 5px 11px; font-size: 11.5px;" onclick="setDashboardWarrantyFilter('all', this)">All</button>
-                    <button type="button" class="btn-secondary warranty-monitor-filter" data-wfilter="green" style="padding: 5px 11px; font-size: 11.5px; color: #10B981;" onclick="setDashboardWarrantyFilter('green', this)">● Active</button>
-                    <button type="button" class="btn-secondary warranty-monitor-filter" data-wfilter="yellow" style="padding: 5px 11px; font-size: 11.5px; color: #D97706;" onclick="setDashboardWarrantyFilter('yellow', this)">● Expiring ≤30d</button>
-                    <button type="button" class="btn-secondary warranty-monitor-filter" data-wfilter="red" style="padding: 5px 11px; font-size: 11.5px; color: #EF4444;" onclick="setDashboardWarrantyFilter('red', this)">● Expired</button>
+                    <button type="button" class="btn-secondary warranty-monitor-filter active" data-wfilter="all"
+                      style="padding: 5px 11px; font-size: 11.5px;"
+                      onclick="setDashboardWarrantyFilter('all', this)">All</button>
+                    <button type="button" class="btn-secondary warranty-monitor-filter" data-wfilter="green"
+                      style="padding: 5px 11px; font-size: 11.5px; color: #10B981;"
+                      onclick="setDashboardWarrantyFilter('green', this)">● Active</button>
+                    <button type="button" class="btn-secondary warranty-monitor-filter" data-wfilter="yellow"
+                      style="padding: 5px 11px; font-size: 11.5px; color: #D97706;"
+                      onclick="setDashboardWarrantyFilter('yellow', this)">● Expiring ≤30d</button>
+                    <button type="button" class="btn-secondary warranty-monitor-filter" data-wfilter="red"
+                      style="padding: 5px 11px; font-size: 11.5px; color: #EF4444;"
+                      onclick="setDashboardWarrantyFilter('red', this)">● Expired</button>
                   </div>
                 </div>
-                <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-top: 8px; border-top: 1px dashed var(--border-subtle);">
-                  <input type="text" id="dashboard-warranty-search" class="form-control" style="min-width: 210px; flex: 1; max-width: 300px; padding: 5px 10px; font-size: 12px;" placeholder="Search Serial #, Customer, Bill #, Product..." oninput="renderDashboardWarrantyMonitor()">
-                  <select id="dashboard-warranty-profile" class="filter-select" style="padding: 5px 10px; font-size: 12px;" onchange="renderDashboardWarrantyMonitor()" title="Filter by Sales Profile">
+                <div
+                  style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-top: 8px; border-top: 1px dashed var(--border-subtle);">
+                  <input type="text" id="dashboard-warranty-search" class="form-control"
+                    style="min-width: 210px; flex: 1; max-width: 300px; padding: 5px 10px; font-size: 12px;"
+                    placeholder="Search Serial #, Customer, Bill #, Product..."
+                    oninput="renderDashboardWarrantyMonitor()">
+                  <select id="dashboard-warranty-profile" class="filter-select"
+                    style="padding: 5px 10px; font-size: 12px;" onchange="renderDashboardWarrantyMonitor()"
+                    title="Filter by Sales Profile">
                     <option value="all">All Profiles</option>
                     <option value="Admin">Admin</option>
                     <option value="Yohan">Yohan</option>
                     <option value="Imasha">Imasha</option>
                   </select>
-                  <select id="dashboard-warranty-type" class="filter-select" style="padding: 5px 10px; font-size: 12px;" onchange="renderDashboardWarrantyMonitor()" title="Filter by Coverage Structure">
+                  <select id="dashboard-warranty-type" class="filter-select" style="padding: 5px 10px; font-size: 12px;"
+                    onchange="renderDashboardWarrantyMonitor()" title="Filter by Coverage Structure">
                     <option value="all">All Coverage Types</option>
                     <option value="subparts">Split / Sub-Part Coverage Only</option>
                     <option value="single">Main Unit Only</option>
                   </select>
-                  <select id="dashboard-warranty-sort" class="filter-select" style="padding: 5px 10px; font-size: 12px;" onchange="renderDashboardWarrantyMonitor()" title="Sort Warranty Cards">
+                  <select id="dashboard-warranty-sort" class="filter-select" style="padding: 5px 10px; font-size: 12px;"
+                    onchange="renderDashboardWarrantyMonitor()" title="Sort Warranty Cards">
                     <option value="urgent">Sort: Most Urgent First</option>
                     <option value="newest">Sort: Newest Sale First</option>
                     <option value="longest">Sort: Longest Remaining</option>
                   </select>
-                  <button type="button" class="btn-secondary" style="padding: 5px 10px; font-size: 12px;" onclick="resetDashboardWarrantyFilters()">Reset</button>
+                  <button type="button" class="btn-secondary" style="padding: 5px 10px; font-size: 12px;"
+                    onclick="resetDashboardWarrantyFilters()">Reset</button>
                 </div>
               </div>
               <div class="card-body" style="padding: 16px;">
@@ -501,14 +641,18 @@
                TAB 2: WARRANTY CLAIM MANAGEMENT (14-DAY SLA TRACKING)
                ================================================================= -->
           <section id="tab-claims" class="tab-content" style="display: none;">
-            <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px;">
+            <div class="page-header"
+              style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px;">
               <div>
                 <h2 class="page-title">Warranty Claim Management</h2>
-                <p class="page-subtitle">Track customer warranty claims within the 14-day SLA handling period, courier tracking, bill references, and completion handovers.</p>
+                <p class="page-subtitle">Track customer warranty claims within the 14-day SLA handling period, courier
+                  tracking, bill references, and completion handovers.</p>
               </div>
               <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                 <button type="button" class="btn-primary" onclick="openAddClaimModal()">
-                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                  </svg>
                   <span>+ New Warranty Claim</span>
                 </button>
               </div>
@@ -517,30 +661,43 @@
             <!-- Date Range & Search Filter Toolbar -->
             <div class="filter-bar" style="flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
               <!-- Search by Machine Serial #, Bill #, Claim ID, Customer -->
-              <input type="text" id="claim-filter-search" class="form-control" style="min-width: 250px; flex: 1; max-width: 340px; padding: 6px 12px; font-size: 13px;" placeholder="Search Machine Serial #, Bill #, Claim ID..." oninput="onClaimSearchInput()">
+              <input type="text" id="claim-filter-search" class="form-control"
+                style="min-width: 250px; flex: 1; max-width: 340px; padding: 6px 12px; font-size: 13px;"
+                placeholder="Search Machine Serial #, Bill #, Claim ID..." oninput="onClaimSearchInput()">
 
               <!-- Date Range Filter -->
               <div class="date-range-filter-box" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <span style="font-size: 12.5px; font-weight: 600; color: var(--text-muted);">Item in Date:</span>
-                <input type="date" id="claim-filter-start-date" class="form-control" style="width: auto; padding: 6px 10px; font-size: 13px;" title="Start Date">
+                <input type="date" id="claim-filter-start-date" class="form-control"
+                  style="width: auto; padding: 6px 10px; font-size: 13px;" title="Start Date">
                 <span style="font-size: 12px; color: var(--text-muted);">to</span>
-                <input type="date" id="claim-filter-end-date" class="form-control" style="width: auto; padding: 6px 10px; font-size: 13px;" title="End Date">
-                <button type="button" class="btn-secondary" style="padding: 6px 12px; font-size: 12.5px;" onclick="applyClaimsDateFilter()">Filter</button>
-                <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 12.5px;" onclick="resetClaimsDateFilter()">Reset</button>
+                <input type="date" id="claim-filter-end-date" class="form-control"
+                  style="width: auto; padding: 6px 10px; font-size: 13px;" title="End Date">
+                <button type="button" class="btn-secondary" style="padding: 6px 12px; font-size: 12.5px;"
+                  onclick="applyClaimsDateFilter()">Filter</button>
+                <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 12.5px;"
+                  onclick="resetClaimsDateFilter()">Reset</button>
               </div>
 
               <!-- Quick Status Buttons -->
               <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                <button type="button" class="btn-secondary claim-quick-filter active" data-claim-status="all">All</button>
-                <button type="button" class="btn-secondary claim-quick-filter" data-claim-status="Pending">Pending</button>
-                <button type="button" class="btn-secondary claim-quick-filter" data-claim-status="In Progress">In Progress</button>
-                <button type="button" class="btn-secondary claim-quick-filter" data-claim-status="Complete">Complete</button>
-                <button type="button" class="btn-secondary claim-quick-filter" data-claim-status="overdue" style="border-color: rgba(239, 68, 68, 0.4); color: var(--danger);">⚠️ Overdue (&gt;14d)</button>
-                <button type="button" class="btn-secondary claim-quick-filter" data-claim-status="due_soon" style="border-color: rgba(245, 158, 11, 0.4); color: var(--warning);">⏱️ Due Soon (≤3d)</button>
+                <button type="button" class="btn-secondary claim-quick-filter active"
+                  data-claim-status="all">All</button>
+                <button type="button" class="btn-secondary claim-quick-filter"
+                  data-claim-status="Pending">Pending</button>
+                <button type="button" class="btn-secondary claim-quick-filter" data-claim-status="In Progress">In
+                  Progress</button>
+                <button type="button" class="btn-secondary claim-quick-filter"
+                  data-claim-status="Complete">Complete</button>
+                <button type="button" class="btn-secondary claim-quick-filter" data-claim-status="overdue"
+                  style="border-color: rgba(239, 68, 68, 0.4); color: var(--danger);">⚠️ Overdue (&gt;14d)</button>
+                <button type="button" class="btn-secondary claim-quick-filter" data-claim-status="due_soon"
+                  style="border-color: rgba(245, 158, 11, 0.4); color: var(--warning);">⏱️ Due Soon (≤3d)</button>
               </div>
 
               <div style="margin-left: auto; font-size: 13px; color: var(--text-muted);">
-                Showing <span id="claims-count-label" style="font-weight: 600; color: var(--text-primary);">0</span> claims
+                Showing <span id="claims-count-label" style="font-weight: 600; color: var(--text-primary);">0</span>
+                claims
               </div>
             </div>
 
@@ -570,14 +727,18 @@
                TAB 3: MACHINE & SOFTWARE LICENSE KEY MANAGEMENT
                ================================================================= -->
           <section id="tab-machines" class="tab-content" style="display: none;">
-            <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px;">
+            <div class="page-header"
+              style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px;">
               <div>
                 <h2 class="page-title">Machine & Software License Management</h2>
-                <p class="page-subtitle">Manage registered machines, serial numbers, and independent Windows and Microsoft Office product keys.</p>
+                <p class="page-subtitle">Manage registered machines, serial numbers, and independent Windows and
+                  Microsoft Office product keys.</p>
               </div>
               <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                 <button type="button" class="btn-primary" onclick="openAddMachineModal()">
-                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                  </svg>
                   <span>+ Register Machine</span>
                 </button>
               </div>
@@ -596,7 +757,8 @@
               </div>
 
               <div style="margin-left: auto; font-size: 13px; color: var(--text-muted);">
-                Showing <span id="machines-count-label" style="font-weight: 600; color: var(--text-primary);">0</span> machines
+                Showing <span id="machines-count-label" style="font-weight: 600; color: var(--text-primary);">0</span>
+                machines
               </div>
             </div>
 
@@ -625,14 +787,18 @@
                TAB 4: SALES & INVOICING (A/R INVOICE BILLING)
                ================================================================= -->
           <section id="tab-sales" class="tab-content" style="display: none;">
-            <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px;">
+            <div class="page-header"
+              style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px;">
               <div>
                 <h2 class="page-title">Sales & Billing Invoices</h2>
-                <p class="page-subtitle">Generate A/R Invoices with multiple registered products, automatic line calculations, and traceable Bill Numbers for warranty claims.</p>
+                <p class="page-subtitle">Generate A/R Invoices with multiple registered products, automatic line
+                  calculations, and traceable Bill Numbers for warranty claims.</p>
               </div>
               <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
                 <button type="button" class="btn-primary" onclick="openAddSaleModal()">
-                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                  </svg>
                   <span>+ Create Sales Invoice</span>
                 </button>
               </div>
@@ -665,28 +831,37 @@
             <!-- Sales Filter Toolbar -->
             <div class="filter-bar" style="flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
               <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <input type="text" id="sales-filter-search" class="form-control" style="min-width: 220px; padding: 6px 12px; font-size: 13px;" placeholder="Search Bill #, Customer, Serial #..." oninput="renderSalesTable()">
-                <select id="sales-filter-user" class="filter-select" onchange="renderSalesTable()" title="Filter sales by profile">
+                <input type="text" id="sales-filter-search" class="form-control"
+                  style="min-width: 220px; padding: 6px 12px; font-size: 13px;"
+                  placeholder="Search Bill #, Customer, Serial #..." oninput="renderSalesTable()">
+                <select id="sales-filter-user" class="filter-select" onchange="renderSalesTable()"
+                  title="Filter sales by profile">
                   <option value="all">All Profiles</option>
                   <option value="Admin">Admin</option>
                   <option value="Yohan">Yohan</option>
                   <option value="Imasha">Imasha</option>
                 </select>
-                <select id="sales-filter-warranty" class="filter-select" onchange="renderSalesTable()" title="Filter invoices by warranty status">
+                <select id="sales-filter-warranty" class="filter-select" onchange="renderSalesTable()"
+                  title="Filter invoices by warranty status">
                   <option value="all">All Warranties</option>
                   <option value="green">Active Warranty (Green)</option>
                   <option value="yellow">Expiring ≤30d (Yellow)</option>
                   <option value="red">Expired Warranty (Red)</option>
                   <option value="subparts">Split / Sub-Part Coverage</option>
                 </select>
-                <span style="font-size: 12.5px; font-weight: 600; color: var(--text-muted); margin-left: 4px;">Invoice Date:</span>
-                <input type="date" id="sales-filter-start-date" class="form-control" style="width: auto; padding: 6px 10px; font-size: 13px;" onchange="renderSalesTable()">
+                <span style="font-size: 12.5px; font-weight: 600; color: var(--text-muted); margin-left: 4px;">Invoice
+                  Date:</span>
+                <input type="date" id="sales-filter-start-date" class="form-control"
+                  style="width: auto; padding: 6px 10px; font-size: 13px;" onchange="renderSalesTable()">
                 <span style="font-size: 12px; color: var(--text-muted);">to</span>
-                <input type="date" id="sales-filter-end-date" class="form-control" style="width: auto; padding: 6px 10px; font-size: 13px;" onchange="renderSalesTable()">
-                <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 12.5px;" onclick="resetSalesFilters()">Reset</button>
+                <input type="date" id="sales-filter-end-date" class="form-control"
+                  style="width: auto; padding: 6px 10px; font-size: 13px;" onchange="renderSalesTable()">
+                <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 12.5px;"
+                  onclick="resetSalesFilters()">Reset</button>
               </div>
               <div style="margin-left: auto; font-size: 13px; color: var(--text-muted);">
-                Showing <span id="sales-count-label" style="font-weight: 600; color: var(--text-primary);">0</span> invoices
+                Showing <span id="sales-count-label" style="font-weight: 600; color: var(--text-primary);">0</span>
+                invoices
               </div>
             </div>
 
@@ -718,29 +893,43 @@
           <section id="tab-reports" class="tab-content" style="display: none;">
             <div class="page-header">
               <h2 class="page-title">Reports & Export Center</h2>
-              <p class="page-subtitle">Filter Warranty Claims, Machines, or Sales records, preview live matching results immediately, and export exclusively to Excel or PDF.</p>
+              <p class="page-subtitle">Filter Warranty Claims, Machines, or Sales records, preview live matching results
+                immediately, and export exclusively to Excel or PDF.</p>
             </div>
 
             <!-- Filter & Export Configuration Card -->
-            <div class="card" style="margin-bottom: 24px; padding: 24px; border: 1px solid var(--border-subtle); background: var(--bg-card);">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
-                <h3 style="font-size: 16px; font-weight: 700; color: var(--text-primary); margin: 0;">Filter &amp; Export Report Data</h3>
+            <div class="card"
+              style="margin-bottom: 24px; padding: 24px; border: 1px solid var(--border-subtle); background: var(--bg-card);">
+              <div
+                style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+                <h3 style="font-size: 16px; font-weight: 700; color: var(--text-primary); margin: 0;">Filter &amp;
+                  Export Report Data</h3>
                 <div style="display: flex; gap: 10px;">
-                  <button type="button" id="btn-report-export-excel" class="btn-primary" style="background: #10B981; border-color: #10B981;" onclick="triggerReportExport('excel')">
-                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                  <button type="button" id="btn-report-export-excel" class="btn-primary"
+                    style="background: #10B981; border-color: #10B981;" onclick="triggerReportExport('excel')">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
                     <span>Export Filtered Excel (.xlsx)</span>
                   </button>
-                  <button type="button" id="btn-report-export-pdf" class="btn-primary" onclick="triggerReportExport('pdf')">
-                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                  <button type="button" id="btn-report-export-pdf" class="btn-primary"
+                    onclick="triggerReportExport('pdf')">
+                    <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
                     <span>Export Filtered PDF</span>
                   </button>
                 </div>
               </div>
 
-              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; align-items: end;">
+              <div
+                style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; align-items: end;">
                 <!-- Dataset Selector -->
                 <div class="form-group" style="margin-bottom: 0;">
-                  <label class="form-label" for="report-dataset-select">Report Dataset <span class="required">*</span></label>
+                  <label class="form-label" for="report-dataset-select">Report Dataset <span
+                      class="required">*</span></label>
                   <select id="report-dataset-select" class="form-control" onchange="onReportDatasetChange()">
                     <option value="claims">Warranty Claims</option>
                     <option value="machines">Machines &amp; License Keys</option>
@@ -799,22 +988,30 @@
                 <!-- Keyword Search Filter -->
                 <div class="form-group" style="margin-bottom: 0;">
                   <label class="form-label" for="report-filter-search">Search / Customer / Bill #</label>
-                  <input type="text" id="report-filter-search" class="form-control" placeholder="Filter by keyword..." oninput="renderReportsView()">
+                  <input type="text" id="report-filter-search" class="form-control" placeholder="Filter by keyword..."
+                    oninput="renderReportsView()">
                 </div>
               </div>
 
               <!-- Quick Presets & Apply / Reset -->
-              <div style="display: flex; justify-content: space-between; gap: 10px; margin-top: 14px; align-items: center; flex-wrap: wrap;">
+              <div
+                style="display: flex; justify-content: space-between; gap: 10px; margin-top: 14px; align-items: center; flex-wrap: wrap;">
                 <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                   <span style="font-size: 12px; color: var(--text-muted);">Quick Date Presets:</span>
-                  <button type="button" class="btn-secondary" style="padding: 3px 10px; font-size: 11.5px;" onclick="setReportDatePreset('all')">All Time</button>
-                  <button type="button" class="btn-secondary" style="padding: 3px 10px; font-size: 11.5px;" onclick="setReportDatePreset('this_month')">This Month</button>
-                  <button type="button" class="btn-secondary" style="padding: 3px 10px; font-size: 11.5px;" onclick="setReportDatePreset('last_30')">Last 30 Days</button>
-                  <button type="button" class="btn-secondary" style="padding: 3px 10px; font-size: 11.5px;" onclick="setReportDatePreset('ytd')">Year to Date</button>
+                  <button type="button" class="btn-secondary" style="padding: 3px 10px; font-size: 11.5px;"
+                    onclick="setReportDatePreset('all')">All Time</button>
+                  <button type="button" class="btn-secondary" style="padding: 3px 10px; font-size: 11.5px;"
+                    onclick="setReportDatePreset('this_month')">This Month</button>
+                  <button type="button" class="btn-secondary" style="padding: 3px 10px; font-size: 11.5px;"
+                    onclick="setReportDatePreset('last_30')">Last 30 Days</button>
+                  <button type="button" class="btn-secondary" style="padding: 3px 10px; font-size: 11.5px;"
+                    onclick="setReportDatePreset('ytd')">Year to Date</button>
                 </div>
                 <div style="display: flex; gap: 8px;">
-                  <button type="button" class="btn-secondary" style="padding: 5px 12px; font-size: 12.5px;" onclick="resetReportFilters()">Reset Filters</button>
-                  <button type="button" class="btn-primary" style="padding: 5px 14px; font-size: 12.5px;" onclick="renderReportsView()">Apply Filters</button>
+                  <button type="button" class="btn-secondary" style="padding: 5px 12px; font-size: 12.5px;"
+                    onclick="resetReportFilters()">Reset Filters</button>
+                  <button type="button" class="btn-primary" style="padding: 5px 14px; font-size: 12.5px;"
+                    onclick="renderReportsView()">Apply Filters</button>
                 </div>
               </div>
             </div>
@@ -845,10 +1042,13 @@
 
             <!-- Immediate Live Filtered Report Results Table -->
             <div class="card" style="padding: 0; overflow: hidden;">
-              <div class="card-header" style="padding: 16px 20px; border-bottom: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center;">
+              <div class="card-header"
+                style="padding: 16px 20px; border-bottom: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center;">
                 <div>
-                  <h3 id="report-preview-title" class="card-title" style="margin: 0;">Filtered Report Results — Warranty Claims</h3>
-                  <p class="card-subtitle" style="margin: 2px 0 0 0;">Live preview of records that will be included in Excel / PDF export</p>
+                  <h3 id="report-preview-title" class="card-title" style="margin: 0;">Filtered Report Results — Warranty
+                    Claims</h3>
+                  <p class="card-subtitle" style="margin: 2px 0 0 0;">Live preview of records that will be included in
+                    Excel / PDF export</p>
                 </div>
                 <span id="report-preview-count" class="badge-pending">0 records</span>
               </div>
@@ -858,6 +1058,93 @@
                   <tbody id="report-preview-tbody"></tbody>
                 </table>
               </div>
+            </div>
+          </section>
+
+          <!-- =================================================================
+               TAB 6: MASTER ADMIN — USER & PERMISSION MANAGEMENT
+               ================================================================= -->
+          <section id="tab-permissions" class="tab-content" style="display: none;">
+            <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px;">
+              <div>
+                <h2 class="page-title">User Access &amp; Permission Management</h2>
+                <p class="page-subtitle">Create Admin or Staff login accounts and configure granular CRUD permissions (Master Admin Exclusive).</p>
+              </div>
+              <button type="button" id="btn-add-user-permission" class="btn-primary" onclick="openUserPermissionModal()">
+                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+                <span>+ Add User / Admin</span>
+              </button>
+            </div>
+
+            <div class="table-responsive">
+              <table class="data-table" id="permissions-table">
+                <thead>
+                  <tr>
+                    <th>User / Profile</th>
+                    <th>Role Level</th>
+                    <th>Claims (V / A / E / D)</th>
+                    <th>Machines (V / A / E / D)</th>
+                    <th>Sales (V / A / E / D)</th>
+                    <th>Reports</th>
+                    <th>Status</th>
+                    <th style="text-align: right;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="permissions-table-body">
+                  <!-- Populated dynamically for Master Admin -->
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- =================================================================
+               TAB 7: MASTER ADMIN — AUDIT RECYCLE BIN (NO RESTORE / READ-ONLY)
+               ================================================================= -->
+          <section id="tab-recycle-bin" class="tab-content" style="display: none;">
+            <div class="page-header">
+              <h2 class="page-title">Audit Recycle Bin</h2>
+              <p class="page-subtitle">Permanent audit trail of every deleted Claim, Machine, and Sales Invoice showing full deleted data and who deleted it.</p>
+            </div>
+
+            <div style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-primary);">
+              <span style="font-size: 16px;">🔒</span>
+              <span><strong>Audit-Only Archive:</strong> Visible exclusively to Master Admin. Every deletion (including Admin and Master Admin deletions) is permanently archived before removal for audit verification — restore is disabled.</span>
+            </div>
+
+            <div class="filter-bar" style="flex-wrap: wrap; gap: 10px; margin-bottom: 20px;">
+              <input type="text" id="recycle-filter-search" class="form-control" style="min-width: 220px; flex: 1; max-width: 320px; padding: 6px 12px; font-size: 13px;" placeholder="Search Trash ID, Record ID, Summary, User..." oninput="renderRecycleBinTable()">
+              <select id="recycle-filter-type" class="filter-select" onchange="renderRecycleBinTable()">
+                <option value="all">All Record Types</option>
+                <option value="Claim">Warranty Claims</option>
+                <option value="Machine">Machines &amp; Keys</option>
+                <option value="Sale">Sales Invoices</option>
+              </select>
+              <select id="recycle-filter-user" class="filter-select" onchange="renderRecycleBinTable()">
+                <option value="all">Deleted By: Everyone</option>
+              </select>
+              <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 12.5px;" onclick="resetRecycleBinFilters()">Reset</button>
+              <div style="margin-left: auto; font-size: 13px; color: var(--text-muted);">
+                Showing <span id="recycle-count-label" style="font-weight: 600; color: var(--text-primary);">0</span> audit records
+              </div>
+            </div>
+
+            <div class="table-responsive">
+              <table class="data-table" id="recycle-bin-table">
+                <thead>
+                  <tr>
+                    <th>Trash ID</th>
+                    <th>Type</th>
+                    <th>Record ID</th>
+                    <th>Deleted Record Summary</th>
+                    <th>Deleted By</th>
+                    <th>Deleted At</th>
+                    <th style="text-align: right;">Audit Snapshot</th>
+                  </tr>
+                </thead>
+                <tbody id="recycle-bin-table-body">
+                  <!-- Populated dynamically for Master Admin -->
+                </tbody>
+              </table>
             </div>
           </section>
 
@@ -886,7 +1173,8 @@
             <!-- 1. Manual Warranty Claim ID -->
             <div class="form-group">
               <label class="form-label" for="form-claim-id">Warranty Claim ID <span class="required">*</span></label>
-              <input type="text" id="form-claim-id" class="form-control" placeholder="Enter Claim ID manually (e.g. WC-2026-001)" required>
+              <input type="text" id="form-claim-id" class="form-control"
+                placeholder="Enter Claim ID manually (e.g. WC-2026-001)" required>
               <span class="form-help">Enter your unique Warranty Claim ID manually.</span>
             </div>
 
@@ -894,73 +1182,96 @@
             <div class="form-group">
               <label class="form-label" for="form-claim-bill-number">Bill Number (Sales Invoice #)</label>
               <div style="display: flex; gap: 6px;">
-                <input type="text" id="form-claim-bill-number" class="form-control" list="sales-bills-datalist" placeholder="e.g. 2085" oninput="lookupBillForClaim()" onchange="lookupBillForClaim()">
+                <input type="text" id="form-claim-bill-number" class="form-control" list="sales-bills-datalist"
+                  placeholder="e.g. 2085" oninput="lookupBillForClaim()" onchange="lookupBillForClaim()">
                 <datalist id="sales-bills-datalist"></datalist>
-                <button type="button" class="btn-secondary" style="padding: 6px 10px; white-space: nowrap; font-size: 12px;" onclick="lookupBillForClaim(true)">Trace Bill</button>
+                <button type="button" class="btn-secondary"
+                  style="padding: 6px 10px; white-space: nowrap; font-size: 12px;"
+                  onclick="lookupBillForClaim(true)">Trace Bill</button>
               </div>
-              <span class="form-help">Enter Bill Number to trace the original sale &amp; auto-fill product details.</span>
+              <span class="form-help">Enter Bill Number to trace the original sale &amp; auto-fill product
+                details.</span>
             </div>
 
             <!-- Original Bill Lookup Preview Card -->
-            <div id="claim-bill-lookup-preview" class="form-group full-width bill-lookup-box" style="display: none;"></div>
+            <div id="claim-bill-lookup-preview" class="form-group full-width bill-lookup-box" style="display: none;">
+            </div>
 
             <!-- 3. Customer Name -->
             <div class="form-group">
-              <label class="form-label" for="form-claim-customer-name">Customer Name <span class="required">*</span></label>
-              <input type="text" id="form-claim-customer-name" class="form-control" placeholder="e.g. KMN Aqua services (Pvt) Ltd" required>
+              <label class="form-label" for="form-claim-customer-name">Customer Name <span
+                  class="required">*</span></label>
+              <input type="text" id="form-claim-customer-name" class="form-control"
+                placeholder="e.g. KMN Aqua services (Pvt) Ltd" required>
             </div>
 
             <!-- 4. Customer Contact Details -->
             <div class="form-group">
-              <label class="form-label" for="form-claim-customer-contact">Customer Contact Details <span class="required">*</span></label>
-              <input type="text" id="form-claim-customer-contact" class="form-control" placeholder="e.g. +94 77 123 4567 or email" required>
+              <label class="form-label" for="form-claim-customer-contact">Customer Contact Details <span
+                  class="required">*</span></label>
+              <input type="text" id="form-claim-customer-contact" class="form-control"
+                placeholder="e.g. +94 77 123 4567 or email" required>
               <span class="form-help">Phone number or email address.</span>
             </div>
 
             <!-- 5. Machine Name / Model -->
             <div class="form-group">
-              <label class="form-label" for="form-claim-machine-name">Machine Name / Model <span class="required">*</span></label>
-              <input type="text" id="form-claim-machine-name" class="form-control" placeholder="e.g. Lenovo ThinkPad T14 Gen 4" required>
+              <label class="form-label" for="form-claim-machine-name">Machine Name / Model <span
+                  class="required">*</span></label>
+              <input type="text" id="form-claim-machine-name" class="form-control"
+                placeholder="e.g. Lenovo ThinkPad T14 Gen 4" required>
             </div>
 
             <!-- 6. Machine Serial Number -->
             <div class="form-group">
-              <label class="form-label" for="form-claim-serial-number">Machine Serial Number <span class="required">*</span></label>
+              <label class="form-label" for="form-claim-serial-number">Machine Serial Number <span
+                  class="required">*</span></label>
               <div style="display: flex; gap: 6px;">
-                <input type="text" id="form-claim-serial-number" class="form-control" list="claim-serials-datalist" placeholder="e.g. PF-3XYZ99" required oninput="lookupSerialForClaim()" onchange="lookupSerialForClaim()">
+                <input type="text" id="form-claim-serial-number" class="form-control" list="claim-serials-datalist"
+                  placeholder="e.g. PF-3XYZ99" required oninput="lookupSerialForClaim()"
+                  onchange="lookupSerialForClaim()">
                 <datalist id="claim-serials-datalist"></datalist>
-                <button type="button" id="btn-trace-serial" class="btn-secondary" style="padding: 6px 10px; white-space: nowrap; font-size: 12px;" onclick="lookupSerialForClaim(true)">Trace Serial</button>
+                <button type="button" id="btn-trace-serial" class="btn-secondary"
+                  style="padding: 6px 10px; white-space: nowrap; font-size: 12px;"
+                  onclick="lookupSerialForClaim(true)">Trace Serial</button>
               </div>
-              <span class="form-help">Enter Serial Number to trace previous claims, original sale &amp; machine details.</span>
+              <span class="form-help">Enter Serial Number to trace previous claims, original sale &amp; machine
+                details.</span>
             </div>
 
             <!-- Serial Number Trace / Prior Claim History Preview Card -->
-            <div id="claim-serial-lookup-preview" class="form-group full-width bill-lookup-box" style="display: none;"></div>
+            <div id="claim-serial-lookup-preview" class="form-group full-width bill-lookup-box" style="display: none;">
+            </div>
 
             <!-- 7. Issue -->
             <div class="form-group full-width">
               <label class="form-label" for="form-claim-issue">Issue</label>
-              <textarea id="form-claim-issue" class="form-control" rows="2" placeholder="Describe the reported product/hardware issue..."></textarea>
+              <textarea id="form-claim-issue" class="form-control" rows="2"
+                placeholder="Describe the reported product/hardware issue..."></textarea>
             </div>
 
             <!-- 8. Item in Date -->
             <div class="form-group">
               <label class="form-label" for="form-claim-date">Item in Date <span class="required">*</span></label>
-              <input type="date" id="form-claim-date" class="form-control" required onchange="recalculateClaimDeadline()">
+              <input type="date" id="form-claim-date" class="form-control" required
+                onchange="recalculateClaimDeadline()">
             </div>
 
             <!-- 9. 14-Day SLA Deadline (Auto-Calculated Preview) -->
             <div class="form-group">
               <label class="form-label" for="form-claim-deadline">14-Day SLA Deadline</label>
-              <input type="text" id="form-claim-deadline" class="form-control" disabled placeholder="Calculated automatically (+14 days)">
+              <input type="text" id="form-claim-deadline" class="form-control" disabled
+                placeholder="Calculated automatically (+14 days)">
               <span class="form-help" style="color: var(--primary);">Resolution expected within 14 calendar days.</span>
             </div>
 
             <!-- 9. COURIER DETAILS SECTION -->
             <div class="form-group full-width form-section-box">
               <h4 class="form-section-heading">
-                <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="color: var(--primary);">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/>
+                <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                  style="color: var(--primary);">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
                 </svg>
                 <span>Courier Details</span>
               </h4>
@@ -968,7 +1279,8 @@
               <div class="form-grid" style="gap: 12px;">
                 <div class="form-group" style="margin-bottom: 0;">
                   <label class="form-label" for="form-claim-courier-tracking">Tracking ID</label>
-                  <input type="text" id="form-claim-courier-tracking" class="form-control" placeholder="e.g. DHL-78901234">
+                  <input type="text" id="form-claim-courier-tracking" class="form-control"
+                    placeholder="e.g. DHL-78901234">
                 </div>
 
                 <div class="form-group" style="margin-bottom: 0;">
@@ -981,8 +1293,10 @@
             <!-- 9. CLAIM STATUS & COMPLETION TRACKING SECTION -->
             <div class="form-group full-width form-section-box">
               <h4 class="form-section-heading">
-                <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="color: #10B981;">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                  style="color: #10B981;">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
                 <span>Claim Status &amp; Completion Tracking</span>
               </h4>
@@ -993,7 +1307,8 @@
                     <input type="checkbox" id="form-claim-courier-complete" onchange="syncClaimCompletionStatus()">
                     <div>
                       <div style="font-size: 13px; font-weight: 700; color: var(--text-primary);">Courier Complete</div>
-                      <div style="font-size: 11.5px; color: var(--text-muted);">Courier delivery / return completed</div>
+                      <div style="font-size: 11.5px; color: var(--text-muted);">Courier delivery / return completed
+                      </div>
                     </div>
                   </label>
                 </div>
@@ -1002,7 +1317,8 @@
                   <label class="completion-toggle-card" for="form-claim-handover-complete">
                     <input type="checkbox" id="form-claim-handover-complete" onchange="syncClaimCompletionStatus()">
                     <div>
-                      <div style="font-size: 13px; font-weight: 700; color: var(--text-primary);">Customer Hand Over Complete</div>
+                      <div style="font-size: 13px; font-weight: 700; color: var(--text-primary);">Customer Hand Over
+                        Complete</div>
                       <div style="font-size: 11.5px; color: var(--text-muted);">Product handed over to customer</div>
                     </div>
                   </label>
@@ -1018,11 +1334,13 @@
                   <select id="form-claim-status" class="form-control" required onchange="onClaimStatusDropdownChange()">
                     <option value="Pending">Pending</option>
                     <option value="In Progress">In Progress</option>
-                    <option value="Complete" id="opt-claim-status-complete" disabled>Complete (Requires Courier + Hand Over)</option>
+                    <option value="Complete" id="opt-claim-status-complete" disabled>Complete (Requires Courier + Hand
+                      Over)</option>
                     <option value="Rejected">Rejected</option>
                     <option value="Cancelled">Cancelled</option>
                   </select>
-                  <span id="claim-status-rule-hint" class="form-help" style="color: var(--primary);">Claim is marked Complete only when both Courier Complete and Customer Hand Over Complete are checked.</span>
+                  <span id="claim-status-rule-hint" class="form-help" style="color: var(--primary);">Claim is marked
+                    Complete only when both Courier Complete and Customer Hand Over Complete are checked.</span>
                 </div>
               </div>
             </div>
@@ -1030,14 +1348,16 @@
             <!-- 11. Additional Remarks -->
             <div class="form-group full-width">
               <label class="form-label" for="form-claim-remarks">Additional Remarks</label>
-              <textarea id="form-claim-remarks" class="form-control" rows="2" placeholder="Diagnostics results, parts replaced, technician notes..."></textarea>
+              <textarea id="form-claim-remarks" class="form-control" rows="2"
+                placeholder="Diagnostics results, parts replaced, technician notes..."></textarea>
             </div>
           </div>
         </div>
 
         <div class="modal-footer">
           <button type="button" class="btn-secondary" onclick="closeClaimModal()">Cancel</button>
-          <button type="button" id="btn-save-claim" class="btn-primary" onclick="submitModalForm('claim-form', handleClaimFormSubmit)">Save Claim</button>
+          <button type="button" id="btn-save-claim" class="btn-primary"
+            onclick="submitModalForm('claim-form', handleClaimFormSubmit)">Save Claim</button>
         </div>
       </form>
     </div>
@@ -1075,19 +1395,22 @@
       <form id="machine-form" autocomplete="off" onsubmit="return false;">
         <div class="modal-body">
           <input type="hidden" id="form-machine-is-edit" value="false">
-          
+
           <div class="form-grid">
             <!-- 1. Machine ID -->
             <div class="form-group">
               <label class="form-label" for="form-machine-id">Machine ID</label>
-              <input type="text" id="form-machine-id" class="form-control" disabled placeholder="Auto-generated (e.g. MAC-1001)">
+              <input type="text" id="form-machine-id" class="form-control" disabled
+                placeholder="Auto-generated (e.g. MAC-1001)">
               <span class="form-help">Unique sequential hardware identifier.</span>
             </div>
 
             <!-- 2. Machine Name / Model -->
             <div class="form-group">
-              <label class="form-label" for="form-machine-name">Machine Name / Model <span class="required">*</span></label>
-              <input type="text" id="form-machine-name" class="form-control" placeholder="e.g. Dell Latitude 5540" required>
+              <label class="form-label" for="form-machine-name">Machine Name / Model <span
+                  class="required">*</span></label>
+              <input type="text" id="form-machine-name" class="form-control" placeholder="e.g. Dell Latitude 5540"
+                required>
             </div>
 
             <!-- 3. Serial Number -->
@@ -1098,29 +1421,38 @@
             </div>
 
             <!-- SOFTWARE LICENSES SECTION (FULL WIDTH) -->
-            <div class="form-group full-width" style="background: var(--bg-card-subtle); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 18px; margin-top: 6px;">
+            <div class="form-group full-width"
+              style="background: var(--bg-card-subtle); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 18px; margin-top: 6px;">
               <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
-                <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24" style="color: var(--primary);">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/>
+                <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                  style="color: var(--primary);">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
                 </svg>
-                <h4 style="margin: 0; font-size: 14px; font-weight: 700; color: var(--text-primary);">Software License Keys</h4>
+                <h4 style="margin: 0; font-size: 14px; font-weight: 700; color: var(--text-primary);">Software License
+                  Keys</h4>
               </div>
               <p style="margin: 0 0 14px 0; font-size: 12.5px; color: var(--text-muted);">
-                Add Windows and/or Microsoft Office product keys. You can add both keys, only one key, or leave them empty.
+                Add Windows and/or Microsoft Office product keys. You can add both keys, only one key, or leave them
+                empty.
               </p>
 
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
                 <!-- Windows License Key -->
                 <div class="form-group" style="margin-bottom: 0;">
                   <label class="form-label" for="form-machine-windows-key">Windows Product Key</label>
-                  <input type="text" id="form-machine-windows-key" class="form-control" placeholder="e.g. W269N-WFGWX-YVC9B-4J6C9-T83GX" style="text-transform: uppercase; font-family: monospace;">
+                  <input type="text" id="form-machine-windows-key" class="form-control"
+                    placeholder="e.g. W269N-WFGWX-YVC9B-4J6C9-T83GX"
+                    style="text-transform: uppercase; font-family: monospace;">
                   <span class="form-help">25-character product key.</span>
                 </div>
 
                 <!-- Office License Key -->
                 <div class="form-group" style="margin-bottom: 0;">
                   <label class="form-label" for="form-machine-office-key">Microsoft Office Product Key</label>
-                  <input type="text" id="form-machine-office-key" class="form-control" placeholder="e.g. XQNVK-8JYDB-WJ9W3-YJ8YR-WFG99" style="text-transform: uppercase; font-family: monospace;">
+                  <input type="text" id="form-machine-office-key" class="form-control"
+                    placeholder="e.g. XQNVK-8JYDB-WJ9W3-YJ8YR-WFG99"
+                    style="text-transform: uppercase; font-family: monospace;">
                   <span class="form-help">25-character product key.</span>
                 </div>
               </div>
@@ -1130,7 +1462,8 @@
 
         <div class="modal-footer">
           <button type="button" class="btn-secondary" onclick="closeMachineModal()">Cancel</button>
-          <button type="button" id="btn-save-machine" class="btn-primary" onclick="submitModalForm('machine-form', handleMachineFormSubmit)">Save Machine</button>
+          <button type="button" id="btn-save-machine" class="btn-primary"
+            onclick="submitModalForm('machine-form', handleMachineFormSubmit)">Save Machine</button>
         </div>
       </form>
     </div>
@@ -1172,20 +1505,27 @@
 
           <div class="form-grid">
             <div class="form-group">
-              <label class="form-label" for="form-sale-bill-number">Bill / Invoice Number <span class="required">*</span></label>
-              <input type="text" id="form-sale-bill-number" class="form-control" placeholder="Enter Bill / Invoice Number manually (e.g. 2086)" required style="font-family: monospace; font-weight: 700;">
-              <span class="form-help">Enter your unique Bill / Invoice Number manually (traceable in Warranty Claims).</span>
+              <label class="form-label" for="form-sale-bill-number">Bill / Invoice Number <span
+                  class="required">*</span></label>
+              <input type="text" id="form-sale-bill-number" class="form-control"
+                placeholder="Enter Bill / Invoice Number manually (e.g. 2086)" required
+                style="font-family: monospace; font-weight: 700;">
+              <span class="form-help">Enter your unique Bill / Invoice Number manually (traceable in Warranty
+                Claims).</span>
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="form-sale-customer-name">Customer Name <span class="required">*</span></label>
-              <input type="text" id="form-sale-customer-name" class="form-control" list="sale-customers-datalist" placeholder="Select or enter customer name" required>
+              <label class="form-label" for="form-sale-customer-name">Customer Name <span
+                  class="required">*</span></label>
+              <input type="text" id="form-sale-customer-name" class="form-control" list="sale-customers-datalist"
+                placeholder="Select or enter customer name" required>
               <datalist id="sale-customers-datalist"></datalist>
             </div>
 
             <div class="form-group">
               <label class="form-label" for="form-sale-customer-contact">Customer Contact</label>
-              <input type="text" id="form-sale-customer-contact" class="form-control" placeholder="Phone number or email">
+              <input type="text" id="form-sale-customer-contact" class="form-control"
+                placeholder="Phone number or email">
             </div>
 
             <div class="form-group">
@@ -1202,13 +1542,15 @@
             </div>
 
             <div id="sale-person-group" class="form-group">
-              <label class="form-label" for="form-sale-person">Sales Profile (Sold By) <span class="required">*</span></label>
+              <label class="form-label" for="form-sale-person">Sales Profile (Sold By) <span
+                  class="required">*</span></label>
               <select id="form-sale-person" class="form-control" required>
                 <option value="Admin">Admin</option>
                 <option value="Yohan">Yohan</option>
                 <option value="Imasha">Imasha</option>
               </select>
-              <span class="form-help">Admin can assign profile; non-admin invoices auto-record under your signed-in account.</span>
+              <span class="form-help">Admin can assign profile; non-admin invoices auto-record under your signed-in
+                account.</span>
             </div>
           </div>
 
@@ -1216,7 +1558,8 @@
           <div class="form-section-box" style="margin-top: 12px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
               <h4 class="form-section-heading" style="margin: 0;">Invoice Products &amp; Line Items</h4>
-              <button type="button" class="btn-secondary" style="padding: 5px 12px; font-size: 12.5px;" onclick="addSaleItemRow()">
+              <button type="button" class="btn-secondary" style="padding: 5px 12px; font-size: 12.5px;"
+                onclick="addSaleItemRow()">
                 + Add Product Row
               </button>
             </div>
@@ -1241,21 +1584,26 @@
               </table>
             </div>
 
-            <div style="display: flex; justify-content: flex-end; align-items: center; gap: 18px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-subtle);">
+            <div
+              style="display: flex; justify-content: flex-end; align-items: center; gap: 18px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-subtle);">
               <span style="font-size: 14px; font-weight: 600; color: var(--text-muted);">Grand Total:</span>
-              <span id="form-sale-grand-total" style="font-size: 20px; font-weight: 800; color: var(--primary); font-variant-numeric: tabular-nums;">LKR 0.00</span>
+              <span id="form-sale-grand-total"
+                style="font-size: 20px; font-weight: 800; color: var(--primary); font-variant-numeric: tabular-nums;">LKR
+                0.00</span>
             </div>
           </div>
 
           <div class="form-group full-width" style="margin-top: 14px; margin-bottom: 0;">
             <label class="form-label" for="form-sale-notes">Invoice Notes</label>
-            <input type="text" id="form-sale-notes" class="form-control" placeholder="Optional payment reference or delivery notes">
+            <input type="text" id="form-sale-notes" class="form-control"
+              placeholder="Optional payment reference or delivery notes">
           </div>
         </div>
 
         <div class="modal-footer">
           <button type="button" class="btn-secondary" onclick="closeSaleModal()">Cancel</button>
-          <button type="button" id="btn-save-sale" class="btn-primary" onclick="submitModalForm('sale-form', handleSaleFormSubmit)">Save Sales Invoice</button>
+          <button type="button" id="btn-save-sale" class="btn-primary"
+            onclick="submitModalForm('sale-form', handleSaleFormSubmit)">Save Sales Invoice</button>
         </div>
       </form>
     </div>
@@ -1282,6 +1630,119 @@
   </div>
 
   <!-- =========================================================================
+       MODAL 8: USER PERMISSIONS & FIREBASE ACCOUNT CREATOR (Master Admin Only)
+       ========================================================================= -->
+  <div id="user-permission-modal" class="modal-backdrop">
+    <div class="modal-dialog" style="max-width: 680px;">
+      <div class="modal-header">
+        <h3 id="perm-modal-title" class="modal-title">Add User / Configure Permissions</h3>
+        <button type="button" class="modal-close-btn" onclick="closeUserPermissionModal()">&times;</button>
+      </div>
+      <form id="user-permission-form" autocomplete="off" onsubmit="return false;">
+        <div class="modal-body">
+          <input type="hidden" id="form-perm-is-edit" value="false">
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label class="form-label" for="form-perm-email">User Email <span class="required">*</span></label>
+              <input type="email" id="form-perm-email" class="form-control" placeholder="e.g. admin2@equipguard.io" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="form-perm-name">Display Name / Profile <span class="required">*</span></label>
+              <input type="text" id="form-perm-name" class="form-control" placeholder="e.g. Kasun (Admin 2)" required>
+            </div>
+            <div class="form-group" id="perm-password-group">
+              <label class="form-label" for="form-perm-password">Login Password</label>
+              <input type="password" id="form-perm-password" class="form-control" placeholder="Leave blank if account already exists">
+              <span class="form-help">Min 6 characters to create a new Firebase Auth login automatically.</span>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="form-perm-role">Role Level Preset <span class="required">*</span></label>
+              <select id="form-perm-role" class="form-control" onchange="applyPermissionPresetToModal()">
+                <option value="Admin">Admin (Full CRUD — No Master Recycle/Permissions)</option>
+                <option value="Staff">Staff (View, Add, Edit — No Delete)</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="margin-top: 8px; margin-bottom: 14px;">
+            <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; cursor: pointer;">
+              <input type="checkbox" id="form-perm-active" checked>
+              <span>Active Account (allow sign-in and granted actions)</span>
+            </label>
+          </div>
+
+          <div class="form-section-box">
+            <h4 class="form-section-heading" style="margin-bottom: 10px;">Module CRUD Permissions</h4>
+            <table class="perm-matrix-table">
+              <thead>
+                <tr>
+                  <th>Module</th>
+                  <th>View</th>
+                  <th>Add</th>
+                  <th>Edit</th>
+                  <th>Delete</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Warranty Claims</strong></td>
+                  <td><input type="checkbox" id="perm-claims-view"></td>
+                  <td><input type="checkbox" id="perm-claims-add"></td>
+                  <td><input type="checkbox" id="perm-claims-edit"></td>
+                  <td><input type="checkbox" id="perm-claims-delete"></td>
+                </tr>
+                <tr>
+                  <td><strong>Machines &amp; Keys</strong></td>
+                  <td><input type="checkbox" id="perm-machines-view"></td>
+                  <td><input type="checkbox" id="perm-machines-add"></td>
+                  <td><input type="checkbox" id="perm-machines-edit"></td>
+                  <td><input type="checkbox" id="perm-machines-delete"></td>
+                </tr>
+                <tr>
+                  <td><strong>Sales &amp; Billing</strong></td>
+                  <td><input type="checkbox" id="perm-sales-view"></td>
+                  <td><input type="checkbox" id="perm-sales-add"></td>
+                  <td><input type="checkbox" id="perm-sales-edit"></td>
+                  <td><input type="checkbox" id="perm-sales-delete"></td>
+                </tr>
+                <tr>
+                  <td><strong>Reports &amp; Export</strong></td>
+                  <td><input type="checkbox" id="perm-reports-view"></td>
+                  <td colspan="2" style="color: var(--text-muted); font-size: 11px;">Export Excel / PDF</td>
+                  <td><input type="checkbox" id="perm-reports-export" title="Allow Excel & PDF Export"></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" onclick="closeUserPermissionModal()">Cancel</button>
+          <button type="button" id="btn-save-user-perm" class="btn-primary" onclick="submitModalForm('user-permission-form', handleUserPermissionSubmit)">Save Permissions</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL 9: RECYCLE BIN AUDIT SNAPSHOT VIEWER (Read-Only)
+       ========================================================================= -->
+  <div id="recycle-snapshot-modal" class="modal-backdrop">
+    <div class="modal-dialog" style="max-width: 720px;">
+      <div class="modal-header">
+        <h3 class="modal-title">Deleted Record Audit Snapshot</h3>
+        <button type="button" class="modal-close-btn" onclick="closeRecycleSnapshotModal()">&times;</button>
+      </div>
+      <div class="modal-body" id="recycle-snapshot-body">
+        <!-- Populated dynamically with audit metadata and full deleted row snapshot -->
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" onclick="closeRecycleSnapshotModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
        MODAL 7: SLEEK DELETE CONFIRMATION CARD
        ========================================================================= -->
   <div id="confirm-delete-modal" class="modal-backdrop">
@@ -1289,11 +1750,13 @@
       <div class="confirm-delete-body">
         <div class="confirm-delete-icon-ring">
           <svg width="26" height="26" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
           </svg>
         </div>
         <h3 id="confirm-delete-title" class="confirm-delete-title">Delete Record?</h3>
-        <p id="confirm-delete-message" class="confirm-delete-message">This action will permanently remove the record from Google Drive and cannot be undone.</p>
+        <p id="confirm-delete-message" class="confirm-delete-message">This action will permanently remove the record
+          from Google Drive and cannot be undone.</p>
       </div>
       <div class="modal-footer" style="justify-content: center; gap: 12px;">
         <button type="button" class="btn-secondary" onclick="closeConfirmDeleteModal()">Cancel</button>
@@ -1313,13 +1776,15 @@
         <div class="sync-orbital-inner"></div>
         <div class="sync-core-badge">
           <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
           </svg>
         </div>
       </div>
 
       <h3 id="sync-loader-title" class="sync-loader-title">Syncing Changes...</h3>
-      <p id="sync-loader-subtitle" class="sync-loader-subtitle">Updating your live records &amp; Google Drive Excel database</p>
+      <p id="sync-loader-subtitle" class="sync-loader-subtitle">Updating your live records &amp; Google Drive Excel
+        database</p>
 
       <div class="sync-progress-track">
         <div class="sync-progress-shimmer"></div>
@@ -1342,6 +1807,7 @@
   </div>
 
   <!-- Main JavaScript App Logic -->
-  <script src="script.js?v=4.9.2"></script>
+  <script src="script.js?v=5.0.0"></script>
 </body>
+
 </html>
