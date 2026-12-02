@@ -520,13 +520,19 @@ class SalesManager:
         record["items"] = items
         return True, f"Sales Invoice #{record['Bill_Number']} updated successfully.", record
 
-    def delete_sale(self, bill_number: str, user_email: str = "admin@equipguard.io") -> Tuple[bool, str]:
-        """Deletes a sales invoice."""
+    def delete_sale(
+        self,
+        bill_number: str,
+        user_email: str = "admin@equipguard.io",
+        deleted_by: Optional[Dict[str, Any]] = None
+    ) -> Tuple[bool, str]:
+        """Archives and deletes a sales invoice."""
         existing = excel_db.get_sale_by_bill(bill_number)
         if not existing:
             return False, f"Invoice #{bill_number} not found."
 
-        success, msg = excel_db.delete_sale(bill_number)
+        actor = deleted_by or {"email": user_email}
+        success, msg = excel_db.delete_sale(bill_number, deleted_by=actor)
         if not success:
             return False, msg
 
@@ -534,10 +540,10 @@ class SalesManager:
             user_email=user_email,
             action="Sale Deleted",
             device_id=f"BILL-{bill_number}",
-            details=f"Sales Invoice #{bill_number} for {existing.get('Customer_Name')} was deleted."
+            details=f"Sales Invoice #{bill_number} for {existing.get('Customer_Name')} was archived to Recycle Bin and deleted."
         )
 
-        return True, f"Sales Invoice #{bill_number} deleted successfully."
+        return True, f"Sales Invoice #{bill_number} deleted and archived to Audit Recycle Bin."
 
     def get_all_sales_enriched(
         self,

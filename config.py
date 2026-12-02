@@ -215,6 +215,30 @@ MACHINE_CATEGORIES = [
 # Sales Profiles (User-wise tracking in Sales & Reports)
 SALES_PROFILES = ["Admin", "Yohan", "Imasha"]
 
+# Master Admin & Role-Based Permission Defaults
+MASTER_ADMIN_EMAILS = ["admin@equipguard.io", "kmnitofficer@gmail.com"]
+
+DEFAULT_PERMISSION_PRESETS = {
+    "Master Admin": {
+        "claims": {"view": True, "add": True, "edit": True, "delete": True},
+        "machines": {"view": True, "add": True, "edit": True, "delete": True},
+        "sales": {"view": True, "add": True, "edit": True, "delete": True},
+        "reports": {"view": True, "export": True}
+    },
+    "Admin": {
+        "claims": {"view": True, "add": True, "edit": True, "delete": True},
+        "machines": {"view": True, "add": True, "edit": True, "delete": True},
+        "sales": {"view": True, "add": True, "edit": True, "delete": True},
+        "reports": {"view": True, "export": True}
+    },
+    "Staff": {
+        "claims": {"view": True, "add": True, "edit": True, "delete": False},
+        "machines": {"view": True, "add": True, "edit": True, "delete": False},
+        "sales": {"view": True, "add": True, "edit": True, "delete": False},
+        "reports": {"view": True, "export": True}
+    }
+}
+
 # Excel Database Sheets
 SHEET_CLAIMS = "Claims"
 SHEET_MACHINES = "Machines"
@@ -223,6 +247,8 @@ SHEET_DEVICES = "Devices"
 SHEET_NOTIFICATIONS = "Notifications"
 SHEET_ACTIVITY_LOG = "Activity_Log"
 SHEET_SETTINGS = "Settings"
+SHEET_USER_PERMISSIONS = "User_Permissions"
+SHEET_RECYCLE_BIN = "Recycle_Bin"
 
 CLAIM_COLUMNS = [
     "Claim_ID",
@@ -327,4 +353,27 @@ SETTINGS_COLUMNS = [
     "Setting_Value",
     "Description",
     "Updated_At"
+]
+
+USER_PERMISSION_COLUMNS = [
+    "User_Email",
+    "Display_Name",
+    "Role_Level",
+    "Permissions_JSON",
+    "Is_Active",
+    "Created_By",
+    "Created_At",
+    "Updated_At"
+]
+
+RECYCLE_BIN_COLUMNS = [
+    "Trash_ID",
+    "Entity_Type",
+    "Record_ID",
+    "Summary",
+    "Deleted_By_Email",
+    "Deleted_By_Name",
+    "Deleted_By_Role",
+    "Deleted_At",
+    "Original_Data_JSON"
 ]

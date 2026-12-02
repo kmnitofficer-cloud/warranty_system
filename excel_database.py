@@ -6,6 +6,7 @@ to Google Drive via Google Drive API v3. Strictly NO local data files and NO dum
 
 import os
 import io
+import json
 import logging
 import threading
 from pathlib import Path
@@ -173,6 +174,14 @@ class ExcelDatabase:
         ws_settings = wb.create_sheet(title=config.SHEET_SETTINGS)
         self._setup_sheet_headers(ws_settings, config.SETTINGS_COLUMNS)
 
+        # 6. User Permissions Sheet (Master Admin Governance)
+        ws_perms = wb.create_sheet(title=config.SHEET_USER_PERMISSIONS)
+        self._setup_sheet_headers(ws_perms, config.USER_PERMISSION_COLUMNS)
+
+        # 7. Recycle Bin Sheet (Audit-Only Delete Archive)
+        ws_bin = wb.create_sheet(title=config.SHEET_RECYCLE_BIN)
+        self._setup_sheet_headers(ws_bin, config.RECYCLE_BIN_COLUMNS)
+
         # Populate Default System Configuration Settings
         default_settings = [
             ("system_name", config.APP_NAME, "Display title for the warranty system", datetime.now().isoformat()),
@@ -200,6 +209,8 @@ class ExcelDatabase:
         self._auto_fit_columns(ws_sales)
         self._auto_fit_columns(ws_activity)
         self._auto_fit_columns(ws_settings)
+        self._auto_fit_columns(ws_perms)
+        self._auto_fit_columns(ws_bin)
 
         return wb
 
@@ -292,7 +303,9 @@ class ExcelDatabase:
                 config.SHEET_MACHINES: config.MACHINE_COLUMNS,
                 config.SHEET_SALES: config.SALES_COLUMNS,
                 config.SHEET_ACTIVITY_LOG: config.ACTIVITY_LOG_COLUMNS,
-                config.SHEET_SETTINGS: config.SETTINGS_COLUMNS
+                config.SHEET_SETTINGS: config.SETTINGS_COLUMNS,
+                config.SHEET_USER_PERMISSIONS: config.USER_PERMISSION_COLUMNS,
+                config.SHEET_RECYCLE_BIN: config.RECYCLE_BIN_COLUMNS
             }
             for title, cols in sheets_map.items():
                 if title not in wb.sheetnames:
@@ -590,8 +603,76 @@ class ExcelDatabase:
                 logger.error(f"Error saving claim: {e}")
                 return False, f"Failed to save claim: {str(e)}"
 
-    def delete_claim(self, claim_id: str) -> Tuple[bool, str]:
-        """Deletes a claim record by Claim_ID or Internal_Ref_ID directly from Google Drive."""
+    def _archive_and_delete_row(
+        self,
+        wb,
+        ws,
+        target_row: int,
+        entity_type: str,
+        record_id: str,
+        deleted_by: Optional[Dict[str, Any]] = None,
+    ):
+        """Archives the full deleted row snapshot into Recycle_Bin BEFORE removing it from active sheets."""
+        headers = [str(cell.value).strip() if cell.value is not None else "" for cell in ws[1]]
+        raw_vals = [ws.cell(row=target_row, column=i).value for i in range(1, len(headers) + 1)]
+        row_dict: Dict[str, Any] = {}
+        for idx, h in enumerate(headers):
+            if not h:
+                continue
+            val = raw_vals[idx] if idx < len(raw_vals) else None
+            if isinstance(val, (datetime, date)):
+                val = val.isoformat()
+            row_dict[h] = val
+
+        if entity_type == "Claim":
+            summary = f"{row_dict.get('Customer_Name') or 'Unknown'} — {row_dict.get('Machine_Name') or ''} (S/N: {row_dict.get('Serial_Number') or '—'})"
+        elif entity_type == "Sale":
+            summary = f"Bill #{row_dict.get('Bill_Number') or record_id} • {row_dict.get('Customer_Name') or 'Unknown'} ({row_dict.get('Currency') or config.DEFAULT_CURRENCY} {row_dict.get('Total_Amount') or 0})"
+        elif entity_type == "Machine":
+            summary = f"{row_dict.get('Machine_Name') or 'Machine'} (S/N: {row_dict.get('Serial_Number') or '—'})"
+        else:
+            summary = f"{row_dict.get('Device_Name') or record_id} (S/N: {row_dict.get('Serial_Number') or '—'})"
+
+        actor = deleted_by if isinstance(deleted_by, dict) else {}
+        actor_email = str(actor.get("email") or "admin@equipguard.io").strip().lower()
+        actor_name = str(actor.get("display_name") or actor.get("profile_name") or actor_email.split("@")[0].title()).strip()
+        actor_role = str(actor.get("role_level") or actor.get("role") or "Administrator").strip()
+
+        if config.SHEET_RECYCLE_BIN not in wb.sheetnames:
+            ws_bin = wb.create_sheet(title=config.SHEET_RECYCLE_BIN)
+            self._setup_sheet_headers(ws_bin, config.RECYCLE_BIN_COLUMNS)
+        else:
+            ws_bin = wb[config.SHEET_RECYCLE_BIN]
+
+        max_bin = 1000
+        for r in ws_bin.iter_rows(min_row=2, values_only=True):
+            if r and r[0] and str(r[0]).upper().startswith("BIN-"):
+                try:
+                    num = int(str(r[0]).split("-")[1])
+                    if num > max_bin:
+                        max_bin = num
+                except (IndexError, ValueError):
+                    pass
+        trash_id = f"BIN-{max_bin + 1}"
+
+        bin_record = {
+            "Trash_ID": trash_id,
+            "Entity_Type": entity_type,
+            "Record_ID": str(record_id or "").strip(),
+            "Summary": summary.strip(),
+            "Deleted_By_Email": actor_email,
+            "Deleted_By_Name": actor_name,
+            "Deleted_By_Role": actor_role,
+            "Deleted_At": datetime.now().isoformat(),
+            "Original_Data_JSON": json.dumps(row_dict, default=str),
+        }
+
+        bin_headers = [str(cell.value).strip() if cell.value is not None else "" for cell in ws_bin[1]]
+        ws_bin.append([bin_record.get(h) for h in bin_headers])
+        ws.delete_rows(target_row, 1)
+
+    def delete_claim(self, claim_id: str, deleted_by: Optional[Dict[str, Any]] = None) -> Tuple[bool, str]:
+        """Archives a claim record to Recycle_Bin and deletes it by Claim_ID or Internal_Ref_ID."""
         self.init_database()
         if not self.is_connected():
             return False, "Google Drive is disconnected."
@@ -608,22 +689,25 @@ class ExcelDatabase:
                 target_str = str(claim_id).strip().upper()
 
                 target_row = None
+                actual_id = claim_id
                 for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
                     if row and row[0] and str(row[0]).strip().upper() == target_str:
                         target_row = row_idx
+                        actual_id = str(row[0]).strip()
                         break
                     if ref_col_idx is not None and row and ref_col_idx < len(row) and row[ref_col_idx] and str(row[ref_col_idx]).strip().upper() == target_str:
                         target_row = row_idx
+                        actual_id = str(row[0] or claim_id).strip()
                         break
 
                 if not target_row:
                     return False, f"Claim with ID {claim_id} not found."
 
-                ws.delete_rows(target_row, 1)
+                self._archive_and_delete_row(wb, ws, target_row, "Claim", actual_id, deleted_by=deleted_by)
                 saved = self._save_workbook(wb, sync_drive=(not self.async_drive_writes))
                 if not saved:
                     return False, "Failed to sync claim deletion to Google Drive."
-                return True, f"Claim {claim_id} deleted successfully from Google Drive."
+                return True, f"Claim {claim_id} moved to Audit Recycle Bin and removed from active claims."
             except Exception as e:
                 logger.error(f"Error deleting claim: {e}")
                 return False, f"Failed to delete claim: {str(e)}"
@@ -740,8 +824,8 @@ class ExcelDatabase:
                 logger.error(f"Error saving sale: {e}")
                 return False, f"Failed to save sale: {str(e)}"
 
-    def delete_sale(self, bill_number: str) -> Tuple[bool, str]:
-        """Deletes a sales invoice record by Bill_Number directly from Google Drive."""
+    def delete_sale(self, bill_number: str, deleted_by: Optional[Dict[str, Any]] = None) -> Tuple[bool, str]:
+        """Archives a sales invoice record to Recycle_Bin and deletes it by Bill_Number."""
         self.init_database()
         if not self.is_connected():
             return False, "Google Drive is disconnected."
@@ -755,19 +839,21 @@ class ExcelDatabase:
                 ws = wb[config.SHEET_SALES]
                 target_str = str(bill_number).strip().upper()
                 target_row = None
+                actual_bill = bill_number
                 for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
                     if row and row[0] and str(row[0]).strip().upper() == target_str:
                         target_row = row_idx
+                        actual_bill = str(row[0]).strip()
                         break
 
                 if not target_row:
                     return False, f"Invoice #{bill_number} not found."
 
-                ws.delete_rows(target_row, 1)
+                self._archive_and_delete_row(wb, ws, target_row, "Sale", actual_bill, deleted_by=deleted_by)
                 saved = self._save_workbook(wb, sync_drive=(not self.async_drive_writes))
                 if not saved:
                     return False, "Failed to sync sale deletion to Google Drive."
-                return True, f"Invoice #{bill_number} deleted successfully from Google Drive."
+                return True, f"Invoice #{bill_number} moved to Audit Recycle Bin and removed from active sales."
             except Exception as e:
                 logger.error(f"Error deleting sale: {e}")
                 return False, f"Failed to delete sale: {str(e)}"
@@ -884,8 +970,8 @@ class ExcelDatabase:
                 logger.error(f"Error saving machine: {e}")
                 return False, f"Failed to save machine: {str(e)}"
 
-    def delete_machine(self, machine_id: str) -> Tuple[bool, str]:
-        """Deletes a machine record by Machine_ID directly from Google Drive."""
+    def delete_machine(self, machine_id: str, deleted_by: Optional[Dict[str, Any]] = None) -> Tuple[bool, str]:
+        """Archives a machine record to Recycle_Bin and deletes it by Machine_ID."""
         self.init_database()
         if not self.is_connected():
             return False, "Google Drive is disconnected."
@@ -898,19 +984,21 @@ class ExcelDatabase:
 
                 ws = wb[config.SHEET_MACHINES]
                 target_row = None
+                actual_id = machine_id
                 for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
                     if row and row[0] and str(row[0]).strip().upper() == str(machine_id).strip().upper():
                         target_row = row_idx
+                        actual_id = str(row[0]).strip()
                         break
 
                 if not target_row:
                     return False, f"Machine with ID {machine_id} not found."
 
-                ws.delete_rows(target_row, 1)
+                self._archive_and_delete_row(wb, ws, target_row, "Machine", actual_id, deleted_by=deleted_by)
                 saved = self._save_workbook(wb, sync_drive=(not self.async_drive_writes))
                 if not saved:
                     return False, "Failed to sync machine deletion to Google Drive."
-                return True, f"Machine {machine_id} deleted successfully from Google Drive."
+                return True, f"Machine {machine_id} moved to Audit Recycle Bin and removed from active machines."
             except Exception as e:
                 logger.error(f"Error deleting machine: {e}")
                 return False, f"Failed to delete machine: {str(e)}"
@@ -1314,6 +1402,115 @@ class ExcelDatabase:
             self._is_connected = True
             return True, f"Downloaded latest cloud database from Google Drive (File ID: {file_id[:8]}...)."
         return False, "Failed to download cloud database."
+
+    # =========================================================================
+    # User Permissions & Audit-Only Recycle Bin Operations
+    # =========================================================================
+
+    def get_user_permissions(self) -> List[Dict[str, Any]]:
+        """Reads all saved user permission rows from the User_Permissions sheet."""
+        self.init_database()
+        if not self.is_connected():
+            return []
+
+        with db_lock:
+            rows_out = []
+            try:
+                rows = self._get_sheet_rows(config.SHEET_USER_PERMISSIONS)
+                if len(rows) <= 1:
+                    return []
+                headers = [str(h).strip() for h in rows[0]]
+                for r in rows[1:]:
+                    if not r or not r[0]:
+                        continue
+                    item = {}
+                    for i, h in enumerate(headers):
+                        if not h:
+                            continue
+                        val = r[i] if i < len(r) else None
+                        if isinstance(val, (datetime, date)):
+                            val = val.isoformat()
+                        item[h] = val
+                    rows_out.append(item)
+            except Exception as e:
+                logger.error(f"Error reading user permissions: {e}")
+            return rows_out
+
+    def save_user_permission(self, record: Dict[str, Any]) -> Tuple[bool, str]:
+        """Inserts or updates a user's permission configuration by User_Email."""
+        self.init_database()
+        if not self.is_connected():
+            return False, "Google Drive is disconnected."
+
+        with db_lock:
+            try:
+                wb = self._load_workbook(data_only=False)
+                if not wb:
+                    return False, "Could not open Google Drive database."
+                if config.SHEET_USER_PERMISSIONS not in wb.sheetnames:
+                    ws = wb.create_sheet(title=config.SHEET_USER_PERMISSIONS)
+                    self._setup_sheet_headers(ws, config.USER_PERMISSION_COLUMNS)
+                else:
+                    ws = wb[config.SHEET_USER_PERMISSIONS]
+
+                headers = [str(cell.value).strip() if cell.value is not None else "" for cell in ws[1]]
+                target_email = str(record.get("User_Email", "")).strip().lower()
+                if not target_email:
+                    return False, "User Email is required."
+
+                row_idx_to_update = None
+                for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+                    if row and row[0] and str(row[0]).strip().lower() == target_email:
+                        row_idx_to_update = row_idx
+                        break
+
+                vals = [record.get(h) for h in headers]
+                if row_idx_to_update:
+                    for col_num, v in enumerate(vals, start=1):
+                        ws.cell(row=row_idx_to_update, column=col_num, value=v)
+                else:
+                    ws.append(vals)
+
+                if not self._save_workbook(wb, sync_drive=(not self.async_drive_writes)):
+                    return False, "Failed to sync user permissions to Google Drive."
+                return True, f"Permissions updated for {target_email}."
+            except Exception as e:
+                logger.error(f"Error saving user permission: {e}")
+                return False, f"Failed to save user permission: {str(e)}"
+
+    def get_recycle_bin(self) -> List[Dict[str, Any]]:
+        """Reads all deleted audit snapshots from Recycle_Bin (newest first, read-only audit)."""
+        self.init_database()
+        if not self.is_connected():
+            return []
+
+        with db_lock:
+            entries = []
+            try:
+                rows = self._get_sheet_rows(config.SHEET_RECYCLE_BIN)
+                if len(rows) <= 1:
+                    return []
+                headers = [str(h).strip() for h in rows[0]]
+                for r in reversed(rows[1:]):
+                    if not r or not r[0]:
+                        continue
+                    item: Dict[str, Any] = {}
+                    for i, h in enumerate(headers):
+                        if not h:
+                            continue
+                        val = r[i] if i < len(r) else None
+                        if isinstance(val, (datetime, date)):
+                            val = val.isoformat()
+                        item[h] = val
+                    raw_json = item.get("Original_Data_JSON") or "{}"
+                    try:
+                        item["original_data"] = json.loads(raw_json) if isinstance(raw_json, str) else raw_json
+                    except Exception:
+                        item["original_data"] = {}
+                    entries.append(item)
+            except Exception as e:
+                logger.error(f"Error reading Recycle Bin: {e}")
+            return entries
 
 
 # Singleton instance

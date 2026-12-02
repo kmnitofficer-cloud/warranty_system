@@ -43,6 +43,9 @@ const state = {
   },
 
   dashboardWarrantyFilter: "all",
+  recycleBin: [],
+  userPermissions: [],
+  salesProfiles: ["Admin", "Yohan", "Imasha"],
 
   filters: {
     category: "all",
@@ -96,7 +99,8 @@ const CRUD_LOADING_MESSAGES = {
   export_machines_excel: { title: "Exporting Machines Excel", subtitle: "Compiling machines & license keys into .xlsx..." },
   export_machines_pdf: { title: "Exporting Machines PDF", subtitle: "Building machines & license keys PDF report..." },
   export_sales_excel: { title: "Exporting Sales Excel", subtitle: "Compiling sales invoices ledger into .xlsx..." },
-  export_sales_pdf: { title: "Exporting Sales PDF", subtitle: "Building formatted sales invoices PDF report..." }
+  export_sales_pdf: { title: "Exporting Sales PDF", subtitle: "Building formatted sales invoices PDF report..." },
+  save_user_permissions: { title: "Saving User Permissions", subtitle: "Updating Firebase access & Google Drive permission sheet..." }
 };
 
 function setSyncLoadingSteps(activeStep) {
@@ -277,6 +281,9 @@ function applyServerState(serverState) {
   if (Array.isArray(serverState.activity_logs)) state.activityLogs = serverState.activity_logs;
   if (serverState.analytics) state.analytics = serverState.analytics;
   if (serverState.claims_analytics) state.claimsAnalytics = serverState.claims_analytics;
+  if (Array.isArray(serverState.recycle_bin)) state.recycleBin = serverState.recycle_bin;
+  if (Array.isArray(serverState.user_permissions)) state.userPermissions = serverState.user_permissions;
+  if (Array.isArray(serverState.sales_profiles)) state.salesProfiles = serverState.sales_profiles;
   if (serverState.cloud_sync) state.cloudSync = serverState.cloud_sync;
 
   // Persist session token if authenticated
@@ -343,12 +350,20 @@ function applyServerState(serverState) {
     showAppView();
     updateUserInfoUI();
     updateCloudSyncUI();
+    applyPermissionsToUI();
+    if ((state.activeTab === "permissions" || state.activeTab === "recycle-bin") && !isMasterAdmin()) {
+      switchTab("dashboard");
+    }
     try { renderDashboard(); } catch (e) { console.warn("renderDashboard:", e); }
     try { renderClaimsTable(); } catch (e) { console.warn("renderClaimsTable:", e); }
     try { renderMachinesTable(); } catch (e) { console.warn("renderMachinesTable:", e); }
     try { renderSalesTable(); } catch (e) { console.warn("renderSalesTable:", e); }
     try { renderNotificationsList(); } catch (e) { console.warn("renderNotificationsList:", e); }
     try { renderReportsView(); } catch (e) { console.warn("renderReportsView:", e); }
+    if (isMasterAdmin()) {
+      try { renderPermissionsTable(); } catch (e) { console.warn("renderPermissionsTable:", e); }
+      try { renderRecycleBinTable(); } catch (e) { console.warn("renderRecycleBinTable:", e); }
+    }
   } else {
     resetLoginButtonState();
     showLoginView();
@@ -507,6 +522,20 @@ function switchTab(tabName) {
     renderSalesTable();
   } else if (tabName === "reports") {
     renderReportsView();
+  } else if (tabName === "permissions") {
+    if (!isMasterAdmin()) {
+      showToast("Master Admin privileges required.", "error");
+      switchTab("dashboard");
+      return;
+    }
+    renderPermissionsTable();
+  } else if (tabName === "recycle-bin") {
+    if (!isMasterAdmin()) {
+      showToast("Master Admin privileges required.", "error");
+      switchTab("dashboard");
+      return;
+    }
+    renderRecycleBinTable();
   }
 
   notifyFrameHeight();
@@ -1674,8 +1703,8 @@ function renderClaimsTable() {
         <td style="text-align: right; white-space: nowrap;">
           <div style="display: inline-flex; gap: 6px;">
             <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openClaimDetailsModal('${escapeHtml(c.Claim_ID)}')">View</button>
-            <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openEditClaimModal('${escapeHtml(c.Claim_ID)}')">Edit</button>
-            ${isCurrentUserAdmin() ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px; color: var(--danger);" onclick="deleteClaim('${escapeHtml(c.Claim_ID)}')">Delete</button>` : ''}
+            ${hasPermission("claims", "edit") ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openEditClaimModal('${escapeHtml(c.Claim_ID)}')">Edit</button>` : ''}
+            ${hasPermission("claims", "delete") ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px; color: var(--danger);" onclick="deleteClaim('${escapeHtml(c.Claim_ID)}')">Delete</button>` : ''}
           </div>
         </td>
       </tr>`;
@@ -1843,8 +1872,8 @@ function renderMachinesTable() {
         <td style="text-align: right; white-space: nowrap;">
           <div style="display: inline-flex; gap: 6px;">
             <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openMachineDetailsModal('${escapeHtml(m.Machine_ID)}')">View</button>
-            <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openEditMachineModal('${escapeHtml(m.Machine_ID)}')">Edit</button>
-            ${isCurrentUserAdmin() ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px; color: var(--danger);" onclick="deleteMachine('${escapeHtml(m.Machine_ID)}')">Delete</button>` : ''}
+            ${hasPermission("machines", "edit") ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openEditMachineModal('${escapeHtml(m.Machine_ID)}')">Edit</button>` : ''}
+            ${hasPermission("machines", "delete") ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px; color: var(--danger);" onclick="deleteMachine('${escapeHtml(m.Machine_ID)}')">Delete</button>` : ''}
           </div>
         </td>
       </tr>`;
@@ -1897,12 +1926,76 @@ function copyLicenseKey(keyText, btnEl) {
 // TAB 4: SALES & INVOICING (A/R INVOICE BILLING)
 // =========================================================================
 
+function isMasterAdmin() {
+  const u = state.user || {};
+  if (typeof u.is_master_admin === "boolean") return u.is_master_admin;
+  const emailLow = String(u.email || "").trim().toLowerCase();
+  return emailLow === "admin@equipguard.io" || emailLow === "kmnitofficer@gmail.com";
+}
+
 function isCurrentUserAdmin() {
   const u = state.user || {};
+  if (isMasterAdmin() || u.is_admin_role === true) return true;
+  if (String(u.role_level || "").trim().toLowerCase() === "admin") return true;
   const roleLow = String(u.role || "").trim().toLowerCase();
   const profLow = String(u.profile_name || "").trim().toLowerCase();
   const emailLow = String(u.email || "").trim().toLowerCase();
   return roleLow === "administrator" || profLow === "admin" || emailLow.includes("admin") || emailLow.includes("officer");
+}
+
+function hasPermission(module, action) {
+  if (isMasterAdmin()) return true;
+  const u = state.user || {};
+  if (u.is_active === false) return false;
+  const perms = u.permissions;
+  if (perms && perms[module] && typeof perms[module][action] === "boolean") {
+    return perms[module][action];
+  }
+  if (isCurrentUserAdmin()) return true;
+  if (action === "delete") return false;
+  return true;
+}
+
+function applyPermissionsToUI() {
+  const master = isMasterAdmin();
+  const masterNav = document.getElementById("nav-master-section");
+  if (masterNav) masterNav.style.display = master ? "block" : "none";
+
+  const recycleBadge = document.getElementById("sidebar-recycle-badge");
+  if (recycleBadge) {
+    const cnt = (state.recycleBin || []).length;
+    recycleBadge.style.display = master && cnt > 0 ? "inline-flex" : "none";
+    recycleBadge.innerText = cnt;
+  }
+
+  const navClaims = document.querySelector('.nav-item[data-tab="claims"]');
+  const navMachines = document.querySelector('.nav-item[data-tab="machines"]');
+  const navSales = document.querySelector('.nav-item[data-tab="sales"]');
+  const navReports = document.getElementById("nav-item-reports");
+  if (navClaims) navClaims.style.display = hasPermission("claims", "view") ? "" : "none";
+  if (navMachines) navMachines.style.display = hasPermission("machines", "view") ? "" : "none";
+  if (navSales) navSales.style.display = hasPermission("sales", "view") ? "" : "none";
+  if (navReports) navReports.style.display = hasPermission("reports", "view") ? "" : "none";
+
+  const hClaimBtn = document.getElementById("btn-header-add-claim");
+  const hMachineBtn = document.getElementById("btn-header-add-machine");
+  const hSaleBtn = document.getElementById("btn-header-add-sale");
+  if (hClaimBtn) hClaimBtn.style.display = hasPermission("claims", "add") ? "" : "none";
+  if (hMachineBtn) hMachineBtn.style.display = hasPermission("machines", "add") ? "" : "none";
+  if (hSaleBtn) hSaleBtn.style.display = hasPermission("sales", "add") ? "" : "none";
+
+  const tabClaimAdd = document.querySelector("#tab-claims .page-header .btn-primary");
+  const tabMachineAdd = document.querySelector("#tab-machines .page-header .btn-primary");
+  const tabSaleAdd = document.querySelector("#tab-sales .page-header .btn-primary");
+  if (tabClaimAdd) tabClaimAdd.style.display = hasPermission("claims", "add") ? "" : "none";
+  if (tabMachineAdd) tabMachineAdd.style.display = hasPermission("machines", "add") ? "" : "none";
+  if (tabSaleAdd) tabSaleAdd.style.display = hasPermission("sales", "add") ? "" : "none";
+
+  const expExcel = document.getElementById("btn-report-export-excel");
+  const expPdf = document.getElementById("btn-report-export-pdf");
+  const allowExport = hasPermission("reports", "export");
+  if (expExcel) expExcel.style.display = allowExport ? "" : "none";
+  if (expPdf) expPdf.style.display = allowExport ? "" : "none";
 }
 
 function getCurrentUserSalesProfile() {
@@ -2092,9 +2185,9 @@ function renderSalesTable() {
         <td style="text-align: right; white-space: nowrap;">
           <div style="display: inline-flex; gap: 6px;">
             <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openInvoiceViewerModal('${escapeHtml(s.Bill_Number)}')">Invoice</button>
-            <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="createClaimFromBill('${escapeHtml(s.Bill_Number)}')">+ Claim</button>
-            <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openEditSaleModal('${escapeHtml(s.Bill_Number)}')">Edit</button>
-            ${isCurrentUserAdmin() ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px; color: var(--danger);" onclick="deleteSale('${escapeHtml(s.Bill_Number)}')">Delete</button>` : ''}
+            ${hasPermission("claims", "add") ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="createClaimFromBill('${escapeHtml(s.Bill_Number)}')">+ Claim</button>` : ''}
+            ${hasPermission("sales", "edit") ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openEditSaleModal('${escapeHtml(s.Bill_Number)}')">Edit</button>` : ''}
+            ${hasPermission("sales", "delete") ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px; color: var(--danger);" onclick="deleteSale('${escapeHtml(s.Bill_Number)}')">Delete</button>` : ''}
           </div>
         </td>
       </tr>`;
@@ -2473,8 +2566,8 @@ function closeConfirmDeleteModal() {
 }
 
 function deleteSale(billNumber, skipConfirm = false) {
-  if (!isCurrentUserAdmin()) {
-    showToast("Permission denied: Only Admin can delete sales invoices.", "error");
+  if (!hasPermission("sales", "delete")) {
+    showToast("Permission denied: Your account does not have permission to delete sales invoices.", "error");
     return;
   }
   const execDelete = () => {
@@ -2486,7 +2579,7 @@ function deleteSale(billNumber, skipConfirm = false) {
   }
   openConfirmDeleteModal(
     `Delete Invoice #${billNumber}?`,
-    `This will permanently remove Sales Invoice #${billNumber} from Google Drive and update your ledger immediately.`,
+    `Sales Invoice #${billNumber} will be removed from active sales and archived to the Master Admin Audit Recycle Bin.`,
     execDelete
   );
 }
@@ -3453,8 +3546,8 @@ function handleClaimFormSubmit(e) {
 }
 
 function deleteClaim(claimId, skipConfirm = false) {
-  if (!isCurrentUserAdmin()) {
-    showToast("Permission denied: Only Admin can delete warranty claims.", "error");
+  if (!hasPermission("claims", "delete")) {
+    showToast("Permission denied: Your account does not have permission to delete warranty claims.", "error");
     return;
   }
   const execDelete = () => {
@@ -3466,7 +3559,7 @@ function deleteClaim(claimId, skipConfirm = false) {
   }
   openConfirmDeleteModal(
     `Delete Claim ${claimId}?`,
-    `This will permanently delete Warranty Claim ${claimId} from Google Drive. This action cannot be undone.`,
+    `Warranty Claim ${claimId} will be removed from active claims and archived to the Master Admin Audit Recycle Bin.`,
     execDelete
   );
 }
@@ -3664,8 +3757,8 @@ function handleMachineFormSubmit(e) {
 }
 
 function deleteMachine(machineId, skipConfirm = false) {
-  if (!isCurrentUserAdmin()) {
-    showToast("Permission denied: Only Admin can delete machines.", "error");
+  if (!hasPermission("machines", "delete")) {
+    showToast("Permission denied: Your account does not have permission to delete machines.", "error");
     return;
   }
   const execDelete = () => {
@@ -3677,7 +3770,7 @@ function deleteMachine(machineId, skipConfirm = false) {
   }
   openConfirmDeleteModal(
     `Delete Machine ${machineId}?`,
-    `This will permanently remove Machine ${machineId} and its stored license keys from Google Drive.`,
+    `Machine ${machineId} will be removed from active machines and archived to the Master Admin Audit Recycle Bin.`,
     execDelete
   );
 }
@@ -3918,4 +4011,294 @@ function downloadBase64File(base64Data, filename, mimeType) {
     console.error("Download failed:", e);
     showToast("Error processing file download.", "error");
   }
+}
+
+// =========================================================================
+// TAB 6 & 7: MASTER ADMIN PERMISSIONS & AUDIT RECYCLE BIN
+// =========================================================================
+
+function formatPermChips(modPerms, keys = ["view", "add", "edit", "delete"]) {
+  const letters = { view: "V", add: "A", edit: "E", delete: "D", export: "EX" };
+  return `<div class="perm-chip-row">${keys.map(k => {
+    const on = !!(modPerms && modPerms[k]);
+    return `<span class="perm-chip ${on ? 'perm-chip-on' : 'perm-chip-off'}" title="${escapeHtml(k)}">${letters[k] || k[0].toUpperCase()}</span>`;
+  }).join("")}</div>`;
+}
+
+function renderPermissionsTable() {
+  const tbody = document.getElementById("permissions-table-body");
+  if (!tbody || !isMasterAdmin()) return;
+
+  const users = state.userPermissions || [];
+  if (users.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 36px; color: var(--text-muted);">No managed user profiles loaded.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = users.map(u => {
+    const isMaster = !!u.is_master_admin || u.Role_Level === "Master Admin";
+    const roleBadge = isMaster
+      ? `<span class="badge-processing">Master Admin</span>`
+      : (u.Role_Level === "Admin"
+          ? `<span class="badge-pending">Admin</span>`
+          : `<span class="badge-completed">Staff</span>`);
+    const statusBadge = u.Is_Active === false
+      ? `<span class="badge-overdue">Disabled</span>`
+      : `<span class="badge-completed">Active</span>`;
+    const perms = u.permissions || {};
+
+    return `
+      <tr>
+        <td>
+          <div style="font-weight: 700; color: var(--text-primary);">${escapeHtml(u.Display_Name || '')}</div>
+          <div style="font-size: 12px; color: var(--text-muted);">${escapeHtml(u.User_Email || '')}</div>
+        </td>
+        <td>${roleBadge}</td>
+        <td>${formatPermChips(perms.claims)}</td>
+        <td>${formatPermChips(perms.machines)}</td>
+        <td>${formatPermChips(perms.sales)}</td>
+        <td>${formatPermChips(perms.reports, ["view", "export"])}</td>
+        <td>${statusBadge}</td>
+        <td style="text-align: right; white-space: nowrap;">
+          ${isMaster
+            ? `<span style="font-size: 12px; color: var(--text-muted); font-weight: 600;">Full Control (Locked)</span>`
+            : `<button type="button" class="btn-secondary" style="padding: 4px 10px; font-size: 12px;" onclick="openUserPermissionModal('${escapeHtml(u.User_Email)}')">Edit Access</button>`}
+        </td>
+      </tr>
+    `;
+  }).join("");
+  notifyFrameHeight();
+}
+
+function setModalPermissionCheckboxes(perms) {
+  const p = perms || {};
+  const setCb = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.checked = !!val;
+  };
+  ["claims", "machines", "sales"].forEach(mod => {
+    ["view", "add", "edit", "delete"].forEach(act => {
+      setCb(`perm-${mod}-${act}`, p[mod] ? p[mod][act] : (act !== "delete"));
+    });
+  });
+  setCb("perm-reports-view", p.reports ? p.reports.view : true);
+  setCb("perm-reports-export", p.reports ? p.reports.export : true);
+}
+
+function applyPermissionPresetToModal() {
+  const roleVal = document.getElementById("form-perm-role")?.value || "Staff";
+  const allowDel = roleVal === "Admin";
+  setModalPermissionCheckboxes({
+    claims: { view: true, add: true, edit: true, delete: allowDel },
+    machines: { view: true, add: true, edit: true, delete: allowDel },
+    sales: { view: true, add: true, edit: true, delete: allowDel },
+    reports: { view: true, export: true }
+  });
+}
+
+function openUserPermissionModal(editEmail = null) {
+  if (!isMasterAdmin()) {
+    showToast("Only Master Admin can manage user permissions.", "error");
+    return;
+  }
+
+  const modal = document.getElementById("user-permission-modal");
+  const titleEl = document.getElementById("perm-modal-title");
+  const isEditEl = document.getElementById("form-perm-is-edit");
+  const emailEl = document.getElementById("form-perm-email");
+  const nameEl = document.getElementById("form-perm-name");
+  const pwdEl = document.getElementById("form-perm-password");
+  const roleEl = document.getElementById("form-perm-role");
+  const activeEl = document.getElementById("form-perm-active");
+
+  if (editEmail) {
+    const user = (state.userPermissions || []).find(u => String(u.User_Email).toLowerCase() === String(editEmail).toLowerCase());
+    if (!user) return;
+    if (titleEl) titleEl.innerText = `Configure Permissions — ${user.Display_Name || user.User_Email}`;
+    if (isEditEl) isEditEl.value = "true";
+    if (emailEl) { emailEl.value = user.User_Email || ""; emailEl.readOnly = true; }
+    if (nameEl) nameEl.value = user.Display_Name || "";
+    if (pwdEl) pwdEl.value = "";
+    if (roleEl) roleEl.value = user.Role_Level === "Admin" ? "Admin" : "Staff";
+    if (activeEl) activeEl.checked = user.Is_Active !== false;
+    setModalPermissionCheckboxes(user.permissions);
+  } else {
+    if (titleEl) titleEl.innerText = "Add User / Admin Account";
+    if (isEditEl) isEditEl.value = "false";
+    if (emailEl) { emailEl.value = ""; emailEl.readOnly = false; }
+    if (nameEl) nameEl.value = "";
+    if (pwdEl) pwdEl.value = "";
+    if (roleEl) roleEl.value = "Admin";
+    if (activeEl) activeEl.checked = true;
+    applyPermissionPresetToModal();
+  }
+
+  if (modal) modal.classList.add("show");
+  notifyFrameHeight();
+}
+
+function closeUserPermissionModal() {
+  const modal = document.getElementById("user-permission-modal");
+  if (modal) modal.classList.remove("show");
+  notifyFrameHeight();
+}
+
+function handleUserPermissionSubmit(e) {
+  e.preventDefault();
+  if (!isMasterAdmin()) {
+    showToast("Only Master Admin can save user permissions.", "error");
+    return;
+  }
+
+  const isEdit = document.getElementById("form-perm-is-edit")?.value === "true";
+  const email = (document.getElementById("form-perm-email")?.value || "").trim().toLowerCase();
+  const displayName = (document.getElementById("form-perm-name")?.value || "").trim();
+  const password = document.getElementById("form-perm-password")?.value || "";
+  const roleLevel = document.getElementById("form-perm-role")?.value || "Staff";
+  const isActive = !!document.getElementById("form-perm-active")?.checked;
+
+  if (!email || !displayName) {
+    showToast("User Email and Display Name are required.", "error");
+    return;
+  }
+  if (!isEdit && password && password.length < 6) {
+    showToast("Password must be at least 6 characters long.", "error");
+    return;
+  }
+
+  const getCb = (id) => !!document.getElementById(id)?.checked;
+  const permissions = {
+    claims: { view: getCb("perm-claims-view"), add: getCb("perm-claims-add"), edit: getCb("perm-claims-edit"), delete: getCb("perm-claims-delete") },
+    machines: { view: getCb("perm-machines-view"), add: getCb("perm-machines-add"), edit: getCb("perm-machines-edit"), delete: getCb("perm-machines-delete") },
+    sales: { view: getCb("perm-sales-view"), add: getCb("perm-sales-add"), edit: getCb("perm-sales-edit"), delete: getCb("perm-sales-delete") },
+    reports: { view: getCb("perm-reports-view"), export: getCb("perm-reports-export") }
+  };
+
+  sendToStreamlit("save_user_permissions", {
+    User_Email: email,
+    Display_Name: displayName,
+    Role_Level: roleLevel,
+    Is_Active: isActive,
+    password: password,
+    create_in_firebase: !!password,
+    permissions: permissions
+  });
+  closeUserPermissionModal();
+}
+
+function resetRecycleBinFilters() {
+  const s = document.getElementById("recycle-filter-search");
+  const t = document.getElementById("recycle-filter-type");
+  const u = document.getElementById("recycle-filter-user");
+  if (s) s.value = "";
+  if (t) t.value = "all";
+  if (u) u.value = "all";
+  renderRecycleBinTable();
+}
+
+function renderRecycleBinTable() {
+  const tbody = document.getElementById("recycle-bin-table-body");
+  const countEl = document.getElementById("recycle-count-label");
+  const userSelect = document.getElementById("recycle-filter-user");
+  if (!tbody || !isMasterAdmin()) return;
+
+  const entries = state.recycleBin || [];
+
+  if (userSelect) {
+    const prev = userSelect.value || "all";
+    const emails = Array.from(new Set(entries.map(r => String(r.Deleted_By_Email || "").trim()).filter(Boolean)));
+    userSelect.innerHTML = `<option value="all">Deleted By: Everyone</option>` + emails.map(em => `<option value="${escapeHtml(em)}">${escapeHtml(em)}</option>`).join("");
+    if (emails.includes(prev)) userSelect.value = prev;
+  }
+
+  const q = (document.getElementById("recycle-filter-search")?.value || "").trim().toLowerCase();
+  const typeF = document.getElementById("recycle-filter-type")?.value || "all";
+  const userF = (userSelect?.value || "all").toLowerCase();
+
+  const filtered = entries.filter(item => {
+    if (typeF !== "all" && String(item.Entity_Type || "") !== typeF) return false;
+    if (userF !== "all" && String(item.Deleted_By_Email || "").toLowerCase() !== userF) return false;
+    if (q) {
+      const hay = `${item.Trash_ID} ${item.Entity_Type} ${item.Record_ID} ${item.Summary} ${item.Deleted_By_Email} ${item.Deleted_By_Name} ${item.Original_Data_JSON || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (countEl) countEl.innerText = filtered.length;
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 36px; color: var(--text-muted);">No deleted records found matching your filter criteria.</td></tr>`;
+    notifyFrameHeight();
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(item => {
+    const typePill = item.Entity_Type === "Sale"
+      ? `<span class="badge-completed">Sale</span>`
+      : (item.Entity_Type === "Machine" ? `<span class="badge-processing">Machine</span>` : `<span class="badge-pending">Claim</span>`);
+    const dtText = String(item.Deleted_At || "").replace("T", " ").substring(0, 19);
+
+    return `
+      <tr>
+        <td style="font-family: monospace; font-weight: 700; color: var(--primary);">${escapeHtml(item.Trash_ID)}</td>
+        <td>${typePill}</td>
+        <td style="font-family: monospace; font-weight: 600;">${escapeHtml(item.Record_ID)}</td>
+        <td style="max-width: 280px; white-space: normal; font-size: 12.5px;">${escapeHtml(item.Summary || '—')}</td>
+        <td>
+          <div style="font-weight: 700; font-size: 12.5px; color: var(--text-primary);">${escapeHtml(item.Deleted_By_Name || 'User')}</div>
+          <div style="font-size: 11px; color: var(--text-muted);">${escapeHtml(item.Deleted_By_Email || '')} • ${escapeHtml(item.Deleted_By_Role || '')}</div>
+        </td>
+        <td style="font-size: 12px; white-space: nowrap;">${escapeHtml(dtText)}</td>
+        <td style="text-align: right;">
+          <button type="button" class="btn-secondary" style="padding: 4px 10px; font-size: 12px;" onclick="openRecycleSnapshotModal('${escapeHtml(item.Trash_ID)}')">Inspect</button>
+        </td>
+      </tr>
+    `;
+  }).join("");
+  notifyFrameHeight();
+}
+
+function openRecycleSnapshotModal(trashId) {
+  if (!isMasterAdmin()) return;
+  const item = (state.recycleBin || []).find(r => r.Trash_ID === trashId);
+  if (!item) return;
+
+  const modal = document.getElementById("recycle-snapshot-modal");
+  const body = document.getElementById("recycle-snapshot-body");
+  let orig = item.original_data || {};
+  if ((!orig || Object.keys(orig).length === 0) && item.Original_Data_JSON) {
+    try { orig = JSON.parse(item.Original_Data_JSON); } catch (e) { orig = {}; }
+  }
+
+  const rows = Object.entries(orig).map(([k, v]) => `
+    <tr>
+      <td style="font-weight: 700; color: var(--text-secondary); width: 34%; vertical-align: top;">${escapeHtml(k)}</td>
+      <td style="word-break: break-word; font-family: ${typeof v === 'string' && v.startsWith('[') ? 'monospace' : 'inherit'}; font-size: 12.5px;">${escapeHtml(v === null || v === undefined || v === "" ? "—" : String(v))}</td>
+    </tr>
+  `).join("");
+
+  if (body) {
+    body.innerHTML = `
+      <div style="background: var(--bg-card-subtle); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; font-size: 12.5px;">
+        <div><strong>Trash ID:</strong> ${escapeHtml(item.Trash_ID)} • <strong>Type:</strong> ${escapeHtml(item.Entity_Type)} • <strong>Record ID:</strong> ${escapeHtml(item.Record_ID)}</div>
+        <div style="margin-top: 4px;"><strong>Deleted By:</strong> ${escapeHtml(item.Deleted_By_Name)} (${escapeHtml(item.Deleted_By_Email)}, ${escapeHtml(item.Deleted_By_Role)}) on <strong>${escapeHtml(String(item.Deleted_At || '').replace('T', ' ').substring(0, 19))}</strong></div>
+      </div>
+      <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+        <table class="data-table">
+          <thead><tr><th>Field Name</th><th>Archived Value</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  if (modal) modal.classList.add("show");
+  notifyFrameHeight();
+}
+
+function closeRecycleSnapshotModal() {
+  const modal = document.getElementById("recycle-snapshot-modal");
+  if (modal) modal.classList.remove("show");
+  notifyFrameHeight();
 }

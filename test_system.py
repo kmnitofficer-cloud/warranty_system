@@ -22,6 +22,7 @@ from reports import report_service
 from claim_manager import claim_manager
 from machine_manager import machine_manager, mask_license_key
 from sales_manager import sales_manager
+from permission_manager import permission_manager
 from firebase_auth import auth_service
 from google_drive import drive_service
 
@@ -35,7 +36,9 @@ def test_database_initialization():
     assert config.SHEET_SALES in wb.sheetnames
     assert config.SHEET_ACTIVITY_LOG in wb.sheetnames
     assert config.SHEET_SETTINGS in wb.sheetnames
-    print("✓ Cloud schema initialized with all 5 clean sheets: Claims, Machines, Sales, Activity_Log, Settings.")
+    assert config.SHEET_USER_PERMISSIONS in wb.sheetnames
+    assert config.SHEET_RECYCLE_BIN in wb.sheetnames
+    print("✓ Cloud schema initialized with all 7 sheets: Claims, Machines, Sales, Activity_Log, Settings, User_Permissions, Recycle_Bin.")
 
     # Initialize in-memory database buffer for subsequent test execution
     import io
@@ -542,6 +545,104 @@ def test_filtered_reports_export():
     print(f"✓ Filtered Sales PDF report generated successfully for Yohan ({len(sales_pdf)} bytes).")
 
 
+def test_permissions_and_audit_recycle_bin():
+    print("\nTesting Master Admin Permissions & Audit-Only Recycle Bin...")
+    today = date.today()
+    master_user = permission_manager.enrich_user_session({
+        "email": "admin@equipguard.io",
+        "display_name": "Master Admin",
+        "profile_name": "Admin",
+        "role": "Administrator"
+    })
+    assert master_user["is_master_admin"] is True
+    assert permission_manager.has_permission(master_user, "claims", "delete") is True
+
+    yohan_user = permission_manager.enrich_user_session({
+        "email": "yohan@equipguard.io",
+        "display_name": "Yohan",
+        "profile_name": "Yohan",
+        "role": "Sales Executive"
+    })
+    assert yohan_user["is_master_admin"] is False
+    assert permission_manager.has_permission(yohan_user, "claims", "delete") is False
+
+    # Non-master admin must not be able to edit permissions
+    deny_ok, deny_msg, _ = permission_manager.save_user_permissions(
+        {"User_Email": "test@equipguard.io", "Display_Name": "Test", "Role_Level": "Admin"},
+        yohan_user
+    )
+    assert not deny_ok and "Master Admin" in deny_msg
+
+    # Master Admin grants a second Admin account full CRUD (including delete) WITHOUT Master privileges
+    ok_sub, msg_sub, _ = permission_manager.save_user_permissions({
+        "User_Email": "admin2@equipguard.io",
+        "Display_Name": "Kasun (Admin 2)",
+        "Role_Level": "Admin",
+        "Is_Active": True,
+        "create_in_firebase": False,
+        "permissions": config.DEFAULT_PERMISSION_PRESETS["Admin"]
+    }, master_user)
+    assert ok_sub, f"Failed to save Sub-Admin permissions: {msg_sub}"
+
+    admin2 = permission_manager.enrich_user_session({"email": "admin2@equipguard.io", "display_name": "Kasun (Admin 2)"})
+    assert admin2["is_master_admin"] is False
+    assert admin2["is_admin_role"] is True
+    assert permission_manager.has_permission(admin2, "claims", "delete") is True
+    assert permission_manager.has_permission(admin2, "sales", "delete") is True
+
+    # Master Admin can also configure granular staff permissions
+    ok_custom, _, _ = permission_manager.save_user_permissions({
+        "User_Email": "viewer@equipguard.io",
+        "Display_Name": "Audit Viewer",
+        "Role_Level": "Staff",
+        "Is_Active": True,
+        "permissions": {
+            "claims": {"view": True, "add": False, "edit": False, "delete": False},
+            "machines": {"view": True, "add": False, "edit": False, "delete": False},
+            "sales": {"view": False, "add": False, "edit": False, "delete": False},
+            "reports": {"view": True, "export": False}
+        }
+    }, master_user)
+    assert ok_custom
+    viewer = permission_manager.enrich_user_session({"email": "viewer@equipguard.io", "display_name": "Audit Viewer"})
+    assert permission_manager.has_permission(viewer, "claims", "view") is True
+    assert permission_manager.has_permission(viewer, "claims", "add") is False
+    assert permission_manager.has_permission(viewer, "sales", "view") is False
+
+    # Create & Delete records by Sub-Admin AND Master Admin -> Both must archive into Recycle_Bin!
+    c_ok, _, _ = claim_manager.add_claim({
+        "Claim_ID": "WC-AUDIT-01",
+        "Customer_Name": "Recycle Test Client",
+        "Customer_Contact": "0771234567",
+        "Machine_Name": "Lenovo UPS 1200",
+        "Serial_Number": "SN-BIN-01",
+        "Claim_Date": today.isoformat(),
+        "Issue": "Test audit delete"
+    }, user_email=admin2["email"])
+    assert c_ok
+    del_c_ok, _ = claim_manager.delete_claim("WC-AUDIT-01", user_email=admin2["email"], deleted_by=admin2)
+    assert del_c_ok
+
+    s_ok, _, _ = sales_manager.add_sale({
+        "Bill_Number": "9999",
+        "Customer_Name": "Recycle Sale Buyer",
+        "Invoice_Date": today.isoformat(),
+        "items": [{"model_name": "Test Item", "serial_number": "SN-SALE-9999", "warranty_months": 12, "quantity": 1, "price": 5000}]
+    }, user_email=master_user["email"])
+    assert s_ok
+    del_s_ok, _ = sales_manager.delete_sale("9999", user_email=master_user["email"], deleted_by=master_user)
+    assert del_s_ok
+
+    bin_entries = excel_db.get_recycle_bin()
+    bin_by_id = {b["Record_ID"]: b for b in bin_entries}
+    assert "WC-AUDIT-01" in bin_by_id and bin_by_id["WC-AUDIT-01"]["Deleted_By_Email"] == "admin2@equipguard.io"
+    assert bin_by_id["WC-AUDIT-01"]["original_data"]["Customer_Name"] == "Recycle Test Client"
+    assert "9999" in bin_by_id and bin_by_id["9999"]["Deleted_By_Email"] == "admin@equipguard.io"
+    assert excel_db.get_claim_by_id("WC-AUDIT-01") is None
+    assert excel_db.get_sale_by_bill("9999") is None
+    print(f"✓ Verified permissions matrix and Audit-Only Recycle Bin tracking ({len(bin_entries)} archived deletions).")
+
+
 if __name__ == "__main__":
     print("=" * 70)
     print("EQUIPGUARD AUTOMATED SYSTEM AUDIT & INTEGRITY SUITE")
@@ -554,6 +655,7 @@ if __name__ == "__main__":
         test_machine_and_license_management()
         test_sales_and_claim_integration()
         test_filtered_reports_export()
+        test_permissions_and_audit_recycle_bin()
         test_activity_log_audit()
         test_authentication_service()
         print("\n" + "=" * 70)

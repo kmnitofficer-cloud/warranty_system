@@ -34,6 +34,7 @@ from claim_manager import claim_manager
 from machine_manager import machine_manager
 from sales_manager import sales_manager
 from reports import report_service
+from permission_manager import permission_manager
 
 # Set Streamlit Page Configuration
 st.set_page_config(
@@ -74,13 +75,10 @@ def initialize_app_state():
 
 
 def is_admin_user(user_dict: Optional[dict]) -> bool:
-    """Returns True only when the authenticated user has Administrator privileges."""
+    """Returns True when the authenticated user is Master Admin or has Admin role privileges."""
     if not isinstance(user_dict, dict):
         return False
-    role = str(user_dict.get("role") or "").strip().lower()
-    profile = str(user_dict.get("profile_name") or "").strip().lower()
-    email = str(user_dict.get("email") or "").strip().lower()
-    return role == "administrator" or profile == "admin" or "admin" in email or "officer" in email
+    return permission_manager.get_effective_user_access(user_dict)["is_admin_role"]
 
 
 def handle_component_actions(event: dict):
@@ -95,7 +93,14 @@ def handle_component_actions(event: dict):
     st.session_state["last_processed_req_id"] = req_id
     action = event.get("action")
     payload = event.get("payload", {})
-    user_email = (st.session_state.get("user") or {}).get("email", "admin@equipguard.io")
+    raw_user = st.session_state.get("user")
+    active_user = permission_manager.enrich_user_session(raw_user) if raw_user else None
+    user_email = (active_user or {}).get("email", "admin@equipguard.io")
+
+    def _deny_if_unauthorized(module: str, perm_action: str, label: str = ""):
+        if not permission_manager.has_permission(active_user, module, perm_action):
+            st.session_state["error"] = f"Permission denied: Your account does not have '{perm_action}' access for {label or module}."
+            st.rerun()
 
     logger.info(f"Processing backend action: {action} by {user_email}")
 
@@ -108,11 +113,17 @@ def handle_component_actions(event: dict):
         if id_token:
             valid, restored_user = auth_service.verify_id_token(id_token)
             if valid and restored_user:
-                st.session_state["authenticated"] = True
-                st.session_state["user"] = restored_user
-                st.session_state["toast"] = f"Welcome back, {restored_user.get('display_name')}!"
-                st.session_state["error"] = None
-                logger.info(f"Session restored for {restored_user.get('email')} via session token.")
+                enriched = permission_manager.enrich_user_session(restored_user)
+                if not enriched.get("is_active", True):
+                    st.session_state["authenticated"] = False
+                    st.session_state["user"] = None
+                    st.session_state["error"] = "This account has been deactivated by the Master Administrator."
+                else:
+                    st.session_state["authenticated"] = True
+                    st.session_state["user"] = enriched
+                    st.session_state["toast"] = f"Welcome back, {enriched.get('display_name')}!"
+                    st.session_state["error"] = None
+                    logger.info(f"Session restored for {enriched.get('email')} via session token.")
             else:
                 st.session_state["authenticated"] = False
                 st.session_state["user"] = None
@@ -120,16 +131,22 @@ def handle_component_actions(event: dict):
         else:
             success, msg, user_dict = auth_service.sign_in(email, password)
             if success and user_dict:
+                enriched = permission_manager.enrich_user_session(user_dict)
+                if not enriched.get("is_active", True):
+                    st.session_state["authenticated"] = False
+                    st.session_state["user"] = None
+                    st.session_state["error"] = "This account has been deactivated by the Master Administrator."
+                    st.rerun()
                 st.session_state["authenticated"] = True
-                st.session_state["user"] = user_dict
-                st.session_state["toast"] = f"Welcome back, {user_dict.get('display_name')}!"
+                st.session_state["user"] = enriched
+                st.session_state["toast"] = f"Welcome back, {enriched.get('display_name')}!"
                 st.session_state["error"] = None
-                
+
                 # Asynchronously log user activity in Google Drive Excel
                 import threading
                 threading.Thread(
                     target=lambda: excel_db.log_activity(
-                        email, "User Login", "AUTH", f"User authenticated via {user_dict.get('auth_mode', 'Firebase')}."
+                        email, "User Login", "AUTH", f"User authenticated via {enriched.get('auth_mode', 'Firebase')} ({enriched.get('role_level')})."
                     ),
                     daemon=True
                 ).start()
@@ -231,6 +248,7 @@ def handle_component_actions(event: dict):
 
     # 10. Add Warranty Claim Action
     elif action == "add_claim":
+        _deny_if_unauthorized("claims", "add", "Warranty Claims")
         success, msg, new_claim = claim_manager.add_claim(payload, user_email)
         if success:
             st.session_state["toast"] = msg
@@ -241,6 +259,7 @@ def handle_component_actions(event: dict):
 
     # 11. Update Warranty Claim Action
     elif action == "update_claim":
+        _deny_if_unauthorized("claims", "edit", "Warranty Claims")
         claim_id = payload.get("Claim_ID")
         success, msg, updated_claim = claim_manager.update_claim(claim_id, payload, user_email)
         if success:
@@ -250,13 +269,11 @@ def handle_component_actions(event: dict):
             st.session_state["error"] = msg
         st.rerun()
 
-    # 12. Delete Warranty Claim Action (Admin Only)
+    # 12. Delete Warranty Claim Action (Archives to Audit Recycle Bin)
     elif action == "delete_claim":
-        if not is_admin_user(st.session_state.get("user")):
-            st.session_state["error"] = "Permission denied: Only Admin accounts can delete warranty claims."
-            st.rerun()
+        _deny_if_unauthorized("claims", "delete", "Warranty Claims")
         claim_id = payload.get("Claim_ID")
-        success, msg = claim_manager.delete_claim(claim_id, user_email)
+        success, msg = claim_manager.delete_claim(claim_id, user_email, deleted_by=active_user)
         if success:
             st.session_state["toast"] = msg
             st.session_state["error"] = None
@@ -266,6 +283,7 @@ def handle_component_actions(event: dict):
 
     # 13. Add Machine & Licenses Action
     elif action == "add_machine":
+        _deny_if_unauthorized("machines", "add", "Machines & Licenses")
         success, msg, new_machine = machine_manager.add_machine(payload, user_email)
         if success:
             st.session_state["toast"] = msg
@@ -276,6 +294,7 @@ def handle_component_actions(event: dict):
 
     # 14. Update Machine & Licenses Action
     elif action == "update_machine":
+        _deny_if_unauthorized("machines", "edit", "Machines & Licenses")
         machine_id = payload.get("Machine_ID")
         success, msg, updated_machine = machine_manager.update_machine(machine_id, payload, user_email)
         if success:
@@ -285,13 +304,11 @@ def handle_component_actions(event: dict):
             st.session_state["error"] = msg
         st.rerun()
 
-    # 15. Delete Machine Action (Admin Only)
+    # 15. Delete Machine Action (Archives to Audit Recycle Bin)
     elif action == "delete_machine":
-        if not is_admin_user(st.session_state.get("user")):
-            st.session_state["error"] = "Permission denied: Only Admin accounts can delete machine records."
-            st.rerun()
+        _deny_if_unauthorized("machines", "delete", "Machines & Licenses")
         machine_id = payload.get("Machine_ID")
-        success, msg = machine_manager.delete_machine(machine_id, user_email)
+        success, msg = machine_manager.delete_machine(machine_id, user_email, deleted_by=active_user)
         if success:
             st.session_state["toast"] = msg
             st.session_state["error"] = None
@@ -301,9 +318,10 @@ def handle_component_actions(event: dict):
 
     # 16. Add Sales Invoice Action
     elif action == "add_sale":
-        active_user = st.session_state.get("user") or {}
-        if not is_admin_user(active_user) or not str(payload.get("Sales_Person") or "").strip():
-            payload["Sales_Person"] = active_user.get("profile_name") or active_user.get("display_name") or user_email
+        _deny_if_unauthorized("sales", "add", "Sales & Billing")
+        au = active_user or {}
+        if not is_admin_user(au) or not str(payload.get("Sales_Person") or "").strip():
+            payload["Sales_Person"] = au.get("profile_name") or au.get("display_name") or user_email
         success, msg, new_sale = sales_manager.add_sale(payload, user_email)
         if success:
             st.session_state["toast"] = msg
@@ -314,8 +332,9 @@ def handle_component_actions(event: dict):
 
     # 17. Update Sales Invoice Action
     elif action == "update_sale":
-        active_user = st.session_state.get("user") or {}
-        if not is_admin_user(active_user) and "Sales_Person" in payload:
+        _deny_if_unauthorized("sales", "edit", "Sales & Billing")
+        au = active_user or {}
+        if not is_admin_user(au) and "Sales_Person" in payload:
             payload.pop("Sales_Person", None)
         bill_no = payload.get("Original_Bill_Number") or payload.get("Bill_Number")
         success, msg, updated_sale = sales_manager.update_sale(bill_no, payload, user_email)
@@ -326,13 +345,11 @@ def handle_component_actions(event: dict):
             st.session_state["error"] = msg
         st.rerun()
 
-    # 18. Delete Sales Invoice Action (Admin Only)
+    # 18. Delete Sales Invoice Action (Archives to Audit Recycle Bin)
     elif action == "delete_sale":
-        if not is_admin_user(st.session_state.get("user")):
-            st.session_state["error"] = "Permission denied: Only Admin accounts can delete sales invoices."
-            st.rerun()
+        _deny_if_unauthorized("sales", "delete", "Sales & Billing")
         bill_no = payload.get("Bill_Number")
-        success, msg = sales_manager.delete_sale(bill_no, user_email)
+        success, msg = sales_manager.delete_sale(bill_no, user_email, deleted_by=active_user)
         if success:
             st.session_state["toast"] = msg
             st.session_state["error"] = None
@@ -342,6 +359,7 @@ def handle_component_actions(event: dict):
 
     # 19. Export Claims to Excel (.xlsx) with Reports Filters
     elif action == "export_claims_excel":
+        _deny_if_unauthorized("reports", "export", "Reports Export")
         start_date = payload.get("start_date") or None
         end_date = payload.get("end_date") or None
         status_filter = payload.get("status") or None
@@ -371,6 +389,7 @@ def handle_component_actions(event: dict):
 
     # 20. Export Claims to PDF (.pdf) with Reports Filters
     elif action == "export_claims_pdf":
+        _deny_if_unauthorized("reports", "export", "Reports Export")
         start_date = payload.get("start_date") or None
         end_date = payload.get("end_date") or None
         status_filter = payload.get("status") or None
@@ -401,6 +420,7 @@ def handle_component_actions(event: dict):
 
     # 21. Export Machines to Excel (.xlsx) with Reports Filters
     elif action == "export_machines_excel":
+        _deny_if_unauthorized("reports", "export", "Reports Export")
         start_date = payload.get("start_date") or None
         end_date = payload.get("end_date") or None
         cat_filter = payload.get("category") or None
@@ -431,6 +451,7 @@ def handle_component_actions(event: dict):
 
     # 22. Export Machines to PDF (.pdf) with Reports Filters
     elif action == "export_machines_pdf":
+        _deny_if_unauthorized("reports", "export", "Reports Export")
         start_date = payload.get("start_date") or None
         end_date = payload.get("end_date") or None
         cat_filter = payload.get("category") or None
@@ -461,6 +482,7 @@ def handle_component_actions(event: dict):
 
     # 23. Export Sales to Excel (.xlsx) with Reports Filters
     elif action == "export_sales_excel":
+        _deny_if_unauthorized("reports", "export", "Reports Export")
         start_date = payload.get("start_date") or None
         end_date = payload.get("end_date") or None
         search_q = payload.get("search") or None
@@ -482,6 +504,7 @@ def handle_component_actions(event: dict):
 
     # 24. Export Sales to PDF (.pdf) with Reports Filters
     elif action == "export_sales_pdf":
+        _deny_if_unauthorized("reports", "export", "Reports Export")
         start_date = payload.get("start_date") or None
         end_date = payload.get("end_date") or None
         search_q = payload.get("search") or None
@@ -517,6 +540,16 @@ def handle_component_actions(event: dict):
             st.session_state["error"] = "Failed to sync from Google Drive."
         st.rerun()
 
+    # 27. Save / Create User Permissions (Master Admin Exclusive)
+    elif action == "save_user_permissions":
+        success, msg, _ = permission_manager.save_user_permissions(payload, active_user)
+        if success:
+            st.session_state["toast"] = msg
+            st.session_state["error"] = None
+        else:
+            st.session_state["error"] = msg
+        st.rerun()
+
 
 def main():
     initialize_app_state()
@@ -549,9 +582,28 @@ def main():
     st.session_state["toast"] = None
     st.session_state["error"] = None
 
+    raw_user = st.session_state.get("user")
+    current_user = permission_manager.enrich_user_session(raw_user) if raw_user else None
+    is_master = bool(current_user and current_user.get("is_master_admin"))
+    if current_user and not current_user.get("is_active", True):
+        st.session_state["authenticated"] = False
+        st.session_state["user"] = None
+        current_user = None
+        is_master = False
+
+    all_managed_users = permission_manager.list_all_users_with_permissions()
+    sales_profiles = list(getattr(config, "SALES_PROFILES", ["Admin", "Yohan", "Imasha"]))
+    for u in all_managed_users:
+        dn = str(u.get("Display_Name") or "").strip()
+        if dn and u.get("Is_Active") and not u.get("is_master_admin") and dn not in sales_profiles:
+            sales_profiles.append(dn)
+
+    recycle_bin = excel_db.get_recycle_bin() if is_master else []
+    user_permissions = all_managed_users if is_master else []
+
     component_state = {
         "authenticated": st.session_state.get("authenticated", False),
-        "user": st.session_state.get("user"),
+        "user": current_user,
         "devices": devices,
         "claims": claims,
         "machines": machines,
@@ -560,7 +612,9 @@ def main():
         "activity_logs": activity_logs,
         "analytics": analytics,
         "claims_analytics": claims_analytics,
-        "sales_profiles": getattr(config, "SALES_PROFILES", ["Admin", "Yohan", "Imasha"]),
+        "sales_profiles": sales_profiles,
+        "recycle_bin": recycle_bin,
+        "user_permissions": user_permissions,
         "cloud_sync": cloud_sync_info,
         "toast": toast_to_send,
         "toast_id": toast_id,

@@ -169,13 +169,19 @@ class MachineManager:
 
         return True, f"Machine {machine_id} updated successfully.", record
 
-    def delete_machine(self, machine_id: str, user_email: str = "admin@equipguard.io") -> Tuple[bool, str]:
-        """Deletes a machine record."""
+    def delete_machine(
+        self,
+        machine_id: str,
+        user_email: str = "admin@equipguard.io",
+        deleted_by: Optional[Dict[str, Any]] = None
+    ) -> Tuple[bool, str]:
+        """Archives and deletes a machine record."""
         existing = excel_db.get_machine_by_id(machine_id)
         if not existing:
             return False, f"Machine with ID {machine_id} not found."
 
-        success, msg = excel_db.delete_machine(machine_id)
+        actor = deleted_by or {"email": user_email}
+        success, msg = excel_db.delete_machine(machine_id, deleted_by=actor)
         if not success:
             return False, msg
 
@@ -183,10 +189,10 @@ class MachineManager:
             user_email=user_email,
             action="Machine Deleted",
             device_id=machine_id,
-            details=f"Deleted machine {machine_id} ({existing.get('Machine_Name')})."
+            details=f"Deleted machine {machine_id} ({existing.get('Machine_Name')}) and archived to Recycle Bin."
         )
 
-        return True, f"Machine {machine_id} deleted successfully."
+        return True, f"Machine {machine_id} deleted and archived to Audit Recycle Bin."
 
     def get_all_machines_enriched(
         self,
