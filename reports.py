@@ -1074,13 +1074,13 @@ class ReportService:
         total_revenue = sum(float(s.get("Total_Amount") or 0) for s in sales)
         sp_tag = f" • Sales Profile: {sales_person}" if sales_person and sales_person.lower() != "all" else " • Sales Profile: All"
 
-        ws.merge_cells("A1:J1")
+        ws.merge_cells("A1:K1")
         ws["A1"] = f"{config.COMPANY_NAME} — Sales & Invoices Report"
         ws["A1"].font = title_font
         ws["A1"].alignment = Alignment(horizontal="left", vertical="center")
         ws.row_dimensions[1].height = 34
 
-        ws.merge_cells("A2:J2")
+        ws.merge_cells("A2:K2")
         date_filter_str = f"Date Range: {start_date or 'Beginning'} to {end_date or 'Present'}" if (start_date or end_date) else "All Time Records"
         ws["A2"] = f"{date_filter_str}{sp_tag} • Invoices: {len(sales)} • Total Revenue: {config.DEFAULT_CURRENCY} {total_revenue:,.2f}"
         ws["A2"].font = meta_font
@@ -1095,6 +1095,7 @@ class ReportService:
             "Customer Name",
             "Contact",
             "Items Sold (Model / Serial / Price)",
+            "Warranty Coverage",
             "Unit Price (LKR)",
             "Total Amount (LKR)",
             "Notes"
@@ -1128,6 +1129,7 @@ class ReportService:
                 s.get("Customer_Name", ""),
                 s.get("Customer_Contact", "") or "—",
                 s.get("Items_Summary", ""),
+                s.get("Warranty_Summary", "") or "No Warranty",
                 u_price_cell,
                 float(s.get("Total_Amount") or 0.0),
                 s.get("Notes", "") or ""
@@ -1141,11 +1143,11 @@ class ReportService:
                 cell.font = Font(name="Calibri", size=10)
                 if idx % 2 == 0:
                     cell.fill = zebra_fill
-                if col_idx == 8:
+                if col_idx == 9:
                     if isinstance(u_price_cell, (int, float)):
                         cell.number_format = '#,##0.00'
                     cell.alignment = Alignment(horizontal="right", vertical="center")
-                elif col_idx == 9:
+                elif col_idx == 10:
                     cell.number_format = '#,##0.00'
                     cell.alignment = Alignment(horizontal="right", vertical="center")
                 elif col_idx in (1, 2, 3, 4):

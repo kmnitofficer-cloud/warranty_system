@@ -324,17 +324,42 @@ def test_sales_and_claim_integration():
                 "serial_number": "SN-MSE-9901",
                 "quantity": 1,
                 "price": 1500.00
+            },
+            {
+                "model_name": "Prolink 1200VA UPS",
+                "serial_number": "UPS-9981",
+                "warranty_months": 24,
+                "sub_warranties": [{"part": "Battery", "warranty_months": 12}],
+                "quantity": 1,
+                "price": 25000.00
             }
         ]
     }, user_email="yohan@equipguard.io")
     assert s_ok, f"Failed to create sales invoice: {s_msg}"
     assert s_rec["Sales_Person"] == "Yohan", f"Expected Sales_Person 'Yohan', got {s_rec.get('Sales_Person')}"
     assert "4,900.00" in s_rec["Items_Summary"] and "MOB03047" in s_rec["Items_Summary"]
+    assert "24mo" in s_rec.get("Warranty_Summary", "") and "Battery: 12mo" in s_rec.get("Warranty_Summary", "")
     assert "4,900.00" in str(s_rec["Unit_Price"])
     bill_no = s_rec["Bill_Number"]
     assert bill_no == "2086", f"Expected manual Bill Number 2086, got {bill_no}"
-    expected_total = (2 * 4900.00) + (1 * 1500.00)
+    expected_total = (2 * 4900.00) + (1 * 1500.00) + 25000.00
     assert float(s_rec["Total_Amount"]) == expected_total, f"Expected {expected_total}, got {s_rec['Total_Amount']}"
+
+    # Verify legacy free-text warranty extraction (e.g., previously saved Bill #2086: '2 Years UPS, 1 Year BATTERY')
+    inf_mo, inf_subs = sales_manager._infer_legacy_warranties("2 Years UPS, 1 Year BATTERY")
+    assert inf_mo == 24 and inf_subs == [{"part": "Battery", "warranty_months": 12}], f"Legacy inference mismatch: {(inf_mo, inf_subs)}"
+
+    # Verify month-based Green / Yellow / Red warranty calculations (including UPS 24mo vs Battery 12mo)
+    w_green = sales_manager.compute_warranty_status(today.isoformat(), 24, as_of_date=today)
+    assert w_green["color"] == "green" and w_green["status"] == "Active" and w_green["days_remaining"] >= 700
+    inv_14m_ago = (today - timedelta(days=430)).isoformat()
+    w_ups_active = sales_manager.compute_warranty_status(inv_14m_ago, 24, as_of_date=today)
+    w_bat_expired = sales_manager.compute_warranty_status(inv_14m_ago, 12, as_of_date=today)
+    assert w_ups_active["color"] == "green" and w_bat_expired["color"] == "red" and w_bat_expired["status"] == "Expired"
+    inv_11_5m_ago = (today - timedelta(days=350)).isoformat()
+    w_yellow = sales_manager.compute_warranty_status(inv_11_5m_ago, 12, as_of_date=today)
+    assert w_yellow["color"] == "yellow" and w_yellow["status"] == "Expiring Soon"
+    print("✓ Verified month-based warranty & sub-component calculations (UPS 24mo Green vs Battery 12mo Red + Expiring Soon Yellow).")
 
     # Create a second sale tracked to Imasha, rename its Bill_Number, and verify user-wise filtering
     s2_ok, s2_msg, s2_rec = sales_manager.add_sale({
@@ -507,7 +532,10 @@ def test_filtered_reports_export():
     assert len(sales) == 1 and sales[0]["Sales_Person"] == "Yohan"
     sales_excel = report_service.generate_sales_excel_report(sales, start_date=start_str, end_date=end_str, sales_person="Yohan")
     assert len(sales_excel) > 500
-    print(f"✓ Filtered Sales Excel report generated successfully for Yohan ({len(sales_excel)} bytes).")
+    s_wb = openpyxl.load_workbook(io.BytesIO(sales_excel))
+    s_headers = [c.value for c in s_wb.active[3]]
+    assert "Warranty Coverage" in s_headers, f"Expected 'Warranty Coverage' header in Sales Excel report: {s_headers}"
+    print(f"✓ Filtered Sales Excel report generated successfully for Yohan ({len(sales_excel)} bytes, includes 'Warranty Coverage').")
 
     sales_pdf = report_service.generate_sales_pdf_report(sales, start_date=start_str, end_date=end_str, sales_person="Yohan")
     assert len(sales_pdf) > 500

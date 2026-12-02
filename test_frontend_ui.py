@@ -162,25 +162,34 @@ try:
       }
     ];
 
+    const mockDaysAgoIso = (days) => {
+      const d = new Date();
+      d.setDate(d.getDate() - days);
+      return d.toISOString().substring(0, 10);
+    };
+
     const mockSales = [
       {
         Bill_Number: "2085",
         Sale_ID: "SAL-1001",
-        Invoice_Date: "2026-11-28",
+        Invoice_Date: mockDaysAgoIso(4),
         Invoice_Time: "12:44PM",
         Customer_Name: "KMN Aqua services (Pvt) Ltd",
         Customer_Contact: "070 6116116",
         Sales_Person: "Yohan",
-        Items_Summary: "1x Softlogic MAX 111 Button Phone (S/N: 352222794108518)",
+        Items_Summary: "1x Softlogic MAX 111 Button Phone (S/N: 352222794108518) [Warranty: 12mo]",
         Item_Count: 1,
         Total_Amount: 4900.00,
         Currency: "LKR",
         items: [
           {
             line_no: 1,
+            model_name: "Softlogic MAX 111 Button Phone",
             item_no: "MOB03047",
             description: "Softlogic MAX 111 Button Phone",
             serial_number: "352222794108518",
+            warranty_months: 12,
+            sub_warranties: [],
             quantity: 1,
             price: 4900.00,
             qty_uom: 1,
@@ -191,25 +200,41 @@ try:
       {
         Bill_Number: "2086",
         Sale_ID: "SAL-1002",
-        Invoice_Date: "2026-11-29",
+        Invoice_Date: mockDaysAgoIso(430),
         Invoice_Time: "03:15PM",
         Customer_Name: "Lanka Hardware",
         Customer_Contact: "071 2223334",
         Sales_Person: "Imasha",
-        Items_Summary: "1x Dell Precision 5680",
-        Item_Count: 1,
+        Items_Summary: "1x Prolink 1200VA UPS (S/N: UPS-9981) [Warranty: 24mo, Battery:12mo]; 1x Thermal Printer [Warranty: 15mo]",
+        Item_Count: 2,
         Total_Amount: 185000.00,
         Currency: "LKR",
         items: [
           {
             line_no: 1,
-            item_no: "MAC-1001",
-            description: "Dell Precision 5680",
-            serial_number: "SN-DELL-5680-WKS",
+            model_name: "Prolink 1200VA UPS",
+            item_no: "Prolink 1200VA UPS",
+            description: "Prolink 1200VA UPS",
+            serial_number: "UPS-9981",
+            warranty_months: 24,
+            sub_warranties: [{ part: "Battery", warranty_months: 12 }],
             quantity: 1,
-            price: 185000.00,
+            price: 150000.00,
             qty_uom: 1,
-            total: 185000.00
+            total: 150000.00
+          },
+          {
+            line_no: 2,
+            model_name: "Thermal Printer",
+            item_no: "Thermal Printer",
+            description: "Thermal Printer",
+            serial_number: "PRT-15M-01",
+            warranty_months: 15,
+            sub_warranties: [],
+            quantity: 1,
+            price: 35000.00,
+            qty_uom: 1,
+            total: 35000.00
           }
         ]
       }
@@ -232,13 +257,39 @@ try:
     driver.execute_script(mock_state_script)
     time.sleep(1)
 
-    # 1. Verify Dashboard View
-    driver.save_screenshot(str(SCREENSHOTS_DIR / "2_dashboard_view.png"))
+    # 1. Verify Dashboard View + Sold Product & Sub-Component Warranty Card/Bars
     total_claims_el = driver.find_element(By.ID, "metric-total-claims")
     overdue_claims_el = driver.find_element(By.ID, "metric-overdue-claims")
     assert total_claims_el.text == "4", f"Expected 4 total claims, got {total_claims_el.text}"
     assert overdue_claims_el.text == "1", f"Expected 1 overdue claim, got {overdue_claims_el.text}"
-    print(f"✓ Dashboard metrics verified: Total={total_claims_el.text}, Overdue={overdue_claims_el.text}")
+
+    active_w_el = driver.find_element(By.ID, "metric-active-warranties")
+    w_sum_el = driver.find_element(By.ID, "metric-warranties-summary")
+    assert int(active_w_el.text) >= 2, f"Expected >=2 active warranties on KPI card, got {active_w_el.text}"
+    assert "Active" in w_sum_el.text and "Expired" in w_sum_el.text
+    monitor_list = driver.find_element(By.ID, "sold-warranty-monitor-list")
+    assert monitor_list.is_displayed()
+    assert len(monitor_list.find_elements(By.CSS_SELECTOR, ".warranty-bar-green")) >= 1, "Expected Green Active warranty bar!"
+    assert len(monitor_list.find_elements(By.CSS_SELECTOR, ".warranty-bar-red")) >= 1, "Expected Red Expired warranty bar (UPS Battery 12m)!"
+    assert len(monitor_list.find_elements(By.CSS_SELECTOR, ".warranty-bar-yellow")) >= 1, "Expected Yellow Expiring <=30d warranty bar!"
+    assert "Battery" in monitor_list.text and "Prolink 1200VA UPS" in monitor_list.text
+    # Ensure Main Unit Coverage renders ABOVE nested Sub-Part inside its grouped card!
+    ups_card_text = monitor_list.find_element(By.XPATH, ".//div[contains(@class,'warranty-monitor-row') and contains(., 'Prolink 1200VA UPS')]").text
+    assert ups_card_text.index("Main Unit Coverage") < ups_card_text.index("Part Warranty: Battery"), (
+        f"Main Unit must stay above nested Sub-Part! Card text:\n{ups_card_text}"
+    )
+
+    # Test new Dashboard Warranty Coverage filters (Split / Sub-Part Coverage + Profile)
+    driver.execute_script("document.getElementById('dashboard-warranty-type').value = 'subparts'; renderDashboardWarrantyMonitor();")
+    time.sleep(0.2)
+    assert len(monitor_list.find_elements(By.CSS_SELECTOR, ".warranty-monitor-row")) == 1
+    driver.execute_script("document.getElementById('sold-warranty-monitor-card').scrollIntoView({block:'center'});")
+    time.sleep(0.25)
+    driver.save_screenshot(str(SCREENSHOTS_DIR / "11_dashboard_warranty_monitor.png"))
+    driver.execute_script("resetDashboardWarrantyFilters(); window.scrollTo(0, 0);")
+    time.sleep(0.2)
+    driver.save_screenshot(str(SCREENSHOTS_DIR / "2_dashboard_view.png"))
+    print(f"✓ Dashboard metrics & Grouped Sold Warranty Coverage card verified (Active={active_w_el.text}: {w_sum_el.text}).")
 
     # Check overdue action alert banner is visible
     banner = driver.find_element(By.ID, "action-alert-banner")
@@ -314,6 +365,10 @@ try:
     issue_textarea = driver.find_element(By.ID, "form-claim-issue")
     assert issue_textarea.tag_name.lower() == "textarea" and issue_textarea.is_displayed(), "Claim Issue box must be a visible textarea!"
     assert "Issue" in claim_modal_text, "Claim modal must display the 'Issue' label!"
+    mach_y = driver.find_element(By.ID, "form-claim-machine-name").location["y"]
+    issue_y = issue_textarea.location["y"]
+    date_y = driver.find_element(By.ID, "form-claim-date").location["y"]
+    assert mach_y < issue_y < date_y, f"Expected Issue textarea ({issue_y}) between Machine Name ({mach_y}) and Item in Date ({date_y})!"
     issue_textarea.send_keys("System freezes randomly during boot")
     assert issue_textarea.get_attribute("value") == "System freezes randomly during boot"
 
@@ -405,18 +460,29 @@ try:
     driver.execute_script("closeMachineModal()")
     time.sleep(0.3)
 
-    # 6. Switch to Sales & Billing Tab + User-Wise Filter + Invoice Preview
+    # 6. Switch to Sales & Billing Tab + Mini Warranty Bars + Warranty & User Filters + Invoice Preview
     driver.execute_script("switchTab('sales')")
     time.sleep(0.5)
-    sales_rows = driver.find_element(By.ID, "sales-table-body").find_elements(By.TAG_NAME, "tr")
+    sales_table_body = driver.find_element(By.ID, "sales-table-body")
+    driver.execute_script("document.getElementById('sales-table').scrollIntoView({block:'center'});")
+    time.sleep(0.2)
+    driver.save_screenshot(str(SCREENSHOTS_DIR / "12_sales_tab.png"))
+    sales_rows = sales_table_body.find_elements(By.TAG_NAME, "tr")
     assert len(sales_rows) == 2
     assert "2085" in sales_rows[0].text and "Yohan" in sales_rows[0].text
     assert "2086" in sales_rows[1].text and "Imasha" in sales_rows[1].text
+    assert len(sales_table_body.find_elements(By.CSS_SELECTOR, ".sale-mini-warranty-list .warranty-bar-track.mini")) >= 3, "Sales table must render mini warranty bars!"
 
     driver.execute_script("document.getElementById('sales-filter-user').value = 'Imasha'; renderSalesTable();")
     time.sleep(0.25)
     filtered_sales_rows = driver.find_element(By.ID, "sales-table-body").find_elements(By.TAG_NAME, "tr")
     assert len(filtered_sales_rows) == 1 and "2086" in filtered_sales_rows[0].text
+    driver.execute_script("resetSalesFilters();")
+
+    driver.execute_script("document.getElementById('sales-filter-warranty').value = 'subparts'; renderSalesTable();")
+    time.sleep(0.25)
+    subpart_sales_rows = driver.find_element(By.ID, "sales-table-body").find_elements(By.TAG_NAME, "tr")
+    assert len(subpart_sales_rows) == 1 and "2086" in subpart_sales_rows[0].text
     driver.execute_script("resetSalesFilters();")
 
     # Verify non-admin (Yohan) cannot see Delete buttons on Claims or Machines tables
@@ -429,16 +495,30 @@ try:
 
     driver.execute_script("openAddSaleModal()")
     time.sleep(0.35)
-    driver.save_screenshot(str(SCREENSHOTS_DIR / "10_sale_modal.png"))
     bill_no_input = driver.find_element(By.ID, "form-sale-bill-number")
     assert bill_no_input.is_enabled() and bill_no_input.get_attribute("readonly") is None, "Bill Number must be manually editable!"
     assert bill_no_input.get_attribute("value") == "", "Bill Number must NOT be auto-generated!"
-    sale_modal_text = driver.find_element(By.ID, "sale-modal").text
+    sale_modal_el = driver.find_element(By.ID, "sale-modal")
+    sale_modal_text = sale_modal_el.text
     assert "Select Registered Product".upper() not in sale_modal_text.upper()
     assert "Qty (UoM)".upper() not in sale_modal_text.upper()
+    assert "DESCRIPTION" not in sale_modal_text.upper(), "Redundant Description column must be removed!"
     assert "Model Name / No.".upper() in sale_modal_text.upper()
+    assert "Warranty (Mo)".upper() in sale_modal_text.upper()
     assert not driver.find_element(By.ID, "sale-person-group").is_displayed(), "Sales Profile dropdown must be hidden for non-admin!"
     assert driver.find_element(By.ID, "form-sale-person").get_attribute("value") == "Yohan"
+
+    # Test Month-based Warranty + Sub-Part Warranty row (+ Part button)
+    sale_modal_el.find_element(By.CSS_SELECTOR, ".sale-item-model").send_keys("Prolink 1200VA UPS")
+    sale_modal_el.find_element(By.CSS_SELECTOR, ".sale-item-warranty").send_keys("24")
+    sale_modal_el.find_element(By.XPATH, ".//button[contains(., '+ Part')]").click()
+    time.sleep(0.15)
+    part_name_inp = sale_modal_el.find_element(By.CSS_SELECTOR, ".sale-subpart-name")
+    part_months_inp = sale_modal_el.find_element(By.CSS_SELECTOR, ".sale-subpart-months")
+    assert part_name_inp.is_displayed() and part_months_inp.is_displayed()
+    part_name_inp.send_keys("Battery")
+    part_months_inp.send_keys("12")
+    driver.save_screenshot(str(SCREENSHOTS_DIR / "10_sale_modal.png"))
     driver.execute_script("closeSaleModal()")
 
     driver.execute_script("openInvoiceViewerModal('2085')")

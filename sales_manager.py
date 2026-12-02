@@ -6,6 +6,7 @@ unique Bill Number generation, and integration with Warranty Claims & Machines.
 
 import re
 import json
+import calendar
 import logging
 from datetime import datetime, date
 from typing import List, Dict, Any, Tuple, Optional
@@ -75,6 +76,175 @@ class SalesManager:
                     pass
         return f"SAL-{max_num + 1}"
 
+    @staticmethod
+    def _add_months(start_dt: date, months: int) -> date:
+        """Adds calendar months safely, clamping day to month length."""
+        total_months = (start_dt.month - 1) + int(months)
+        year = start_dt.year + total_months // 12
+        month = (total_months % 12) + 1
+        day = min(start_dt.day, calendar.monthrange(year, month)[1])
+        return date(year, month, day)
+
+    @staticmethod
+    def _parse_warranty_months(raw_val: Any) -> int:
+        if raw_val in (None, "", False):
+            return 0
+        try:
+            months = int(float(raw_val))
+            return max(0, months)
+        except (ValueError, TypeError):
+            return 0
+
+    _WARRANTY_SUBPART_KEYWORDS = (
+        "battery", "batt", "adapter", "charger", "cable", "screen", "display",
+        "panel", "keyboard", "ram", "memory", "ssd", "hdd", "fan", "motherboard", "board"
+    )
+
+    @classmethod
+    def _infer_legacy_warranties(cls, text: Any) -> Tuple[int, List[Dict[str, Any]]]:
+        """Parses warranty periods written inside legacy free-text descriptions (e.g. '2 Years UPS, 1 Year BATTERY')."""
+        raw = str(text or "").strip()
+        if not raw:
+            return 0, []
+
+        segments = [seg.strip() for seg in re.split(r"[,;/|]+", raw) if seg.strip()]
+        main_months = 0
+        subs: List[Dict[str, Any]] = []
+        pat = re.compile(r"\b(\d+)\s*(years?|yrs?|months?|mos?)\b", re.IGNORECASE)
+
+        for seg in segments:
+            m = pat.search(seg)
+            if not m:
+                continue
+            num = int(m.group(1))
+            unit = m.group(2).lower()
+            months = num * 12 if unit.startswith("y") else num
+            if months <= 0:
+                continue
+
+            remainder = pat.sub("", seg).strip(" -:\t").strip()
+            is_sub_kw = any(kw in remainder.lower() for kw in cls._WARRANTY_SUBPART_KEYWORDS)
+            if is_sub_kw or main_months > 0:
+                part_name = remainder.title() if remainder else f"Part {len(subs) + 1}"
+                subs.append({"part": part_name, "warranty_months": months})
+            else:
+                main_months = months
+
+        return main_months, subs
+
+    def _normalize_sub_warranties(self, raw_subs: Any) -> List[Dict[str, Any]]:
+        """Normalizes component-level sub-warranties (e.g., UPS Battery: 12 months)."""
+        if isinstance(raw_subs, str):
+            try:
+                raw_subs = json.loads(raw_subs)
+            except Exception:
+                raw_subs = []
+        if not isinstance(raw_subs, list):
+            return []
+
+        cleaned: List[Dict[str, Any]] = []
+        for sub in raw_subs:
+            if not isinstance(sub, dict):
+                continue
+            part = str(sub.get("part") or sub.get("Part") or sub.get("name") or "").strip()
+            months = self._parse_warranty_months(
+                sub.get("warranty_months") if "warranty_months" in sub else sub.get("months")
+            )
+            if part and months > 0:
+                cleaned.append({"part": part, "warranty_months": months})
+        return cleaned
+
+    def compute_warranty_status(
+        self,
+        invoice_date_val: Any,
+        warranty_months: Any,
+        as_of_date: Optional[date] = None
+    ) -> Dict[str, Any]:
+        """Computes Green/Yellow/Red warranty status and remaining/expired days from Invoice Date + Months."""
+        months = self._parse_warranty_months(warranty_months)
+        start_dt = parse_date(invoice_date_val)
+        today = as_of_date or date.today()
+
+        if months <= 0 or not start_dt:
+            return {
+                "has_warranty": False,
+                "warranty_months": months,
+                "start_date": start_dt.isoformat() if start_dt else "",
+                "end_date": "",
+                "status": "No Warranty",
+                "color": "none",
+                "days_total": 0,
+                "days_remaining": None,
+                "percent_remaining": 0,
+                "countdown_text": "No warranty"
+            }
+
+        end_dt = self._add_months(start_dt, months)
+        days_total = max(1, (end_dt - start_dt).days)
+        days_remaining = (end_dt - today).days
+
+        if days_remaining < 0:
+            days_ago = abs(days_remaining)
+            return {
+                "has_warranty": True,
+                "warranty_months": months,
+                "start_date": start_dt.isoformat(),
+                "end_date": end_dt.isoformat(),
+                "status": "Expired",
+                "color": "red",
+                "days_total": days_total,
+                "days_remaining": days_remaining,
+                "percent_remaining": 100,
+                "countdown_text": f"Expired {days_ago} day{'s' if days_ago != 1 else ''} ago"
+            }
+
+        pct = max(4, min(100, round((days_remaining / days_total) * 100)))
+        if days_remaining <= 30:
+            status = "Expiring Soon"
+            color = "yellow"
+        else:
+            status = "Active"
+            color = "green"
+
+        countdown_text = (
+            "Expires today!"
+            if days_remaining == 0
+            else f"{days_remaining} day{'s' if days_remaining != 1 else ''} left"
+        )
+        return {
+            "has_warranty": True,
+            "warranty_months": months,
+            "start_date": start_dt.isoformat(),
+            "end_date": end_dt.isoformat(),
+            "status": status,
+            "color": color,
+            "days_total": days_total,
+            "days_remaining": days_remaining,
+            "percent_remaining": pct,
+            "countdown_text": countdown_text
+        }
+
+    def _build_warranty_summary(self, items: List[Dict[str, Any]], invoice_date_val: Any) -> str:
+        """Formats human-readable unit + sub-component warranty summary for Excel."""
+        parts: List[str] = []
+        for it in items:
+            label = it.get("model_name") or it.get("description") or it.get("item_no") or "Item"
+            w_months = self._parse_warranty_months(it.get("warranty_months"))
+            subs = self._normalize_sub_warranties(it.get("sub_warranties"))
+            if w_months <= 0 and not subs:
+                continue
+
+            sub_bits = []
+            if w_months > 0:
+                info = self.compute_warranty_status(invoice_date_val, w_months)
+                sub_bits.append(f"{w_months}mo (Exp {info['end_date']})" if info["end_date"] else f"{w_months}mo")
+            for sub in subs:
+                s_info = self.compute_warranty_status(invoice_date_val, sub["warranty_months"])
+                exp_txt = f" Exp {s_info['end_date']}" if s_info["end_date"] else ""
+                sub_bits.append(f"{sub['part']}: {sub['warranty_months']}mo{exp_txt}")
+            parts.append(f"{label} -> " + " | ".join(sub_bits))
+        return "; ".join(parts) if parts else "No Warranty"
+
     def _normalize_items(self, raw_items: Any) -> Tuple[List[Dict[str, Any]], float, str, str]:
         """Validates and computes individual line totals and grand total for invoice items."""
         if isinstance(raw_items, str):
@@ -101,17 +271,36 @@ class SalesManager:
 
             mac_id = str(item.get("machine_id") or item.get("Machine_ID") or "").strip()
             serial = str(item.get("serial_number") or item.get("Serial_Number") or "").strip()
-            desc = str(item.get("description") or item.get("Description") or item.get("Machine_Name") or "").strip()
-            item_no = str(item.get("item_no") or item.get("Item_No") or mac_id or "").strip()
+            raw_model = str(item.get("model_name") or item.get("Model_Name") or item.get("item_no") or item.get("Item_No") or mac_id or "").strip()
+            raw_desc = str(item.get("description") or item.get("Description") or item.get("Machine_Name") or "").strip()
 
             linked_mac = mac_by_id.get(mac_id.upper()) or (mac_by_serial.get(serial.upper()) if serial else None)
             if linked_mac:
-                if not desc:
-                    desc = str(linked_mac.get("Machine_Name", "")).strip()
-                if not item_no:
-                    item_no = str(linked_mac.get("Model_Number") or linked_mac.get("Machine_ID") or "").strip()
+                if not raw_model:
+                    raw_model = str(linked_mac.get("Model_Number") or linked_mac.get("Machine_Name") or linked_mac.get("Machine_ID") or "").strip()
+                if not raw_desc:
+                    raw_desc = str(linked_mac.get("Machine_Name", "")).strip()
                 if not serial:
                     serial = str(linked_mac.get("Serial_Number") or "").strip()
+
+            # Unified product label for backwards compatibility with legacy Description-based invoices
+            if raw_model.startswith("ITM-") and raw_desc:
+                model_name = raw_desc
+            else:
+                model_name = raw_model or raw_desc
+            desc = raw_desc or model_name
+            item_no = raw_model or model_name
+
+            warranty_months = self._parse_warranty_months(
+                item.get("warranty_months") if "warranty_months" in item else item.get("Warranty_Months")
+            )
+            sub_warranties = self._normalize_sub_warranties(
+                item.get("sub_warranties") if "sub_warranties" in item else item.get("Sub_Warranties")
+            )
+            if warranty_months == 0 and not sub_warranties and raw_desc:
+                inf_main, inf_subs = self._infer_legacy_warranties(raw_desc)
+                warranty_months = inf_main
+                sub_warranties = inf_subs
 
             try:
                 qty = float(item.get("quantity") if item.get("quantity") is not None else 1)
@@ -145,8 +334,11 @@ class SalesManager:
                 "line_no": idx,
                 "machine_id": mac_id or (linked_mac.get("Machine_ID") if linked_mac else ""),
                 "item_no": item_no or f"ITM-{idx:03d}",
+                "model_name": model_name,
                 "description": desc,
                 "serial_number": serial,
+                "warranty_months": warranty_months,
+                "sub_warranties": sub_warranties,
                 "quantity": qty_display,
                 "price": round(price, 2),
                 "qty_uom": uom_display,
@@ -154,10 +346,14 @@ class SalesManager:
             }
             normalized.append(norm_item)
 
-            model_tag = f" [Model: {item_no}]" if item_no and not item_no.startswith("ITM-") else ""
+            extra_desc_tag = f" ({desc})" if (desc and model_name and desc.lower() != model_name.lower()) else ""
             sn_tag = f" (S/N: {serial})" if serial else ""
+            w_parts = ([f"{warranty_months}mo"] if warranty_months > 0 else []) + [
+                f"{sub['part']}:{sub['warranty_months']}mo" for sub in sub_warranties
+            ]
+            w_tag = f" [Warranty: {', '.join(w_parts)}]" if w_parts else ""
             price_tag = f" @ {config.DEFAULT_CURRENCY} {price:,.2f}"
-            summary_parts.append(f"{qty_display}x {desc}{model_tag}{sn_tag}{price_tag}")
+            summary_parts.append(f"{qty_display}x {model_name or desc}{extra_desc_tag}{sn_tag}{w_tag}{price_tag}")
 
         grand_total = round(grand_total, 2)
         items_summary = "; ".join(summary_parts)
@@ -193,8 +389,8 @@ class SalesManager:
             return False, "At least one product row must be added to the invoice."
 
         for idx, it in enumerate(items, start=1):
-            if not it.get("description"):
-                return False, f"Product row #{idx} is missing a description."
+            if not (it.get("model_name") or it.get("description")):
+                return False, f"Product row #{idx} is missing a Model Name / No."
             if float(it.get("quantity", 0)) <= 0:
                 return False, f"Product row #{idx} quantity must be greater than 0."
 
@@ -228,6 +424,7 @@ class SalesManager:
         items, grand_total, items_summary, items_json = self._normalize_items(raw_items)
         sales_person = self.resolve_sales_person(data.get("Sales_Person"), user_email)
         unit_price_val = self._compute_unit_price_field(items)
+        warranty_summary = self._build_warranty_summary(items, inv_date_parsed)
 
         record = {
             "Bill_Number": bill_number,
@@ -245,7 +442,8 @@ class SalesManager:
             "Currency": str(data.get("Currency") or config.DEFAULT_CURRENCY).strip(),
             "Notes": str(data.get("Notes", "")).strip(),
             "Created_At": now.isoformat(),
-            "Updated_At": now.isoformat()
+            "Updated_At": now.isoformat(),
+            "Warranty_Summary": warranty_summary
         }
 
         success, save_msg = excel_db.save_sale(record, is_edit=False)
@@ -286,6 +484,7 @@ class SalesManager:
         )
         unit_price_val = self._compute_unit_price_field(items)
         new_bill_no = str(data.get("Bill_Number") or current_bill).strip()
+        warranty_summary = self._build_warranty_summary(items, inv_date_parsed)
 
         record = {
             "Bill_Number": new_bill_no,
@@ -303,7 +502,8 @@ class SalesManager:
             "Currency": str(data.get("Currency") or existing.get("Currency") or config.DEFAULT_CURRENCY).strip(),
             "Notes": str(data.get("Notes", existing.get("Notes", "")) or "").strip(),
             "Created_At": existing.get("Created_At", now.isoformat()),
-            "Updated_At": now.isoformat()
+            "Updated_At": now.isoformat(),
+            "Warranty_Summary": warranty_summary
         }
 
         success, save_msg = excel_db.save_sale(record, is_edit=True, original_bill=current_bill)
@@ -381,6 +581,35 @@ class SalesManager:
                 total_amt = 0.0
 
             inv_date = str(s.get("Invoice_Date", "")).split("T")[0]
+            enriched_items = []
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                w_mo = self._parse_warranty_months(it.get("warranty_months") if "warranty_months" in it else it.get("Warranty_Months"))
+                subs_raw = self._normalize_sub_warranties(it.get("sub_warranties") if "sub_warranties" in it else it.get("Sub_Warranties"))
+                if w_mo == 0 and not subs_raw:
+                    inf_main, inf_subs = self._infer_legacy_warranties(it.get("description") or it.get("Notes") or "")
+                    w_mo = inf_main
+                    subs_raw = inf_subs
+                w_info = self.compute_warranty_status(inv_date, w_mo)
+                subs_enriched = []
+                for sub in subs_raw:
+                    s_info = self.compute_warranty_status(inv_date, sub["warranty_months"])
+                    subs_enriched.append({**sub, "warranty_info": s_info})
+
+                model_lbl = str(it.get("model_name") or ("" if str(it.get("item_no", "")).startswith("ITM-") else it.get("item_no", "")) or it.get("description") or "").strip()
+                desc_lbl = str(it.get("description") or model_lbl).strip()
+                enriched_items.append({
+                    **it,
+                    "model_name": model_lbl,
+                    "description": desc_lbl,
+                    "warranty_months": w_mo,
+                    "warranty_info": w_info,
+                    "sub_warranties": subs_enriched
+                })
+
+            w_summary = str(s.get("Warranty_Summary") or "").strip() or self._build_warranty_summary(enriched_items, inv_date)
+
             enriched.append({
                 **s,
                 "Bill_Number": str(s.get("Bill_Number", "")).strip(),
@@ -388,7 +617,8 @@ class SalesManager:
                 "Sales_Person": sp_name,
                 "Total_Amount": round(total_amt, 2),
                 "Currency": s.get("Currency") or config.DEFAULT_CURRENCY,
-                "items": items
+                "Warranty_Summary": w_summary,
+                "items": enriched_items
             })
 
         # Sort newest first (by Invoice_Date desc, then Bill_Number desc)

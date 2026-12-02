@@ -954,14 +954,26 @@ footer,
 
 .metrics-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 18px;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 16px;
   margin-bottom: 24px;
 }
 
-@media (max-width: 1400px) {
+.metrics-grid.sales-metrics-grid {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+@media (max-width: 1550px) {
   .metrics-grid {
     grid-template-columns: repeat(3, 1fr);
+  }
+  .metrics-grid.sales-metrics-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+@media (max-width: 1050px) {
+  .metrics-grid.sales-metrics-grid {
+    grid-template-columns: repeat(2, 1fr);
   }
 }
 @media (max-width: 900px) {
@@ -2739,4 +2751,137 @@ button.sync-status-pill:active {
 @keyframes syncGradientFlow {
   0% { background-position: 0% 50%; }
   100% { background-position: 200% 50%; }
+}
+
+/* =========================================================================
+   Sold Product Warranty Progress Bars & Sub-Component Coverage Styles
+   ========================================================================= */
+
+.warranty-monitor-row {
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-sm);
+  transition: var(--transition-fast);
+}
+
+.warranty-monitor-row:hover {
+  border-color: var(--primary);
+}
+
+.warranty-monitor-row.warranty-row-sub {
+  margin-left: 20px;
+  background: var(--bg-card-subtle);
+  border-left: 3px solid var(--primary);
+}
+
+.warranty-subparts-panel {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--bg-card-subtle);
+  border-left: 3px solid var(--primary);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.warranty-subpart-item {
+  font-size: 12px;
+}
+
+.warranty-monitor-filter.active {
+  background: var(--primary) !important;
+  color: #FFFFFF !important;
+  border-color: var(--primary) !important;
+}
+
+.warranty-bar-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-card-subtle);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+}
+
+.warranty-bar-track.mini {
+  height: 5px;
+}
+
+.sale-mini-warranty-list {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sale-mini-warranty-item {
+  font-size: 11px;
+}
+
+.warranty-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 350ms ease;
+}
+
+.warranty-bar-green {
+  background: linear-gradient(90deg, #10B981, #059669);
+}
+
+.warranty-bar-yellow {
+  background: linear-gradient(90deg, #F59E0B, #D97706);
+}
+
+.warranty-bar-red {
+  background: linear-gradient(90deg, #EF4444, #DC2626);
+}
+
+.warranty-pill-green {
+  background: rgba(16, 185, 129, 0.14);
+  color: #10B981;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.warranty-pill-yellow {
+  background: rgba(245, 158, 11, 0.16);
+  color: #D97706;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.warranty-pill-red {
+  background: rgba(239, 68, 68, 0.14);
+  color: #EF4444;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.sale-subwarranty-row td {
+  background: rgba(37, 99, 235, 0.04);
+  padding: 6px 10px !important;
+  border-bottom: 1px dashed var(--border-subtle);
+}
+
+.sale-subpart-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  margin: 2px 6px 2px 0;
 }
