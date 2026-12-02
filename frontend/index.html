@@ -870,13 +870,19 @@
             <!-- Serial Number Trace / Prior Claim History Preview Card -->
             <div id="claim-serial-lookup-preview" class="form-group full-width bill-lookup-box" style="display: none;"></div>
 
-            <!-- 7. Item in Date -->
+            <!-- 7. Issue -->
+            <div class="form-group full-width">
+              <label class="form-label" for="form-claim-issue">Issue</label>
+              <textarea id="form-claim-issue" class="form-control" rows="2" placeholder="Describe the reported product/hardware issue..."></textarea>
+            </div>
+
+            <!-- 8. Item in Date -->
             <div class="form-group">
               <label class="form-label" for="form-claim-date">Item in Date <span class="required">*</span></label>
               <input type="date" id="form-claim-date" class="form-control" required onchange="recalculateClaimDeadline()">
             </div>
 
-            <!-- 8. 14-Day SLA Deadline (Auto-Calculated Preview) -->
+            <!-- 9. 14-Day SLA Deadline (Auto-Calculated Preview) -->
             <div class="form-group">
               <label class="form-label" for="form-claim-deadline">14-Day SLA Deadline</label>
               <input type="text" id="form-claim-deadline" class="form-control" disabled placeholder="Calculated automatically (+14 days)">
@@ -952,12 +958,6 @@
                   <span id="claim-status-rule-hint" class="form-help" style="color: var(--primary);">Claim is marked Complete only when both Courier Complete and Customer Hand Over Complete are checked.</span>
                 </div>
               </div>
-            </div>
-
-            <!-- 10. Issue -->
-            <div class="form-group full-width">
-              <label class="form-label" for="form-claim-issue">Issue</label>
-              <textarea id="form-claim-issue" class="form-control" rows="2" placeholder="Describe the reported product/hardware issue..."></textarea>
             </div>
 
             <!-- 11. Additional Remarks -->

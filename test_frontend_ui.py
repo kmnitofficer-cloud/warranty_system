@@ -314,6 +314,10 @@ try:
     issue_textarea = driver.find_element(By.ID, "form-claim-issue")
     assert issue_textarea.tag_name.lower() == "textarea" and issue_textarea.is_displayed(), "Claim Issue box must be a visible textarea!"
     assert "Issue" in claim_modal_text, "Claim modal must display the 'Issue' label!"
+    mach_y = driver.find_element(By.ID, "form-claim-machine-name").location["y"]
+    issue_y = issue_textarea.location["y"]
+    date_y = driver.find_element(By.ID, "form-claim-date").location["y"]
+    assert mach_y < issue_y < date_y, f"Expected Issue textarea ({issue_y}) between Machine Name ({mach_y}) and Item in Date ({date_y})!"
     issue_textarea.send_keys("System freezes randomly during boot")
     assert issue_textarea.get_attribute("value") == "System freezes randomly during boot"
 
