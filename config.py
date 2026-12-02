@@ -273,7 +273,8 @@ SALES_COLUMNS = [
     "Currency",
     "Notes",
     "Created_At",
-    "Updated_At"
+    "Updated_At",
+    "Warranty_Summary"
 ]
 
 DEVICE_COLUMNS = [
