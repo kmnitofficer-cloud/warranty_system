@@ -95,6 +95,43 @@ class SalesManager:
         except (ValueError, TypeError):
             return 0
 
+    _WARRANTY_SUBPART_KEYWORDS = (
+        "battery", "batt", "adapter", "charger", "cable", "screen", "display",
+        "panel", "keyboard", "ram", "memory", "ssd", "hdd", "fan", "motherboard", "board"
+    )
+
+    @classmethod
+    def _infer_legacy_warranties(cls, text: Any) -> Tuple[int, List[Dict[str, Any]]]:
+        """Parses warranty periods written inside legacy free-text descriptions (e.g. '2 Years UPS, 1 Year BATTERY')."""
+        raw = str(text or "").strip()
+        if not raw:
+            return 0, []
+
+        segments = [seg.strip() for seg in re.split(r"[,;/|]+", raw) if seg.strip()]
+        main_months = 0
+        subs: List[Dict[str, Any]] = []
+        pat = re.compile(r"\b(\d+)\s*(years?|yrs?|months?|mos?)\b", re.IGNORECASE)
+
+        for seg in segments:
+            m = pat.search(seg)
+            if not m:
+                continue
+            num = int(m.group(1))
+            unit = m.group(2).lower()
+            months = num * 12 if unit.startswith("y") else num
+            if months <= 0:
+                continue
+
+            remainder = pat.sub("", seg).strip(" -:\t").strip()
+            is_sub_kw = any(kw in remainder.lower() for kw in cls._WARRANTY_SUBPART_KEYWORDS)
+            if is_sub_kw or main_months > 0:
+                part_name = remainder.title() if remainder else f"Part {len(subs) + 1}"
+                subs.append({"part": part_name, "warranty_months": months})
+            else:
+                main_months = months
+
+        return main_months, subs
+
     def _normalize_sub_warranties(self, raw_subs: Any) -> List[Dict[str, Any]]:
         """Normalizes component-level sub-warranties (e.g., UPS Battery: 12 months)."""
         if isinstance(raw_subs, str):
@@ -260,6 +297,10 @@ class SalesManager:
             sub_warranties = self._normalize_sub_warranties(
                 item.get("sub_warranties") if "sub_warranties" in item else item.get("Sub_Warranties")
             )
+            if warranty_months == 0 and not sub_warranties and raw_desc:
+                inf_main, inf_subs = self._infer_legacy_warranties(raw_desc)
+                warranty_months = inf_main
+                sub_warranties = inf_subs
 
             try:
                 qty = float(item.get("quantity") if item.get("quantity") is not None else 1)
@@ -545,8 +586,12 @@ class SalesManager:
                 if not isinstance(it, dict):
                     continue
                 w_mo = self._parse_warranty_months(it.get("warranty_months") if "warranty_months" in it else it.get("Warranty_Months"))
-                w_info = self.compute_warranty_status(inv_date, w_mo)
                 subs_raw = self._normalize_sub_warranties(it.get("sub_warranties") if "sub_warranties" in it else it.get("Sub_Warranties"))
+                if w_mo == 0 and not subs_raw:
+                    inf_main, inf_subs = self._infer_legacy_warranties(it.get("description") or it.get("Notes") or "")
+                    w_mo = inf_main
+                    subs_raw = inf_subs
+                w_info = self.compute_warranty_status(inv_date, w_mo)
                 subs_enriched = []
                 for sub in subs_raw:
                     s_info = self.compute_warranty_status(inv_date, sub["warranty_months"])

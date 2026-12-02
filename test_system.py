@@ -345,6 +345,10 @@ def test_sales_and_claim_integration():
     expected_total = (2 * 4900.00) + (1 * 1500.00) + 25000.00
     assert float(s_rec["Total_Amount"]) == expected_total, f"Expected {expected_total}, got {s_rec['Total_Amount']}"
 
+    # Verify legacy free-text warranty extraction (e.g., previously saved Bill #2086: '2 Years UPS, 1 Year BATTERY')
+    inf_mo, inf_subs = sales_manager._infer_legacy_warranties("2 Years UPS, 1 Year BATTERY")
+    assert inf_mo == 24 and inf_subs == [{"part": "Battery", "warranty_months": 12}], f"Legacy inference mismatch: {(inf_mo, inf_subs)}"
+
     # Verify month-based Green / Yellow / Red warranty calculations (including UPS 24mo vs Battery 12mo)
     w_green = sales_manager.compute_warranty_status(today.isoformat(), 24, as_of_date=today)
     assert w_green["color"] == "green" and w_green["status"] == "Active" and w_green["days_remaining"] >= 700

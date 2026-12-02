@@ -902,6 +902,48 @@ function computeSoldWarrantyStatus(invoiceDateIso, warrantyMonths) {
   };
 }
 
+function inferLegacyWarrantiesFromText(text) {
+  const raw = String(text || "").trim();
+  if (!raw) return { warranty_months: 0, sub_warranties: [] };
+
+  const subKeywords = ["battery", "batt", "adapter", "charger", "cable", "screen", "display", "panel", "keyboard", "ram", "memory", "ssd", "hdd", "fan", "motherboard", "board"];
+  const segments = raw.split(/[,;/|]+/).map(s => s.trim()).filter(Boolean);
+  let mainMonths = 0;
+  const subs = [];
+  const pat = /\b(\d+)\s*(years?|yrs?|months?|mos?)\b/i;
+
+  segments.forEach(seg => {
+    const m = seg.match(pat);
+    if (!m) return;
+    const num = parseInt(m[1], 10);
+    const unit = m[2].toLowerCase();
+    const months = unit.startsWith("y") ? num * 12 : num;
+    if (months <= 0) return;
+
+    const rem = seg.replace(pat, "").replace(/^[\s\-:]+|[\s\-:]+$/g, "").trim();
+    const isSubKw = subKeywords.some(kw => rem.toLowerCase().includes(kw));
+    if (isSubKw || mainMonths > 0) {
+      const partName = rem ? rem.charAt(0).toUpperCase() + rem.slice(1).toLowerCase() : `Part ${subs.length + 1}`;
+      subs.push({ part: partName, warranty_months: months });
+    } else {
+      mainMonths = months;
+    }
+  });
+
+  return { warranty_months: mainMonths, sub_warranties: subs };
+}
+
+function getEffectiveItemWarranty(item) {
+  let wMo = Math.max(0, parseInt((item && item.warranty_months) || 0, 10) || 0);
+  let subs = Array.isArray(item && item.sub_warranties) ? item.sub_warranties : [];
+  if (wMo === 0 && subs.length === 0 && item && item.description) {
+    const inferred = inferLegacyWarrantiesFromText(item.description);
+    wMo = inferred.warranty_months;
+    subs = inferred.sub_warranties;
+  }
+  return { warranty_months: wMo, sub_warranties: subs };
+}
+
 function collectSoldWarrantyEntries() {
   const entries = [];
   (state.sales || []).forEach(sale => {
@@ -910,7 +952,8 @@ function collectSoldWarrantyEntries() {
     items.forEach(it => {
       const modelLabel = getSaleItemModelLabel(it);
       const serial = String(it.serial_number || "").trim();
-      const mainMonths = Math.max(0, parseInt(it.warranty_months || 0, 10) || 0);
+      const eff = getEffectiveItemWarranty(it);
+      const mainMonths = eff.warranty_months;
       if (mainMonths > 0) {
         entries.push({
           isSub: false,
@@ -925,7 +968,7 @@ function collectSoldWarrantyEntries() {
           info: computeSoldWarrantyStatus(invDate, mainMonths)
         });
       }
-      const subs = Array.isArray(it.sub_warranties) ? it.sub_warranties : [];
+      const subs = eff.sub_warranties;
       subs.forEach(sub => {
         const part = String(sub.part || "").trim();
         const sMonths = Math.max(0, parseInt(sub.warranty_months || 0, 10) || 0);
@@ -2014,7 +2057,8 @@ function addSaleItemRow(existingItem = null) {
   const rowIdx = tbody.querySelectorAll("tr.sale-item-row").length + 1;
   const uid = `sale_row_${++saleItemRowSeq}`;
   const modelVal = existingItem ? getSaleItemModelLabel(existingItem) : "";
-  const warrantyVal = existingItem && existingItem.warranty_months > 0 ? existingItem.warranty_months : "";
+  const effWarranty = existingItem ? getEffectiveItemWarranty(existingItem) : { warranty_months: 0, sub_warranties: [] };
+  const warrantyVal = effWarranty.warranty_months > 0 ? effWarranty.warranty_months : "";
 
   const tr = document.createElement("tr");
   tr.className = "sale-item-row";
@@ -2053,7 +2097,7 @@ function addSaleItemRow(existingItem = null) {
   `;
   tbody.appendChild(subTr);
 
-  const subs = existingItem && Array.isArray(existingItem.sub_warranties) ? existingItem.sub_warranties : [];
+  const subs = effWarranty.sub_warranties;
   subs.forEach(s => addSaleSubWarrantyRow(uid, s.part || "", s.warranty_months || ""));
 
   recalculateSaleTotals();
@@ -2297,8 +2341,9 @@ function openInvoiceViewerModal(billNumber) {
     const displayModel = (legacyDesc && modelLabel && legacyDesc.toLowerCase() !== modelLabel.toLowerCase())
       ? `${modelLabel} (${legacyDesc})`
       : modelLabel;
-    const wMo = parseInt(it.warranty_months || 0, 10) || 0;
-    const subs = Array.isArray(it.sub_warranties) ? it.sub_warranties : [];
+    const effW = getEffectiveItemWarranty(it);
+    const wMo = effW.warranty_months;
+    const subs = effW.sub_warranties;
     const wTexts = [];
     if (wMo > 0) wTexts.push(`${wMo} mo`);
     subs.forEach(s => { if (s.part && s.warranty_months > 0) wTexts.push(`${s.part}: ${s.warranty_months} mo`); });
@@ -2848,8 +2893,9 @@ function lookupSerialForClaim(showFeedback = false) {
     let warrantyCoverageHtml = "";
     if (matchingSaleItem) {
       const invDate = String(matchingSale.Invoice_Date || "").split("T")[0];
-      const wMo = parseInt(matchingSaleItem.warranty_months || 0, 10) || 0;
-      const subs = Array.isArray(matchingSaleItem.sub_warranties) ? matchingSaleItem.sub_warranties : [];
+      const effW = getEffectiveItemWarranty(matchingSaleItem);
+      const wMo = effW.warranty_months;
+      const subs = effW.sub_warranties;
       const bars = [];
       if (wMo > 0) {
         const wInfo = computeSoldWarrantyStatus(invDate, wMo);
