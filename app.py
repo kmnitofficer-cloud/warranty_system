@@ -382,7 +382,7 @@ def handle_component_actions(event: dict):
         date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
         st.session_state["download_payload"] = {
             "data": b64_data,
-            "filename": f"EquipGuard_Warranty_Claims{date_tag}.xlsx",
+            "filename": f"KMN_IT_Guard_Warranty_Claims{date_tag}.xlsx",
             "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         }
         st.rerun()
@@ -413,7 +413,7 @@ def handle_component_actions(event: dict):
         date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
         st.session_state["download_payload"] = {
             "data": b64_data,
-            "filename": f"EquipGuard_Warranty_Claims_Audit{date_tag}.pdf",
+            "filename": f"KMN_IT_Guard_Warranty_Claims_Audit{date_tag}.pdf",
             "mime": "application/pdf"
         }
         st.rerun()
@@ -444,7 +444,7 @@ def handle_component_actions(event: dict):
         date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
         st.session_state["download_payload"] = {
             "data": b64_data,
-            "filename": f"EquipGuard_Machines_Licenses{date_tag}.xlsx",
+            "filename": f"KMN_IT_Guard_Machines_Licenses{date_tag}.xlsx",
             "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         }
         st.rerun()
@@ -475,7 +475,7 @@ def handle_component_actions(event: dict):
         date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
         st.session_state["download_payload"] = {
             "data": b64_data,
-            "filename": f"EquipGuard_Machines_Licenses_Audit{date_tag}.pdf",
+            "filename": f"KMN_IT_Guard_Machines_Licenses_Audit{date_tag}.pdf",
             "mime": "application/pdf"
         }
         st.rerun()

@@ -417,6 +417,7 @@ def test_machine_and_license_management():
     # 2. Register Machine with BOTH Windows and Office keys
     m1_ok, m1_msg, m1_rec = machine_manager.add_machine({
         "Machine_Name": "Dell Precision 5680 Workstation",
+        "Bill_Number": "2086",
         "Serial_Number": "SN-DELL-5680-WKS",
         "Customer_Location": "Engineering HQ / Lab 4",
         "Category": "Workstation",
@@ -430,6 +431,7 @@ def test_machine_and_license_management():
     assert m1_ok, f"Failed to register machine: {m1_msg}"
     m1_id = m1_rec["Machine_ID"]
     assert m1_id.startswith("MAC-")
+    assert m1_rec["Bill_Number"] == "2086", f"Expected manual Bill Number '2086', got {m1_rec.get('Bill_Number')}"
     assert m1_rec["Windows_Key"] == "W269N-WFGWX-YVC9B-4J6C9-T83GX"
     assert m1_rec["Office_Key"] == "XQNVK-8JYDB-WJ9W3-YJ8YR-WFG99"
     print(f"✓ Successfully registered machine {m1_id} with both Windows & Office keys.")
@@ -523,7 +525,10 @@ def test_filtered_reports_export():
     machines = machine_manager.get_all_machines_enriched(start_date=start_str, end_date=end_str)
     mac_excel = report_service.generate_machines_excel_report(machines, start_date=start_str, end_date=end_str)
     assert len(mac_excel) > 500
-    print(f"✓ Filtered Machines Excel report generated successfully ({len(mac_excel)} bytes).")
+    m_wb = openpyxl.load_workbook(io.BytesIO(mac_excel))
+    m_headers = [c.value for c in m_wb.active[3]]
+    assert "Bill Number" in m_headers, f"Expected 'Bill Number' header in Machines Excel report: {m_headers}"
+    print(f"✓ Filtered Machines Excel report generated successfully ({len(mac_excel)} bytes, includes 'Bill Number').")
 
     # 5. Machines PDF Export with Date Range
     mac_pdf = report_service.generate_machines_pdf_report(machines, start_date=start_str, end_date=end_str)

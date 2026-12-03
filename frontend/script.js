@@ -20,7 +20,7 @@ const state = {
   claimsAnalytics: {},
   cloudSync: { configured: false, email: null, status: "Local Storage" },
   activeTab: "dashboard",
-  
+
   claimsFilters: {
     status: "all",
     startDate: "",
@@ -218,7 +218,7 @@ function notifyFrameHeight() {
 }
 
 // Listen for incoming state updates from Streamlit Python backend
-window.addEventListener("message", function(event) {
+window.addEventListener("message", function (event) {
   if (!event.data) return;
   if (event.data.type === "streamlit:render") {
     state.isStreamlitConnected = true;
@@ -228,7 +228,7 @@ window.addEventListener("message", function(event) {
   }
 });
 
-window.addEventListener("load", function() {
+window.addEventListener("load", function () {
   window.parent.postMessage({
     isStreamlitMessage: true,
     type: "streamlit:componentReady",
@@ -238,7 +238,7 @@ window.addEventListener("load", function() {
   notifyFrameHeight();
 });
 
-document.addEventListener("DOMContentLoaded", function() {
+document.addEventListener("DOMContentLoaded", function () {
   initTheme();
   initSidebar();
   initEventListeners();
@@ -290,7 +290,7 @@ function applyServerState(serverState) {
   if (state.authenticated && state.user && state.user.token) {
     try {
       localStorage.setItem("equipguard_session_token", state.user.token);
-    } catch(e) {}
+    } catch (e) { }
   }
 
   // Handle server-side errors cleanly without wiping an active authenticated session
@@ -300,7 +300,7 @@ function applyServerState(serverState) {
     } else {
       try {
         localStorage.removeItem("equipguard_session_token");
-      } catch(e) {}
+      } catch (e) { }
       showLoginAlert(serverState.error);
       resetLoginButtonState();
     }
@@ -341,7 +341,7 @@ function applyServerState(serverState) {
         sendToStreamlit("login", { idToken: savedToken });
         return;
       }
-    } catch(e) {}
+    } catch (e) { }
   }
 
   // Render proper view based on authentication status
@@ -380,7 +380,7 @@ function initTheme() {
   let savedTheme = null;
   try {
     savedTheme = localStorage.getItem("equipguard_theme");
-  } catch(e) {}
+  } catch (e) { }
 
   if (!savedTheme) {
     const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -404,7 +404,7 @@ function setTheme(theme, rerenderCharts = true) {
 
   try {
     localStorage.setItem("equipguard_theme", theme);
-  } catch(e) {}
+  } catch (e) { }
 
   const iconSun = document.getElementById("theme-icon-sun");
   const iconMoon = document.getElementById("theme-icon-moon");
@@ -419,7 +419,7 @@ function setTheme(theme, rerenderCharts = true) {
   }
 
   if (rerenderCharts && state.authenticated) {
-    try { renderDashboardCharts(); } catch(e) {}
+    try { renderDashboardCharts(); } catch (e) { }
   }
 }
 
@@ -437,7 +437,7 @@ function initSidebar() {
   let saved = null;
   try {
     saved = localStorage.getItem("equipguard_sidebar_collapsed");
-  } catch(e) {}
+  } catch (e) { }
 
   if (saved === "true") {
     state.sidebarCollapsed = true;
@@ -454,7 +454,7 @@ function toggleSidebar() {
   }
   try {
     localStorage.setItem("equipguard_sidebar_collapsed", state.sidebarCollapsed ? "true" : "false");
-  } catch(e) {}
+  } catch (e) { }
   notifyFrameHeight();
 }
 
@@ -717,7 +717,7 @@ function submitModalForm(formId, handlerFn) {
     return;
   }
   if (typeof handlerFn === "function") {
-    handlerFn({ preventDefault: () => {} });
+    handlerFn({ preventDefault: () => { } });
   }
 }
 
@@ -788,7 +788,7 @@ function resetLoginButtonState() {
 function handleLogout() {
   try {
     localStorage.removeItem("equipguard_session_token");
-  } catch(e) {}
+  } catch (e) { }
   state.autoLoginAttempted = true;
   state.authenticated = false;
   state.user = null;
@@ -813,7 +813,7 @@ function updateUserInfoUI() {
 
   if (avatarEl) {
     const seed = encodeURIComponent(displayName);
-    avatarEl.src = `https://api.dicebear.com/7.x/initials/svg?seed=${seed}&backgroundColor=2563EB&textColor=FFFFFF&fontWeight=700`;
+    avatarEl.src = `https://api.dicebear.com/7.x/initials/svg?seed=${seed}&backgroundColor=F68900&textColor=FFFFFF&fontWeight=700`;
   }
 }
 
@@ -1378,7 +1378,7 @@ function renderDashboardCharts() {
         labels: ["Pending", "In Progress", "Complete", "Overdue (>14d)", "Other"],
         datasets: [{
           data: [pending, processing, completed, overdue, other],
-          backgroundColor: ["#3B82F6", "#8B5CF6", "#10B981", "#EF4444", "#64748B"],
+          backgroundColor: ["#F68900", "#5C656E", "#10B981", "#EF4444", "#47607D"],
           borderWidth: 2,
           borderColor: isDark ? "#111827" : "#FFFFFF"
         }]
@@ -1420,7 +1420,7 @@ function renderDashboardCharts() {
         datasets: [{
           label: "Registered Machines",
           data: data.length > 0 ? data : [0],
-          backgroundColor: "#4F46E5",
+          backgroundColor: "#F68900",
           borderRadius: 6
         }]
       },
@@ -1784,6 +1784,7 @@ function filterMachinesData(machinesInput, catFilter, licFilter, startDate, endD
   if (query) {
     machines = machines.filter(m =>
       (m.Machine_ID || "").toLowerCase().includes(query) ||
+      (m.Bill_Number || "").toLowerCase().includes(query) ||
       (m.Machine_Name || "").toLowerCase().includes(query) ||
       (m.Serial_Number || "").toLowerCase().includes(query) ||
       (m.Customer_Location || "").toLowerCase().includes(query) ||
@@ -1851,8 +1852,9 @@ function renderMachinesTable() {
 
     return `
       <tr>
-        <td style="font-weight: 700; color: var(--primary); font-family: monospace; font-size: 13px;">
-          ${escapeHtml(m.Machine_ID)}
+        <td>
+          <div style="font-weight: 700; color: var(--primary); font-family: monospace; font-size: 13px;">${escapeHtml(m.Machine_ID)}</div>
+          ${m.Bill_Number ? `<div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">Bill #${escapeHtml(m.Bill_Number)}</div>` : ''}
         </td>
         <td>
           <div style="font-weight: 600; color: var(--text-primary);">${escapeHtml(m.Machine_Name)}</div>
@@ -2647,16 +2649,9 @@ function openInvoiceViewerModal(billNumber) {
   if (body) {
     body.innerHTML = `
       <div class="ar-invoice-sheet">
-        <!-- Company Logo Top Right -->
+        <!-- KMN IT Logo Top Right -->
         <div class="ar-invoice-top">
-          <div style="display: flex; align-items: center; gap: 10px;">
-            <div style="text-align: right; line-height: 1.05;">
-              <div style="font-size: 28px; font-weight: 900; letter-spacing: 1px; color: #F59E0B; -webkit-text-stroke: 0.6px #B45309;">KMN IT</div>
-              <div style="font-size: 16px; font-weight: 800; letter-spacing: 0.5px; color: #4B5563;">SOLUTIONS</div>
-            </div>
-            <div style="background: #F59E0B; color: #FFFFFF; font-weight: 900; font-size: 11px; padding: 6px 4px; writing-mode: vertical-rl; text-orientation: upright; border-radius: 3px;">KMN</div>
-            <div style="background: #6B7280; color: #FFFFFF; width: 42px; height: 42px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 24px;">T</div>
-          </div>
+          <img src="kmn_it_logo.svg" alt="KMN IT Solutions" class="ar-invoice-logo-img">
         </div>
 
         <!-- Customer & Date/Time Header -->
@@ -3688,6 +3683,8 @@ function openAddMachineModal() {
 
   document.getElementById("form-machine-name").value = "";
   document.getElementById("form-machine-serial").value = "";
+  const billEl = document.getElementById("form-machine-bill-number");
+  if (billEl) billEl.value = "";
   document.getElementById("form-machine-windows-key").value = "";
   document.getElementById("form-machine-office-key").value = "";
 
@@ -3710,6 +3707,8 @@ function openEditMachineModal(machineId) {
 
   document.getElementById("form-machine-name").value = machine.Machine_Name || "";
   document.getElementById("form-machine-serial").value = machine.Serial_Number || "";
+  const billEl = document.getElementById("form-machine-bill-number");
+  if (billEl) billEl.value = machine.Bill_Number || "";
   document.getElementById("form-machine-windows-key").value = machine.Windows_Key || "";
   document.getElementById("form-machine-office-key").value = machine.Office_Key || "";
 
@@ -3731,6 +3730,7 @@ function handleMachineFormSubmit(e) {
   const machineId = document.getElementById("form-machine-id")?.value;
   const name = document.getElementById("form-machine-name")?.value.trim();
   const serial = document.getElementById("form-machine-serial")?.value.trim();
+  const billNo = document.getElementById("form-machine-bill-number")?.value.trim() || "";
   const winKey = document.getElementById("form-machine-windows-key")?.value.trim().toUpperCase();
   const offKey = document.getElementById("form-machine-office-key")?.value.trim().toUpperCase();
 
@@ -3741,6 +3741,7 @@ function handleMachineFormSubmit(e) {
 
   const payload = {
     Machine_Name: name,
+    Bill_Number: billNo,
     Serial_Number: serial,
     Windows_Key: winKey,
     Office_Key: offKey
@@ -3812,9 +3813,13 @@ function openMachineDetailsModal(machineId) {
           <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Hardware Serial Number</div>
           <div style="font-size: 15px; font-weight: 700; font-family: monospace;">${escapeHtml(machine.Serial_Number)}</div>
         </div>
-        <div style="grid-column: span 2;">
+        <div>
           <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Machine Name / Model</div>
           <div style="font-size: 15px; font-weight: 600; color: var(--text-primary);">${escapeHtml(machine.Machine_Name)}</div>
+        </div>
+        <div>
+          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Bill Number</div>
+          <div style="font-size: 15px; font-weight: 600; font-family: monospace; color: var(--text-primary);">${machine.Bill_Number ? `#${escapeHtml(machine.Bill_Number)}` : '—'}</div>
         </div>
       </div>
 
@@ -4007,7 +4012,7 @@ function downloadBase64File(base64Data, filename, mimeType) {
     link.click();
     document.body.removeChild(link);
     showToast(`Downloaded: ${filename}`, "info");
-  } catch(e) {
+  } catch (e) {
     console.error("Download failed:", e);
     showToast("Error processing file download.", "error");
   }
@@ -4040,8 +4045,8 @@ function renderPermissionsTable() {
     const roleBadge = isMaster
       ? `<span class="badge-processing">Master Admin</span>`
       : (u.Role_Level === "Admin"
-          ? `<span class="badge-pending">Admin</span>`
-          : `<span class="badge-completed">Staff</span>`);
+        ? `<span class="badge-pending">Admin</span>`
+        : `<span class="badge-completed">Staff</span>`);
     const statusBadge = u.Is_Active === false
       ? `<span class="badge-overdue">Disabled</span>`
       : `<span class="badge-completed">Active</span>`;
@@ -4061,8 +4066,8 @@ function renderPermissionsTable() {
         <td>${statusBadge}</td>
         <td style="text-align: right; white-space: nowrap;">
           ${isMaster
-            ? `<span style="font-size: 12px; color: var(--text-muted); font-weight: 600;">Full Control (Locked)</span>`
-            : `<button type="button" class="btn-secondary" style="padding: 4px 10px; font-size: 12px;" onclick="openUserPermissionModal('${escapeHtml(u.User_Email)}')">Edit Access</button>`}
+        ? `<span style="font-size: 12px; color: var(--text-muted); font-weight: 600;">Full Control (Locked)</span>`
+        : `<button type="button" class="btn-secondary" style="padding: 4px 10px; font-size: 12px;" onclick="openUserPermissionModal('${escapeHtml(u.User_Email)}')">Edit Access</button>`}
         </td>
       </tr>
     `;
