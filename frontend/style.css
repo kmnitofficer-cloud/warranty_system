@@ -11,27 +11,27 @@
   --bg-card-subtle: #F1F5F9;
   --bg-input: #FFFFFF;
   --border-subtle: #E5EAF3;
-  --border-focus: #3B82F6;
+  --border-focus: #F68900;
   --border-hover: #CBD5E1;
 
-  --sidebar-start: #0B1220;
-  --sidebar-end: #111B3A;
+  --sidebar-start: #1C2127;
+  --sidebar-end: #2B323B;
   --sidebar-border: rgba(255, 255, 255, 0.08);
-  --sidebar-text: #94A3B8;
-  --sidebar-text-hover: #E2E8F0;
-  --sidebar-item-active-bg: rgba(59, 130, 246, 0.12);
+  --sidebar-text: #A0AAB5;
+  --sidebar-text-hover: #F8FAFC;
+  --sidebar-item-active-bg: rgba(246, 137, 0, 0.14);
   --sidebar-item-active-text: #FFFFFF;
-  --sidebar-accent: #3B82F6;
+  --sidebar-accent: #F68900;
 
   --topbar-bg: rgba(246, 248, 252, 0.85);
   --topbar-border: #E5EAF3;
 
-  /* Accent Gradients & Primaries */
-  --primary: #2563EB;
-  --primary-hover: #1D4ED8;
-  --primary-gradient: linear-gradient(135deg, #2563EB 0%, #4F46E5 100%);
-  --primary-light: #EFF6FF;
-  --primary-glow: rgba(37, 99, 235, 0.25);
+  /* KMN IT Logo Theme — Brand Orange (#F68900) & Charcoal Slate (#5C656E) */
+  --primary: #F68900;
+  --primary-hover: #D97706;
+  --primary-gradient: linear-gradient(135deg, #F68900 0%, #D97706 100%);
+  --primary-light: #FFF7ED;
+  --primary-glow: rgba(246, 137, 0, 0.28);
 
   --success: #10B981;
   --success-bg: #ECFDF5;
@@ -106,7 +106,7 @@ body.dark-mode {
   --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.3), 0 6px 16px -4px rgba(0, 0, 0, 0.4);
   --shadow-card-hover: 0 4px 12px rgba(0, 0, 0, 0.4), 0 16px 32px -4px rgba(0, 0, 0, 0.5);
 
-  --primary-light: rgba(37, 99, 235, 0.15);
+  --primary-light: rgba(246, 137, 0, 0.16);
   --success-bg: rgba(16, 185, 129, 0.12);
   --success-border: rgba(16, 185, 129, 0.3);
   --success-text: #34D399;
@@ -223,7 +223,7 @@ footer,
   width: 256px;
   min-width: 256px;
   height: 100vh;
-  background: var(--sidebar-gradient, linear-gradient(180deg, #0B1220 0%, #111B3A 100%));
+  background: var(--sidebar-gradient, linear-gradient(180deg, #1C2127 0%, #2B323B 100%));
   border-right: 1px solid var(--sidebar-border);
   display: flex;
   flex-direction: column;
@@ -373,8 +373,8 @@ footer,
   bottom: 8px;
   width: 3.5px;
   border-radius: 0 4px 4px 0;
-  background: #3B82F6;
-  box-shadow: 0 0 10px #3B82F6;
+  background: #F68900;
+  box-shadow: 0 0 10px #F68900;
 }
 
 .nav-icon {
@@ -832,7 +832,7 @@ footer,
 
 .btn-primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.4);
+  box-shadow: 0 6px 18px rgba(246, 137, 0, 0.42);
 }
 
 .btn-primary:active {
@@ -2383,6 +2383,14 @@ html.dark-mode .badge-processing {
   margin-bottom: 14px;
 }
 
+.ar-invoice-logo-img {
+  height: 56px;
+  width: auto;
+  max-width: 260px;
+  object-fit: contain;
+  display: block;
+}
+
 .ar-invoice-meta-row {
   display: flex;
   justify-content: space-between;
@@ -2661,7 +2669,7 @@ button.sync-status-pill:active {
   left: 0;
   right: 0;
   height: 4px;
-  background: linear-gradient(90deg, #2563EB, #4F46E5, #06B6D4, #2563EB);
+  background: linear-gradient(90deg, #F68900, #FB8B00, #5C656E, #F68900);
   background-size: 200% 100%;
   animation: syncGradientFlow 2s linear infinite;
 }
@@ -2681,8 +2689,8 @@ button.sync-status-pill:active {
   inset: 0;
   border-radius: 50%;
   border: 3px solid transparent;
-  border-top-color: #2563EB;
-  border-right-color: #4F46E5;
+  border-top-color: #F68900;
+  border-right-color: #FF9E00;
   animation: syncSpin 1.15s cubic-bezier(0.55, 0.25, 0.45, 0.75) infinite;
 }
 
@@ -2691,8 +2699,8 @@ button.sync-status-pill:active {
   inset: 9px;
   border-radius: 50%;
   border: 2.5px solid transparent;
-  border-bottom-color: #06B6D4;
-  border-left-color: #8B5CF6;
+  border-bottom-color: #5C656E;
+  border-left-color: #47607D;
   animation: syncSpinReverse 0.9s linear infinite;
 }
 
@@ -2705,7 +2713,7 @@ button.sync-status-pill:active {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 8px 22px rgba(37, 99, 235, 0.35);
+  box-shadow: 0 8px 22px rgba(246, 137, 0, 0.35);
   animation: syncPulseGlow 1.8s ease-in-out infinite;
 }
 
@@ -2737,7 +2745,7 @@ button.sync-status-pill:active {
   width: 48%;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #2563EB, #06B6D4, #4F46E5);
+  background: linear-gradient(90deg, #F68900, #FF9E00, #5C656E);
   animation: syncBarSlide 1.35s ease-in-out infinite;
 }
 
@@ -2822,12 +2830,12 @@ button.sync-status-pill:active {
   0%,
   100% {
     transform: scale(1);
-    box-shadow: 0 8px 22px rgba(37, 99, 235, 0.35);
+    box-shadow: 0 8px 22px rgba(246, 137, 0, 0.35);
   }
 
   50% {
     transform: scale(1.06);
-    box-shadow: 0 12px 28px rgba(79, 70, 229, 0.48);
+    box-shadow: 0 12px 28px rgba(182, 101, 0, 0.48);
   }
 }
 

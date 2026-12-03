@@ -30,8 +30,9 @@ try:
 
     # Wait for DOM ready
     WebDriverWait(driver, 5).until(EC.presence_of_element_located((By.ID, "login-view")))
+    assert "KMN IT Guard" in driver.title and "KMN IT Guard" in driver.find_element(By.ID, "login-view").text
     driver.save_screenshot(str(SCREENSHOTS_DIR / "1_login_view.png"))
-    print("✓ Login view loaded.")
+    print("✓ Login view loaded with KMN IT Guard branding.")
 
     # Inject mock state with claims and machines
     mock_state_script = """
@@ -521,13 +522,15 @@ try:
 
     driver.execute_script("openInvoiceViewerModal('2085')")
     time.sleep(0.4)
+    logo_img = driver.find_element(By.CSS_SELECTOR, "#invoice-viewer-body img.ar-invoice-logo-img")
+    assert logo_img.is_displayed() and "kmn_it_logo.svg" in (logo_img.get_attribute("src") or "")
     driver.save_screenshot(str(SCREENSHOTS_DIR / "8_sales_invoice.png"))
     invoice_text = driver.find_element(By.ID, "invoice-viewer-body").text
     assert "A/R Invoice" in invoice_text and "2085" in invoice_text and "Yohan" in invoice_text
     assert "Terms and Conditions:" in invoice_text
     assert "Signature:" in invoice_text
     driver.execute_script("closeInvoiceViewerModal()")
-    print("✓ Sales tab, user-wise profile tracking (Yohan/Imasha), and A/R Invoice layout verified.")
+    print("✓ Sales tab, user-wise profile tracking (Yohan/Imasha), KMN IT SVG logo, and A/R Invoice layout verified.")
 
     # 7. Switch to Reports & Export Center Tab + Live Filtering (Claims & User-Wise Sales)
     driver.execute_script("switchTab('reports')")

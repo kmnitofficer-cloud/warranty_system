@@ -19,7 +19,7 @@ for directory in [CREDENTIALS_DIR, DATA_DIR, REPORTS_DIR, ASSETS_DIR]:
     directory.mkdir(parents=True, exist_ok=True)
 
 # Application Metadata
-APP_NAME = "EquipGuard Claim & License Manager"
+APP_NAME = "KMN IT Guard"
 APP_SUBTITLE = "Enterprise Warranty Claim Tracking & Software License Management System"
 APP_VERSION = "2.0.0"
 

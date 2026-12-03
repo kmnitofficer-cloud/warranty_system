@@ -813,7 +813,7 @@ function updateUserInfoUI() {
 
   if (avatarEl) {
     const seed = encodeURIComponent(displayName);
-    avatarEl.src = `https://api.dicebear.com/7.x/initials/svg?seed=${seed}&backgroundColor=2563EB&textColor=FFFFFF&fontWeight=700`;
+    avatarEl.src = `https://api.dicebear.com/7.x/initials/svg?seed=${seed}&backgroundColor=F68900&textColor=FFFFFF&fontWeight=700`;
   }
 }
 
@@ -1378,7 +1378,7 @@ function renderDashboardCharts() {
         labels: ["Pending", "In Progress", "Complete", "Overdue (>14d)", "Other"],
         datasets: [{
           data: [pending, processing, completed, overdue, other],
-          backgroundColor: ["#3B82F6", "#8B5CF6", "#10B981", "#EF4444", "#64748B"],
+          backgroundColor: ["#F68900", "#5C656E", "#10B981", "#EF4444", "#47607D"],
           borderWidth: 2,
           borderColor: isDark ? "#111827" : "#FFFFFF"
         }]
@@ -1420,7 +1420,7 @@ function renderDashboardCharts() {
         datasets: [{
           label: "Registered Machines",
           data: data.length > 0 ? data : [0],
-          backgroundColor: "#4F46E5",
+          backgroundColor: "#F68900",
           borderRadius: 6
         }]
       },
@@ -2647,16 +2647,9 @@ function openInvoiceViewerModal(billNumber) {
   if (body) {
     body.innerHTML = `
       <div class="ar-invoice-sheet">
-        <!-- Company Logo Top Right -->
+        <!-- KMN IT Logo Top Right -->
         <div class="ar-invoice-top">
-          <div style="display: flex; align-items: center; gap: 10px;">
-            <div style="text-align: right; line-height: 1.05;">
-              <div style="font-size: 28px; font-weight: 900; letter-spacing: 1px; color: #F59E0B; -webkit-text-stroke: 0.6px #B45309;">KMN IT</div>
-              <div style="font-size: 16px; font-weight: 800; letter-spacing: 0.5px; color: #4B5563;">SOLUTIONS</div>
-            </div>
-            <div style="background: #F59E0B; color: #FFFFFF; font-weight: 900; font-size: 11px; padding: 6px 4px; writing-mode: vertical-rl; text-orientation: upright; border-radius: 3px;">KMN</div>
-            <div style="background: #6B7280; color: #FFFFFF; width: 42px; height: 42px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 24px;">T</div>
-          </div>
+          <img src="kmn_it_logo.svg" alt="KMN IT Solutions" class="ar-invoice-logo-img">
         </div>
 
         <!-- Customer & Date/Time Header -->
