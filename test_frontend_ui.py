@@ -111,6 +111,7 @@ try:
     const mockMachines = [
       {
         Machine_ID: "MAC-1001",
+        Bill_Number: "2086",
         Machine_Name: "Dell Precision 5680 Workstation",
         Serial_Number: "SN-DELL-5680-WKS",
         Customer_Location: "Engineering HQ / Lab 4",
@@ -430,21 +431,25 @@ try:
     assert len(m_rows) == 4, f"Expected 4 machine rows, got {len(m_rows)}"
 
     mac1_row = m_rows[0]
-    assert "MAC-1001" in mac1_row.text
+    assert "MAC-1001" in mac1_row.text and "Bill #2086" in mac1_row.text
     assert "T83GX" in mac1_row.text
     assert "WFG99" in mac1_row.text
-    print("✓ Machines & software license keys table verified with masked key display and copy buttons.")
+    print("✓ Machines & software license keys table verified with Bill #, masked keys, and copy buttons.")
 
-    # 5. Test Machine Modal Opening
+    # 5. Test Machine Modal Opening & Manual Bill Number input
     driver.execute_script("openAddMachineModal()")
     time.sleep(0.5)
-    driver.save_screenshot(str(SCREENSHOTS_DIR / "6_machine_modal.png"))
     machine_modal = driver.find_element(By.ID, "machine-modal")
     assert machine_modal.is_displayed()
     assert driver.find_element(By.ID, "form-machine-name") is not None
     assert driver.find_element(By.ID, "form-machine-serial") is not None
+    bill_mac_input = driver.find_element(By.ID, "form-machine-bill-number")
+    assert bill_mac_input.is_enabled() and bill_mac_input.get_attribute("value") == ""
+    bill_mac_input.send_keys("2099")
+    assert bill_mac_input.get_attribute("value") == "2099"
     assert driver.find_element(By.ID, "form-machine-windows-key") is not None
     assert driver.find_element(By.ID, "form-machine-office-key") is not None
+    driver.save_screenshot(str(SCREENSHOTS_DIR / "6_machine_modal.png"))
     machine_modal_text = machine_modal.text
     for removed_label in (
         "Customer or Assigned Location",

@@ -87,6 +87,7 @@ class MachineManager:
         record = {
             "Machine_ID": machine_id,
             "Machine_Name": str(data.get("Machine_Name", "")).strip(),
+            "Bill_Number": str(data.get("Bill_Number", "") or "").strip(),
             "Category": str(data.get("Category", "Laptop")).strip() or "Laptop",
             "Brand": str(data.get("Brand", "")).strip(),
             "Model_Number": str(data.get("Model_Number", "")).strip(),
@@ -142,6 +143,7 @@ class MachineManager:
         record = {
             "Machine_ID": machine_id,
             "Machine_Name": str(data.get("Machine_Name", existing.get("Machine_Name", ""))).strip(),
+            "Bill_Number": str(data.get("Bill_Number", existing.get("Bill_Number", "")) or "").strip(),
             "Category": str(data.get("Category", existing.get("Category", "Laptop"))).strip() or "Laptop",
             "Brand": str(data.get("Brand", existing.get("Brand", ""))).strip(),
             "Model_Number": str(data.get("Model_Number", existing.get("Model_Number", ""))).strip(),

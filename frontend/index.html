@@ -27,7 +27,8 @@
   <div id="login-view" class="login-wrapper">
     <div class="login-card">
       <div class="login-header">
-        <img src="kmn_it_logo.svg" alt="KMN IT Solutions" style="height: 46px; width: auto; max-width: 240px; object-fit: contain; margin: 0 auto 12px auto; display: block;">
+        <img src="kmn_it_logo.svg" alt="KMN IT Solutions"
+          style="height: 46px; width: auto; max-width: 240px; object-fit: contain; margin: 0 auto 12px auto; display: block;">
         <h1 class="login-title">KMN IT Guard</h1>
         <p class="login-subtitle">Warranty Claims & Machine License Intelligence</p>
       </div>
@@ -1059,13 +1060,19 @@
                TAB 6: MASTER ADMIN — USER & PERMISSION MANAGEMENT
                ================================================================= -->
           <section id="tab-permissions" class="tab-content" style="display: none;">
-            <div class="page-header" style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px;">
+            <div class="page-header"
+              style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px;">
               <div>
                 <h2 class="page-title">User Access &amp; Permission Management</h2>
-                <p class="page-subtitle">Create Admin or Staff login accounts and configure granular CRUD permissions (Master Admin Exclusive).</p>
+                <p class="page-subtitle">Create Admin or Staff login accounts and configure granular CRUD permissions
+                  (Master Admin Exclusive).</p>
               </div>
-              <button type="button" id="btn-add-user-permission" class="btn-primary" onclick="openUserPermissionModal()">
-                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+              <button type="button" id="btn-add-user-permission" class="btn-primary"
+                onclick="openUserPermissionModal()">
+                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+                </svg>
                 <span>+ Add User / Admin</span>
               </button>
             </div>
@@ -1097,16 +1104,22 @@
           <section id="tab-recycle-bin" class="tab-content" style="display: none;">
             <div class="page-header">
               <h2 class="page-title">Audit Recycle Bin</h2>
-              <p class="page-subtitle">Permanent audit trail of every deleted Claim, Machine, and Sales Invoice showing full deleted data and who deleted it.</p>
+              <p class="page-subtitle">Permanent audit trail of every deleted Claim, Machine, and Sales Invoice showing
+                full deleted data and who deleted it.</p>
             </div>
 
-            <div style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-primary);">
+            <div
+              style="background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--text-primary);">
               <span style="font-size: 16px;">🔒</span>
-              <span><strong>Audit-Only Archive:</strong> Visible exclusively to Master Admin. Every deletion (including Admin and Master Admin deletions) is permanently archived before removal for audit verification — restore is disabled.</span>
+              <span><strong>Audit-Only Archive:</strong> Visible exclusively to Master Admin. Every deletion (including
+                Admin and Master Admin deletions) is permanently archived before removal for audit verification —
+                restore is disabled.</span>
             </div>
 
             <div class="filter-bar" style="flex-wrap: wrap; gap: 10px; margin-bottom: 20px;">
-              <input type="text" id="recycle-filter-search" class="form-control" style="min-width: 220px; flex: 1; max-width: 320px; padding: 6px 12px; font-size: 13px;" placeholder="Search Trash ID, Record ID, Summary, User..." oninput="renderRecycleBinTable()">
+              <input type="text" id="recycle-filter-search" class="form-control"
+                style="min-width: 220px; flex: 1; max-width: 320px; padding: 6px 12px; font-size: 13px;"
+                placeholder="Search Trash ID, Record ID, Summary, User..." oninput="renderRecycleBinTable()">
               <select id="recycle-filter-type" class="filter-select" onchange="renderRecycleBinTable()">
                 <option value="all">All Record Types</option>
                 <option value="Claim">Warranty Claims</option>
@@ -1116,9 +1129,11 @@
               <select id="recycle-filter-user" class="filter-select" onchange="renderRecycleBinTable()">
                 <option value="all">Deleted By: Everyone</option>
               </select>
-              <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 12.5px;" onclick="resetRecycleBinFilters()">Reset</button>
+              <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 12.5px;"
+                onclick="resetRecycleBinFilters()">Reset</button>
               <div style="margin-left: auto; font-size: 13px; color: var(--text-muted);">
-                Showing <span id="recycle-count-label" style="font-weight: 600; color: var(--text-primary);">0</span> audit records
+                Showing <span id="recycle-count-label" style="font-weight: 600; color: var(--text-primary);">0</span>
+                audit records
               </div>
             </div>
 
@@ -1408,10 +1423,17 @@
             </div>
 
             <!-- 3. Serial Number -->
-            <div class="form-group full-width">
+            <div class="form-group">
               <label class="form-label" for="form-machine-serial">Serial Number <span class="required">*</span></label>
               <input type="text" id="form-machine-serial" class="form-control" placeholder="e.g. 8G12XYZ" required>
               <span class="form-help">Hardware serial number. Uniqueness enforced.</span>
+            </div>
+
+            <!-- 4. Bill Number (Manual Entry) -->
+            <div class="form-group">
+              <label class="form-label" for="form-machine-bill-number">Bill Number</label>
+              <input type="text" id="form-machine-bill-number" class="form-control" placeholder="e.g. 2086">
+              <span class="form-help">Enter the associated Bill / Invoice Number manually.</span>
             </div>
 
             <!-- SOFTWARE LICENSES SECTION (FULL WIDTH) -->
@@ -1639,15 +1661,18 @@
           <div class="form-grid">
             <div class="form-group">
               <label class="form-label" for="form-perm-email">User Email <span class="required">*</span></label>
-              <input type="email" id="form-perm-email" class="form-control" placeholder="e.g. admin2@equipguard.io" required>
+              <input type="email" id="form-perm-email" class="form-control" placeholder="e.g. admin2@equipguard.io"
+                required>
             </div>
             <div class="form-group">
-              <label class="form-label" for="form-perm-name">Display Name / Profile <span class="required">*</span></label>
+              <label class="form-label" for="form-perm-name">Display Name / Profile <span
+                  class="required">*</span></label>
               <input type="text" id="form-perm-name" class="form-control" placeholder="e.g. Kasun (Admin 2)" required>
             </div>
             <div class="form-group" id="perm-password-group">
               <label class="form-label" for="form-perm-password">Login Password</label>
-              <input type="password" id="form-perm-password" class="form-control" placeholder="Leave blank if account already exists">
+              <input type="password" id="form-perm-password" class="form-control"
+                placeholder="Leave blank if account already exists">
               <span class="form-help">Min 6 characters to create a new Firebase Auth login automatically.</span>
             </div>
             <div class="form-group">
@@ -1660,7 +1685,8 @@
           </div>
 
           <div style="margin-top: 8px; margin-bottom: 14px;">
-            <label style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; cursor: pointer;">
+            <label
+              style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; cursor: pointer;">
               <input type="checkbox" id="form-perm-active" checked>
               <span>Active Account (allow sign-in and granted actions)</span>
             </label>
@@ -1712,7 +1738,8 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-secondary" onclick="closeUserPermissionModal()">Cancel</button>
-          <button type="button" id="btn-save-user-perm" class="btn-primary" onclick="submitModalForm('user-permission-form', handleUserPermissionSubmit)">Save Permissions</button>
+          <button type="button" id="btn-save-user-perm" class="btn-primary"
+            onclick="submitModalForm('user-permission-form', handleUserPermissionSubmit)">Save Permissions</button>
         </div>
       </form>
     </div>
@@ -1801,7 +1828,7 @@
   </div>
 
   <!-- Main JavaScript App Logic -->
-  <script src="script.js?v=5.1.0"></script>
+  <script src="script.js?v=5.2.0"></script>
 </body>
 
 </html>

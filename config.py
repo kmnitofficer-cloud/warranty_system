@@ -280,7 +280,8 @@ MACHINE_COLUMNS = [
     "Windows_Key",
     "Office_Key",
     "Created_At",
-    "Updated_At"
+    "Updated_At",
+    "Bill_Number"
 ]
 
 SALES_COLUMNS = [

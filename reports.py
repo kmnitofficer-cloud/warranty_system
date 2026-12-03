@@ -782,7 +782,7 @@ class ReportService:
         zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
 
         # Title Block
-        ws.merge_cells("A1:F1")
+        ws.merge_cells("A1:G1")
         title_cell = ws["A1"]
         title_cell.value = f"{config.APP_NAME} — Machine & Software License Keys Audit"
         title_cell.font = title_font
@@ -790,7 +790,7 @@ class ReportService:
         ws.row_dimensions[1].height = 34
 
         # Subtitle
-        ws.merge_cells("A2:F2")
+        ws.merge_cells("A2:G2")
         meta_cell = ws["A2"]
         date_filter_str = f"Date Range: {start_date or 'Beginning'} to {end_date or 'Present'}" if (start_date or end_date) else "All Time Records"
         meta_cell.value = f"{date_filter_str} • Generated: {datetime.now().strftime('%B %d, %Y %I:%M %p')} • Total Machines: {len(machines)}"
@@ -802,6 +802,7 @@ class ReportService:
 
         headers = [
             "Machine ID",
+            "Bill Number",
             "Machine Name / Model",
             "Serial Number",
             "Windows Product Key",
@@ -821,6 +822,7 @@ class ReportService:
         for idx, m in enumerate(machines, start=5):
             row_data = [
                 m.get("Machine_ID", ""),
+                m.get("Bill_Number", "") or "—",
                 m.get("Machine_Name", ""),
                 m.get("Serial_Number", ""),
                 m.get("Windows_Key", "") or "—",
@@ -836,7 +838,7 @@ class ReportService:
                 cell.font = Font(name="Calibri", size=10)
                 if idx % 2 == 0:
                     cell.fill = zebra_fill
-                if col_idx == 2:
+                if col_idx == 3:
                     cell.alignment = Alignment(horizontal="left", vertical="center")
                 else:
                     cell.alignment = Alignment(horizontal="center", vertical="center")
@@ -1013,6 +1015,7 @@ class ReportService:
 
         table_rows = [[
             Paragraph("Machine ID", table_header),
+            Paragraph("Bill #", table_header),
             Paragraph("Machine Name / Model", table_header),
             Paragraph("Serial Number", table_header),
             Paragraph("Windows Product Key", table_header),
@@ -1023,7 +1026,8 @@ class ReportService:
         for m in machines:
             row = [
                 Paragraph(f"<b>{m.get('Machine_ID', '')}</b>", table_cell),
-                Paragraph(str(m.get("Machine_Name", ""))[:36], table_cell),
+                Paragraph(str(m.get("Bill_Number") or "—")[:18], table_cell),
+                Paragraph(str(m.get("Machine_Name", ""))[:32], table_cell),
                 Paragraph(str(m.get("Serial_Number", ""))[:22], table_cell),
                 Paragraph(f"<code>{m.get('Windows_Key') or '—'}</code>", table_cell),
                 Paragraph(f"<code>{m.get('Office_Key') or '—'}</code>", table_cell),
@@ -1031,7 +1035,7 @@ class ReportService:
             ]
             table_rows.append(row)
 
-        col_widths = [75, 175, 110, 140, 140, 80]
+        col_widths = [65, 58, 152, 100, 135, 135, 75]
         t = Table(table_rows, colWidths=col_widths, repeatRows=1)
         t.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#1E293B")),
