@@ -125,6 +125,18 @@
             <span id="sidebar-overdue-badge" class="nav-badge badge-overdue-pill" style="display: none;">0</span>
           </div>
 
+          <!-- 2b. Repair Management (14-Day SLA) -->
+          <div class="nav-item" data-tab="repairs" title="Repair Management">
+            <span class="nav-icon">
+              <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z" />
+              </svg>
+            </span>
+            <span class="nav-label">Repair Management</span>
+            <span id="sidebar-repairs-overdue-badge" class="nav-badge badge-overdue-pill" style="display: none;">0</span>
+          </div>
+
           <!-- 3. Machines & Licenses -->
           <div class="nav-item" data-tab="machines" title="Machines & Licenses">
             <span class="nav-icon">
@@ -218,7 +230,7 @@
                   d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
               <input type="text" id="global-search-input" class="search-input"
-                placeholder="Search claims, bill #, serial #, machines, or sales...">
+                placeholder="Search claims, repairs, bill #, serial #, machines, or sales...">
               <kbd class="search-kbd">Ctrl K</kbd>
 
               <!-- Live Search Quick Results Dropdown -->
@@ -290,6 +302,14 @@
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
               </svg>
               <span>+ New Claim</span>
+            </button>
+
+            <!-- "+ New Repair" Button -->
+            <button type="button" id="btn-header-add-repair" class="btn-secondary" onclick="openAddRepairModal()">
+              <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+              </svg>
+              <span>+ New Repair</span>
             </button>
 
             <!-- "+ Machine" Button -->
@@ -719,6 +739,92 @@
           </section>
 
           <!-- =================================================================
+               TAB 2B: REPAIR MANAGEMENT (14-DAY SLA TRACKING)
+               ================================================================= -->
+          <section id="tab-repairs" class="tab-content" style="display: none;">
+            <div class="page-header"
+              style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px;">
+              <div>
+                <h2 class="page-title">Repair Management</h2>
+                <p class="page-subtitle">Track customer repair jobs within the 14-day SLA handling period, courier
+                  tracking, bill references, and completion handovers.</p>
+              </div>
+              <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                <button type="button" class="btn-primary" onclick="openAddRepairModal()">
+                  <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                  </svg>
+                  <span>+ New Repair Job</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Date Range & Search Filter Toolbar -->
+            <div class="filter-bar" style="flex-wrap: wrap; gap: 12px; margin-bottom: 20px;">
+              <!-- Search by Machine Serial #, Bill #, Job Number, Customer -->
+              <input type="text" id="repair-filter-search" class="form-control"
+                style="min-width: 250px; flex: 1; max-width: 340px; padding: 6px 12px; font-size: 13px;"
+                placeholder="Search Machine Serial #, Bill #, Job Number..." oninput="onRepairSearchInput()">
+
+              <!-- Date Range Filter -->
+              <div class="date-range-filter-box" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span style="font-size: 12.5px; font-weight: 600; color: var(--text-muted);">Item in Date:</span>
+                <input type="date" id="repair-filter-start-date" class="form-control"
+                  style="width: auto; padding: 6px 10px; font-size: 13px;" title="Start Date">
+                <span style="font-size: 12px; color: var(--text-muted);">to</span>
+                <input type="date" id="repair-filter-end-date" class="form-control"
+                  style="width: auto; padding: 6px 10px; font-size: 13px;" title="End Date">
+                <button type="button" class="btn-secondary" style="padding: 6px 12px; font-size: 12.5px;"
+                  onclick="applyRepairsDateFilter()">Filter</button>
+                <button type="button" class="btn-secondary" style="padding: 6px 10px; font-size: 12.5px;"
+                  onclick="resetRepairsDateFilter()">Reset</button>
+              </div>
+
+              <!-- Quick Status Buttons -->
+              <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                <button type="button" class="btn-secondary repair-quick-filter active"
+                  data-repair-status="all">All</button>
+                <button type="button" class="btn-secondary repair-quick-filter"
+                  data-repair-status="Pending">Pending</button>
+                <button type="button" class="btn-secondary repair-quick-filter" data-repair-status="In Progress">In
+                  Progress</button>
+                <button type="button" class="btn-secondary repair-quick-filter"
+                  data-repair-status="Complete">Complete</button>
+                <button type="button" class="btn-secondary repair-quick-filter" data-repair-status="overdue"
+                  style="border-color: rgba(239, 68, 68, 0.4); color: var(--danger);">⚠️ Overdue (&gt;14d)</button>
+                <button type="button" class="btn-secondary repair-quick-filter" data-repair-status="due_soon"
+                  style="border-color: rgba(245, 158, 11, 0.4); color: var(--warning);">⏱️ Due Soon (≤3d)</button>
+              </div>
+
+              <div style="margin-left: auto; font-size: 13px; color: var(--text-muted);">
+                Showing <span id="repairs-count-label" style="font-weight: 600; color: var(--text-primary);">0</span>
+                repairs
+              </div>
+            </div>
+
+            <!-- Repairs Table -->
+            <div class="table-responsive">
+              <table class="data-table" id="repairs-table">
+                <thead>
+                  <tr>
+                    <th>Job Number &amp; Bill #</th>
+                    <th>Customer Name &amp; Contact</th>
+                    <th>Machine &amp; Serial #</th>
+                    <th>Item in Date</th>
+                    <th>14-Day SLA</th>
+                    <th>Courier Details &amp; Handover</th>
+                    <th>Repair Status</th>
+                    <th style="text-align: right;">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="repairs-table-body">
+                  <!-- Populated dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <!-- =================================================================
                TAB 3: MACHINE & SOFTWARE LICENSE KEY MANAGEMENT
                ================================================================= -->
           <section id="tab-machines" class="tab-content" style="display: none;">
@@ -927,6 +1033,7 @@
                       class="required">*</span></label>
                   <select id="report-dataset-select" class="form-control" onchange="onReportDatasetChange()">
                     <option value="claims">Warranty Claims</option>
+                    <option value="repairs">Repair Management</option>
                     <option value="machines">Machines &amp; License Keys</option>
                     <option value="sales">Sales &amp; Billing Invoices</option>
                   </select>
@@ -1084,6 +1191,7 @@
                     <th>User / Profile</th>
                     <th>Role Level</th>
                     <th>Claims (V / A / E / D)</th>
+                    <th>Repairs (V / A / E / D)</th>
                     <th>Machines (V / A / E / D)</th>
                     <th>Sales (V / A / E / D)</th>
                     <th>Reports</th>
@@ -1123,6 +1231,7 @@
               <select id="recycle-filter-type" class="filter-select" onchange="renderRecycleBinTable()">
                 <option value="all">All Record Types</option>
                 <option value="Claim">Warranty Claims</option>
+                <option value="Repair">Repair Management</option>
                 <option value="Machine">Machines &amp; Keys</option>
                 <option value="Sale">Sales Invoices</option>
               </select>
@@ -1387,6 +1496,234 @@
       <div class="modal-footer">
         <button type="button" class="btn-secondary" onclick="closeClaimDetailsModal()">Close</button>
         <button type="button" id="btn-edit-from-claim-details" class="btn-primary">Edit Claim</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL 2B: REPAIR MANAGEMENT MODAL (Add / Edit Repair Job Form)
+       ========================================================================= -->
+  <div id="repair-modal" class="modal-backdrop">
+    <div class="modal-dialog" style="max-width: 780px;">
+      <div class="modal-header">
+        <h3 id="repair-modal-title" class="modal-title">Create Repair Job</h3>
+        <button type="button" class="modal-close-btn" onclick="closeRepairModal()">&times;</button>
+      </div>
+
+      <form id="repair-form" autocomplete="off" onsubmit="return false;">
+        <div class="modal-body">
+          <input type="hidden" id="form-repair-is-edit" value="false">
+          <input type="hidden" id="form-repair-orig-id" value="">
+          <input type="hidden" id="form-repair-ref-id" value="">
+
+          <div class="form-grid">
+            <!-- 1. Manual Job Number -->
+            <div class="form-group">
+              <label class="form-label" for="form-repair-id">Job Number <span class="required">*</span></label>
+              <input type="text" id="form-repair-id" class="form-control"
+                placeholder="Enter Job Number manually (e.g. JOB-2026-001)" required>
+              <span class="form-help">Enter your unique Job Number manually.</span>
+            </div>
+
+            <!-- 2. Original Sales Bill / Invoice Number -->
+            <div class="form-group">
+              <label class="form-label" for="form-repair-bill-number">Bill Number (Sales Invoice #)</label>
+              <div style="display: flex; gap: 6px;">
+                <input type="text" id="form-repair-bill-number" class="form-control" list="sales-bills-datalist"
+                  placeholder="e.g. 2085" oninput="lookupBillForRepair()" onchange="lookupBillForRepair()">
+                <button type="button" class="btn-secondary"
+                  style="padding: 6px 10px; white-space: nowrap; font-size: 12px;"
+                  onclick="lookupBillForRepair(true)">Trace Bill</button>
+              </div>
+              <span class="form-help">Enter Bill Number to trace the original sale &amp; auto-fill product
+                details.</span>
+            </div>
+
+            <!-- Original Bill Lookup Preview Card -->
+            <div id="repair-bill-lookup-preview" class="form-group full-width bill-lookup-box" style="display: none;">
+            </div>
+
+            <!-- 3. Customer Name -->
+            <div class="form-group">
+              <label class="form-label" for="form-repair-customer-name">Customer Name <span
+                  class="required">*</span></label>
+              <input type="text" id="form-repair-customer-name" class="form-control"
+                placeholder="e.g. KMN Aqua services (Pvt) Ltd" required>
+            </div>
+
+            <!-- 4. Customer Contact Details -->
+            <div class="form-group">
+              <label class="form-label" for="form-repair-customer-contact">Customer Contact Details <span
+                  class="required">*</span></label>
+              <input type="text" id="form-repair-customer-contact" class="form-control"
+                placeholder="e.g. +94 77 123 4567 or email" required>
+              <span class="form-help">Phone number or email address.</span>
+            </div>
+
+            <!-- 5. Machine Name / Model -->
+            <div class="form-group">
+              <label class="form-label" for="form-repair-machine-name">Machine Name / Model <span
+                  class="required">*</span></label>
+              <input type="text" id="form-repair-machine-name" class="form-control"
+                placeholder="e.g. Lenovo ThinkPad T14 Gen 4" required>
+            </div>
+
+            <!-- 6. Machine Serial Number -->
+            <div class="form-group">
+              <label class="form-label" for="form-repair-serial-number">Machine Serial Number <span
+                  class="required">*</span></label>
+              <div style="display: flex; gap: 6px;">
+                <input type="text" id="form-repair-serial-number" class="form-control" list="repair-serials-datalist"
+                  placeholder="e.g. PF-3XYZ99" required oninput="lookupSerialForRepair()"
+                  onchange="lookupSerialForRepair()">
+                <datalist id="repair-serials-datalist"></datalist>
+                <button type="button" id="btn-repair-trace-serial" class="btn-secondary"
+                  style="padding: 6px 10px; white-space: nowrap; font-size: 12px;"
+                  onclick="lookupSerialForRepair(true)">Trace Serial</button>
+              </div>
+              <span class="form-help">Enter Serial Number to trace previous repairs/claims, original sale &amp; machine
+                details.</span>
+            </div>
+
+            <!-- Serial Number Trace / Prior History Preview Card -->
+            <div id="repair-serial-lookup-preview" class="form-group full-width bill-lookup-box" style="display: none;">
+            </div>
+
+            <!-- 7. Issue -->
+            <div class="form-group full-width">
+              <label class="form-label" for="form-repair-issue">Issue</label>
+              <textarea id="form-repair-issue" class="form-control" rows="2"
+                placeholder="Describe the reported repair/hardware issue..."></textarea>
+            </div>
+
+            <!-- 8. Item in Date -->
+            <div class="form-group">
+              <label class="form-label" for="form-repair-date">Item in Date <span class="required">*</span></label>
+              <input type="date" id="form-repair-date" class="form-control" required
+                onchange="recalculateRepairDeadline()">
+            </div>
+
+            <!-- 9. 14-Day SLA Deadline -->
+            <div class="form-group">
+              <label class="form-label" for="form-repair-deadline">14-Day SLA Deadline</label>
+              <input type="text" id="form-repair-deadline" class="form-control" disabled
+                placeholder="Calculated automatically (+14 days)">
+              <span class="form-help" style="color: var(--primary);">Resolution expected within 14 calendar days.</span>
+            </div>
+
+            <!-- 10. COURIER DETAILS SECTION -->
+            <div class="form-group full-width form-section-box">
+              <h4 class="form-section-heading">
+                <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                  style="color: var(--primary);">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
+                </svg>
+                <span>Courier Details</span>
+              </h4>
+
+              <div class="form-grid" style="gap: 12px;">
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="form-repair-courier-tracking">Tracking ID</label>
+                  <input type="text" id="form-repair-courier-tracking" class="form-control"
+                    placeholder="e.g. DHL-78901234">
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="form-repair-courier-send-date">Send Date</label>
+                  <input type="date" id="form-repair-courier-send-date" class="form-control">
+                </div>
+              </div>
+            </div>
+
+            <!-- 11. REPAIR STATUS & COMPLETION TRACKING SECTION -->
+            <div class="form-group full-width form-section-box">
+              <h4 class="form-section-heading">
+                <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                  style="color: #10B981;">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span>Repair Status &amp; Completion Tracking</span>
+              </h4>
+
+              <div class="form-grid" style="gap: 12px;">
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="completion-toggle-card" for="form-repair-courier-complete">
+                    <input type="checkbox" id="form-repair-courier-complete" onchange="syncRepairCompletionStatus()">
+                    <div>
+                      <div style="font-size: 13px; font-weight: 700; color: var(--text-primary);">Courier Complete</div>
+                      <div style="font-size: 11.5px; color: var(--text-muted);">Courier delivery / return completed
+                      </div>
+                    </div>
+                  </label>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="completion-toggle-card" for="form-repair-handover-complete">
+                    <input type="checkbox" id="form-repair-handover-complete" onchange="syncRepairCompletionStatus()">
+                    <div>
+                      <div style="font-size: 13px; font-weight: 700; color: var(--text-primary);">Customer Hand Over
+                        Complete</div>
+                      <div style="font-size: 11.5px; color: var(--text-muted);">Product handed over to customer</div>
+                    </div>
+                  </label>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="form-repair-handover-date">Customer Hand Over Date</label>
+                  <input type="date" id="form-repair-handover-date" class="form-control">
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0;">
+                  <label class="form-label" for="form-repair-status">Repair Status <span class="required">*</span></label>
+                  <select id="form-repair-status" class="form-control" required onchange="onRepairStatusDropdownChange()">
+                    <option value="Pending">Pending</option>
+                    <option value="In Progress">In Progress</option>
+                    <option value="Complete" id="opt-repair-status-complete" disabled>Complete (Requires Courier + Hand
+                      Over)</option>
+                    <option value="Rejected">Rejected</option>
+                    <option value="Cancelled">Cancelled</option>
+                  </select>
+                  <span id="repair-status-rule-hint" class="form-help" style="color: var(--primary);">Repair is marked
+                    Complete only when both Courier Complete and Customer Hand Over Complete are checked.</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 12. Additional Remarks -->
+            <div class="form-group full-width">
+              <label class="form-label" for="form-repair-remarks">Additional Remarks</label>
+              <textarea id="form-repair-remarks" class="form-control" rows="2"
+                placeholder="Diagnostics results, parts replaced, technician notes..."></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" onclick="closeRepairModal()">Cancel</button>
+          <button type="button" id="btn-save-repair" class="btn-primary"
+            onclick="submitModalForm('repair-form', handleRepairFormSubmit)">Save Repair</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL 2C: REPAIR DETAILS VIEWER
+       ========================================================================= -->
+  <div id="repair-details-modal" class="modal-backdrop">
+    <div class="modal-dialog" style="max-width: 680px;">
+      <div class="modal-header">
+        <h3 class="modal-title">Repair Management Details</h3>
+        <button type="button" class="modal-close-btn" onclick="closeRepairDetailsModal()">&times;</button>
+      </div>
+      <div class="modal-body" id="repair-details-body">
+        <!-- Rendered dynamically -->
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" onclick="closeRepairDetailsModal()">Close</button>
+        <button type="button" id="btn-edit-from-repair-details" class="btn-primary">Edit Repair</button>
       </div>
     </div>
   </div>
@@ -1713,6 +2050,13 @@
                   <td><input type="checkbox" id="perm-claims-delete"></td>
                 </tr>
                 <tr>
+                  <td><strong>Repair Management</strong></td>
+                  <td><input type="checkbox" id="perm-repairs-view"></td>
+                  <td><input type="checkbox" id="perm-repairs-add"></td>
+                  <td><input type="checkbox" id="perm-repairs-edit"></td>
+                  <td><input type="checkbox" id="perm-repairs-delete"></td>
+                </tr>
+                <tr>
                   <td><strong>Machines &amp; Keys</strong></td>
                   <td><input type="checkbox" id="perm-machines-view"></td>
                   <td><input type="checkbox" id="perm-machines-add"></td>
@@ -1828,7 +2172,7 @@
   </div>
 
   <!-- Main JavaScript App Logic -->
-  <script src="script.js?v=5.2.0"></script>
+  <script src="script.js?v=5.3.0"></script>
 </body>
 
 </html>

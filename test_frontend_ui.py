@@ -242,6 +242,34 @@ try:
       }
     ];
 
+    const mockRepairs = [
+      {
+        Job_Number: "JOB-2026-001",
+        Internal_Ref_ID: "REP-1001",
+        Bill_Number: "2086",
+        Customer_Name: "Lanka Hardware",
+        Customer_Contact: "071 2223334",
+        Machine_Name: "Prolink 1200VA UPS",
+        Serial_Number: "UPS-9981",
+        Repair_Date: mockDaysAgoIso(16),
+        Deadline_Date: mockDaysAgoIso(2),
+        Courier_Tracking_ID: "PRN-8821",
+        Courier_Send_Date: mockDaysAgoIso(10),
+        courier_complete: true,
+        handover_complete: false,
+        Handover_Date: "",
+        Repair_Status: "In Progress",
+        Issue: "UPS inverter fault on mains switch-over",
+        Remarks: "Awaiting customer pickup",
+        days_remaining: -2,
+        days_overdue: 2,
+        is_overdue: true,
+        is_due_soon: false,
+        countdown_text: "Overdue by 2 days",
+        has_linked_sale: true
+      }
+    ];
+
     applyServerState({
       authenticated: true,
       user: {
@@ -251,6 +279,7 @@ try:
         role: "Sales Executive"
       },
       claims: mockClaims,
+      repairs: mockRepairs,
       machines: mockMachines,
       sales: mockSales,
       cloud_sync: { configured: true, status: "Google Drive Active" }
@@ -587,12 +616,14 @@ try:
           is_active: true,
           permissions: {
             claims: { view: true, add: true, edit: true, delete: true },
+            repairs: { view: true, add: true, edit: true, delete: true },
             machines: { view: true, add: true, edit: true, delete: true },
             sales: { view: true, add: true, edit: true, delete: true },
             reports: { view: true, export: true }
           }
         },
         claims: state.claims,
+        repairs: state.repairs,
         machines: state.machines,
         sales: state.sales,
         cloud_sync: state.cloudSync
@@ -619,6 +650,7 @@ try:
           is_active: true
         },
         claims: state.claims,
+        repairs: state.repairs,
         machines: state.machines,
         sales: state.sales,
         user_permissions: [
@@ -628,7 +660,7 @@ try:
             Role_Level: "Master Admin",
             Is_Active: true,
             is_master_admin: true,
-            permissions: { claims: {view:true,add:true,edit:true,delete:true}, machines: {view:true,add:true,edit:true,delete:true}, sales: {view:true,add:true,edit:true,delete:true}, reports: {view:true,export:true} }
+            permissions: { claims: {view:true,add:true,edit:true,delete:true}, repairs: {view:true,add:true,edit:true,delete:true}, machines: {view:true,add:true,edit:true,delete:true}, sales: {view:true,add:true,edit:true,delete:true}, reports: {view:true,export:true} }
           },
           {
             User_Email: "admin2@equipguard.io",
@@ -636,7 +668,7 @@ try:
             Role_Level: "Admin",
             Is_Active: true,
             is_master_admin: false,
-            permissions: { claims: {view:true,add:true,edit:true,delete:true}, machines: {view:true,add:true,edit:true,delete:true}, sales: {view:true,add:true,edit:true,delete:true}, reports: {view:true,export:true} }
+            permissions: { claims: {view:true,add:true,edit:true,delete:true}, repairs: {view:true,add:true,edit:true,delete:true}, machines: {view:true,add:true,edit:true,delete:true}, sales: {view:true,add:true,edit:true,delete:true}, reports: {view:true,export:true} }
           },
           {
             User_Email: "yohan@equipguard.io",
@@ -644,7 +676,7 @@ try:
             Role_Level: "Staff",
             Is_Active: true,
             is_master_admin: false,
-            permissions: { claims: {view:true,add:true,edit:true,delete:false}, machines: {view:true,add:true,edit:true,delete:false}, sales: {view:true,add:true,edit:true,delete:false}, reports: {view:true,export:true} }
+            permissions: { claims: {view:true,add:true,edit:true,delete:false}, repairs: {view:true,add:true,edit:true,delete:false}, machines: {view:true,add:true,edit:true,delete:false}, sales: {view:true,add:true,edit:true,delete:false}, reports: {view:true,export:true} }
           }
         ],
         recycle_bin: [
@@ -669,6 +701,17 @@ try:
             Deleted_By_Role: "Master Admin",
             Deleted_At: "2026-12-02T09:45:00",
             original_data: { Claim_ID: "CLM-1000", Customer_Name: "Master Admin Cleanup" }
+          },
+          {
+            Trash_ID: "BIN-1003",
+            Entity_Type: "Repair",
+            Record_ID: "JOB-OLD-9",
+            Summary: "Lanka Hardware — Prolink 1200VA UPS (S/N: UPS-9981)",
+            Deleted_By_Email: "admin2@equipguard.io",
+            Deleted_By_Name: "Kasun (Admin 2)",
+            Deleted_By_Role: "Admin",
+            Deleted_At: "2026-12-02T10:05:00",
+            original_data: { Job_Number: "JOB-OLD-9", Customer_Name: "Lanka Hardware" }
           }
         ],
         cloud_sync: state.cloudSync
@@ -688,6 +731,7 @@ try:
     time.sleep(0.25)
     assert driver.find_element(By.ID, "user-permission-modal").is_displayed()
     assert driver.find_element(By.ID, "perm-claims-delete").is_displayed()
+    assert driver.find_element(By.ID, "perm-repairs-delete").is_displayed()
     driver.execute_script("closeUserPermissionModal()")
 
     # Verify Master Admin Audit Recycle Bin Tab (No Restore / Audit-Only)
@@ -722,6 +766,44 @@ try:
     driver.execute_script("closeConfirmDeleteModal();")
     time.sleep(0.2)
     print("✓ Animated Cloud Sync Loading Card and Delete Confirmation Card verified.")
+
+    # Verify Repair Management Tab, Search, Modal, Serial Trace, and Reports Dataset
+    driver.execute_script("switchTab('repairs')")
+    time.sleep(0.4)
+    repairs_tab_el = driver.find_element(By.ID, "tab-repairs")
+    assert repairs_tab_el.is_displayed()
+    assert "Repair Management" in repairs_tab_el.text
+    assert "JOB NUMBER & BILL #" in repairs_tab_el.text.upper()
+    repairs_tbody_text = driver.find_element(By.ID, "repairs-table-body").text
+    assert "JOB-2026-001" in repairs_tbody_text and "UPS-9981" in repairs_tbody_text
+    assert "Export Excel" not in repairs_tab_el.text and "Export PDF" not in repairs_tab_el.text
+    driver.save_screenshot(str(SCREENSHOTS_DIR / "15_repairs_tab.png"))
+
+    rep_search = driver.find_element(By.ID, "repair-filter-search")
+    rep_search.send_keys("UPS-9981")
+    time.sleep(0.2)
+    assert "JOB-2026-001" in driver.find_element(By.ID, "repairs-table-body").text
+    driver.execute_script("resetRepairsDateFilter()")
+    time.sleep(0.2)
+
+    driver.execute_script("openAddRepairModal()")
+    time.sleep(0.3)
+    assert driver.find_element(By.ID, "repair-modal").is_displayed()
+    job_input = driver.find_element(By.ID, "form-repair-id")
+    assert job_input.get_attribute("value") == "" and job_input.is_enabled(), "Job Number must be manual and empty!"
+    driver.find_element(By.ID, "form-repair-serial-number").send_keys("UPS-9981")
+    driver.find_element(By.ID, "btn-repair-trace-serial").click()
+    time.sleep(0.25)
+    assert "JOB-2026-001" in driver.find_element(By.ID, "repair-serial-lookup-preview").text
+    assert driver.find_element(By.ID, "form-repair-issue").is_displayed()
+    driver.save_screenshot(str(SCREENSHOTS_DIR / "16_repair_modal.png"))
+    driver.execute_script("closeRepairModal()")
+
+    # Reports tab supports Repair Management dataset
+    driver.execute_script("switchTab('reports'); document.getElementById('report-dataset-select').value='repairs'; onReportDatasetChange();")
+    time.sleep(0.25)
+    assert "JOB-2026-001" in driver.find_element(By.ID, "report-preview-tbody").text
+    print("✓ Repair Management tab, manual Job Number modal, Serial Trace, and Reports integration verified.")
 
     print("\n========================================================")
     print("ALL SELENIUM BROWSER VERIFICATIONS PASSED SUCCESSFULLY!")

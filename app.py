@@ -31,6 +31,7 @@ from warranty_checker import warranty_checker
 from notification_manager import notification_manager
 from device_manager import device_manager
 from claim_manager import claim_manager
+from repair_manager import repair_manager
 from machine_manager import machine_manager
 from sales_manager import sales_manager
 from reports import report_service
@@ -281,6 +282,35 @@ def handle_component_actions(event: dict):
             st.session_state["error"] = msg
         st.rerun()
 
+    # 12b. Add Repair Job Action
+    elif action == "add_repair":
+        _deny_if_unauthorized("repairs", "add", "Repair Management")
+        success, msg, _ = repair_manager.add_repair(payload, user_email)
+        st.session_state["toast" if success else "error"] = msg
+        if success:
+            st.session_state["error"] = None
+        st.rerun()
+
+    # 12c. Update Repair Job Action
+    elif action == "update_repair":
+        _deny_if_unauthorized("repairs", "edit", "Repair Management")
+        job_number = payload.get("Job_Number")
+        success, msg, _ = repair_manager.update_repair(job_number, payload, user_email)
+        st.session_state["toast" if success else "error"] = msg
+        if success:
+            st.session_state["error"] = None
+        st.rerun()
+
+    # 12d. Delete Repair Job Action (Archives to Audit Recycle Bin)
+    elif action == "delete_repair":
+        _deny_if_unauthorized("repairs", "delete", "Repair Management")
+        job_number = payload.get("Job_Number")
+        success, msg = repair_manager.delete_repair(job_number, user_email, deleted_by=active_user)
+        st.session_state["toast" if success else "error"] = msg
+        if success:
+            st.session_state["error"] = None
+        st.rerun()
+
     # 13. Add Machine & Licenses Action
     elif action == "add_machine":
         _deny_if_unauthorized("machines", "add", "Machines & Licenses")
@@ -415,6 +445,43 @@ def handle_component_actions(event: dict):
             "data": b64_data,
             "filename": f"KMN_IT_Guard_Warranty_Claims_Audit{date_tag}.pdf",
             "mime": "application/pdf"
+        }
+        st.rerun()
+
+    # 20b. Export Repairs to Excel / PDF with Reports Filters
+    elif action in ("export_repairs_excel", "export_repairs_pdf"):
+        _deny_if_unauthorized("reports", "export", "Reports Export")
+        start_date = payload.get("start_date") or None
+        end_date = payload.get("end_date") or None
+        status_filter = payload.get("status") or None
+        search_q = (payload.get("search") or "").strip().lower()
+        repairs = repair_manager.get_all_repairs_enriched(start_date=start_date, end_date=end_date, status=status_filter)
+        if search_q:
+            repairs = [
+                r for r in repairs
+                if search_q in " ".join([
+                    str(r.get("Job_Number", "")),
+                    str(r.get("Bill_Number", "")),
+                    str(r.get("Customer_Name", "")),
+                    str(r.get("Machine_Name", "")),
+                    str(r.get("Serial_Number", "")),
+                    str(r.get("Courier_Tracking_ID", ""))
+                ]).lower()
+            ]
+        date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
+        if action == "export_repairs_excel":
+            file_bytes = report_service.generate_repairs_excel_report(repairs, start_date=start_date, end_date=end_date)
+            filename = f"KMN_IT_Guard_Repair_Management{date_tag}.xlsx"
+            mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        else:
+            summary = report_service.get_repairs_analytics_summary(start_date=start_date, end_date=end_date, repairs_list=repairs)
+            file_bytes = report_service.generate_repairs_pdf_report(repairs, summary, start_date=start_date, end_date=end_date)
+            filename = f"KMN_IT_Guard_Repair_Management_Audit{date_tag}.pdf"
+            mime = "application/pdf"
+        st.session_state["download_payload"] = {
+            "data": base64.b64encode(file_bytes).decode("utf-8"),
+            "filename": filename,
+            "mime": mime
         }
         st.rerun()
 
@@ -557,6 +624,7 @@ def main():
     # Prepare complete enriched state package for HTML frontend
     devices = device_manager.get_all_devices_enriched()
     claims = claim_manager.get_all_claims_enriched()
+    repairs = repair_manager.get_all_repairs_enriched()
     machines = machine_manager.get_all_machines_enriched()
     sales = sales_manager.get_all_sales_enriched()
     notifications = notification_manager.get_notifications()
@@ -565,6 +633,7 @@ def main():
     claims_analytics = report_service.get_claims_analytics_summary(
         claims_list=claims, machines_list=machines
     )
+    repairs_analytics = report_service.get_repairs_analytics_summary(repairs_list=repairs)
     drive_configured = drive_service.is_configured()
     cloud_file_id = excel_db._drive_file_id or drive_service._cached_file_id
     cloud_sync_info = {
@@ -606,12 +675,14 @@ def main():
         "user": current_user,
         "devices": devices,
         "claims": claims,
+        "repairs": repairs,
         "machines": machines,
         "sales": sales,
         "notifications": notifications,
         "activity_logs": activity_logs,
         "analytics": analytics,
         "claims_analytics": claims_analytics,
+        "repairs_analytics": repairs_analytics,
         "sales_profiles": sales_profiles,
         "recycle_bin": recycle_bin,
         "user_permissions": user_permissions,

@@ -120,9 +120,9 @@ class WarrantyChecker:
         - Completed claims are marked completed
         """
         target_today = as_of_date or date.today()
-        claim_date_val = claim_data.get("Claim_Date")
+        claim_date_val = claim_data.get("Claim_Date") or claim_data.get("Repair_Date")
         claim_date = parse_date(claim_date_val)
-        status = str(claim_data.get("Claim_Status", "Pending")).strip()
+        status = str(claim_data.get("Claim_Status") or claim_data.get("Repair_Status") or "Pending").strip()
         sla_days = config.CLAIM_SLA_DAYS
 
         if not claim_date:

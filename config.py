@@ -221,18 +221,21 @@ MASTER_ADMIN_EMAILS = ["admin@equipguard.io", "kmnitofficer@gmail.com"]
 DEFAULT_PERMISSION_PRESETS = {
     "Master Admin": {
         "claims": {"view": True, "add": True, "edit": True, "delete": True},
+        "repairs": {"view": True, "add": True, "edit": True, "delete": True},
         "machines": {"view": True, "add": True, "edit": True, "delete": True},
         "sales": {"view": True, "add": True, "edit": True, "delete": True},
         "reports": {"view": True, "export": True}
     },
     "Admin": {
         "claims": {"view": True, "add": True, "edit": True, "delete": True},
+        "repairs": {"view": True, "add": True, "edit": True, "delete": True},
         "machines": {"view": True, "add": True, "edit": True, "delete": True},
         "sales": {"view": True, "add": True, "edit": True, "delete": True},
         "reports": {"view": True, "export": True}
     },
     "Staff": {
         "claims": {"view": True, "add": True, "edit": True, "delete": False},
+        "repairs": {"view": True, "add": True, "edit": True, "delete": False},
         "machines": {"view": True, "add": True, "edit": True, "delete": False},
         "sales": {"view": True, "add": True, "edit": True, "delete": False},
         "reports": {"view": True, "export": True}
@@ -242,6 +245,7 @@ DEFAULT_PERMISSION_PRESETS = {
 # Excel Database Sheets
 SHEET_CLAIMS = "Claims"
 SHEET_MACHINES = "Machines"
+SHEET_REPAIRS = "Repairs"
 SHEET_SALES = "Sales"
 SHEET_DEVICES = "Devices"
 SHEET_NOTIFICATIONS = "Notifications"
@@ -266,6 +270,29 @@ CLAIM_COLUMNS = [
     "Handover_Complete",
     "Handover_Date",
     "Claim_Status",
+    "Completed_Date",
+    "Issue",
+    "Remarks",
+    "Created_At",
+    "Updated_At"
+]
+
+REPAIR_COLUMNS = [
+    "Job_Number",
+    "Internal_Ref_ID",
+    "Bill_Number",
+    "Customer_Name",
+    "Customer_Contact",
+    "Machine_Name",
+    "Serial_Number",
+    "Repair_Date",
+    "Deadline_Date",
+    "Courier_Tracking_ID",
+    "Courier_Send_Date",
+    "Courier_Complete",
+    "Handover_Complete",
+    "Handover_Date",
+    "Repair_Status",
     "Completed_Date",
     "Issue",
     "Remarks",
