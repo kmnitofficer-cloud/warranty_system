@@ -1384,6 +1384,17 @@ function renderDashboard() {
     wSumEl.innerHTML = `<span style="color:#10B981;font-weight:700;">${greenW} Active</span> • <span style="color:#D97706;font-weight:700;">${yellowW} ≤30d</span> • <span style="color:#EF4444;font-weight:700;">${redW} Expired</span>`;
   }
   renderDashboardWarrantyMonitor();
+
+  // 8. Render Today's & Total Sales Revenue cards on Dashboard
+  const dashRev = computeSalesRevenueSummary(state.sales || [], state.sales || []);
+  const dashTodayVal = document.getElementById("dashboard-metric-today-revenue");
+  const dashTodayMeta = document.getElementById("dashboard-metric-today-meta");
+  const dashTotalVal = document.getElementById("dashboard-metric-total-revenue");
+  const dashTotalMeta = document.getElementById("dashboard-metric-total-meta");
+  if (dashTodayVal) dashTodayVal.innerText = formatLkr(dashRev.todayRevenue);
+  if (dashTodayMeta) dashTodayMeta.innerText = `${dashRev.todayLocalIso} • ${dashRev.todayInvoiceCount} invoice${dashRev.todayInvoiceCount === 1 ? "" : "s"} today`;
+  if (dashTotalVal) dashTotalVal.innerText = formatLkr(dashRev.totalRevenue);
+  if (dashTotalMeta) dashTotalMeta.innerText = `Cumulative billed total (${dashRev.invoiceCount} invoice${dashRev.invoiceCount === 1 ? "" : "s"})`;
 }
 
 function dismissActionAlert() {
@@ -2193,6 +2204,9 @@ function applyPermissionsToUI() {
   if (tabMachineAdd) tabMachineAdd.style.display = hasPermission("machines", "add") ? "" : "none";
   if (tabSaleAdd) tabSaleAdd.style.display = hasPermission("sales", "add") ? "" : "none";
 
+  const dashRevRow = document.getElementById("dashboard-revenue-row");
+  if (dashRevRow) dashRevRow.style.display = hasPermission("sales", "view") ? "" : "none";
+
   const expExcel = document.getElementById("btn-report-export-excel");
   const expPdf = document.getElementById("btn-report-export-pdf");
   const allowExport = hasPermission("reports", "export");
@@ -2312,6 +2326,44 @@ function getLocalTodayIso(targetDate = new Date()) {
   return `${y}-${m}-${d}`;
 }
 
+function computeSalesRevenueSummary(kpiSource, allSales, userFilter = "all") {
+  let totalRevenue = 0;
+  let totalUnits = 0;
+  (kpiSource || []).forEach(s => {
+    totalRevenue += Number(s.Total_Amount) || 0;
+    const items = s.items || [];
+    if (items.length > 0) {
+      items.forEach(it => { totalUnits += Number(it.quantity) || 1; });
+    } else {
+      totalUnits += Number(s.Item_Count) || 0;
+    }
+  });
+
+  const todayLocalIso = getLocalTodayIso();
+  const todayProfileScope = userFilter !== "all"
+    ? (allSales || []).filter(s => String(s.Sales_Person || "Admin").trim().toLowerCase() === userFilter.toLowerCase())
+    : (allSales || []);
+  let todayRevenue = 0;
+  let todayInvoiceCount = 0;
+  todayProfileScope.forEach(s => {
+    const invDate = String(s.Invoice_Date || "").split("T")[0].trim();
+    if (invDate === todayLocalIso) {
+      todayRevenue += Number(s.Total_Amount) || 0;
+      todayInvoiceCount += 1;
+    }
+  });
+
+  return {
+    todayLocalIso,
+    todayRevenue,
+    todayInvoiceCount,
+    totalRevenue,
+    totalUnits,
+    invoiceCount: (kpiSource || []).length,
+    latestBill: (kpiSource || []).length > 0 ? `#${kpiSource[0].Bill_Number}` : "—"
+  };
+}
+
 function renderSalesTable() {
   const tbody = document.getElementById("sales-table-body");
   const countLabel = document.getElementById("sales-count-label");
@@ -2328,32 +2380,7 @@ function renderSalesTable() {
 
   // Update KPIs cleanly for active view (all or user-filtered)
   const kpiSource = userFilter !== "all" || warrantyFilter !== "all" || startD || endD || searchQ ? sales : allSales;
-  let totalRevenue = 0;
-  let totalUnits = 0;
-  kpiSource.forEach(s => {
-    totalRevenue += Number(s.Total_Amount) || 0;
-    const items = s.items || [];
-    if (items.length > 0) {
-      items.forEach(it => { totalUnits += Number(it.quantity) || 1; });
-    } else {
-      totalUnits += Number(s.Item_Count) || 0;
-    }
-  });
-
-  // Today's Invoice Revenue (auto-resets daily at local midnight)
-  const todayLocalIso = getLocalTodayIso();
-  const todayProfileScope = userFilter !== "all"
-    ? allSales.filter(s => String(s.Sales_Person || "Admin").trim().toLowerCase() === userFilter.toLowerCase())
-    : allSales;
-  let todayRevenue = 0;
-  let todayInvoiceCount = 0;
-  todayProfileScope.forEach(s => {
-    const invDate = String(s.Invoice_Date || "").split("T")[0].trim();
-    if (invDate === todayLocalIso) {
-      todayRevenue += Number(s.Total_Amount) || 0;
-      todayInvoiceCount += 1;
-    }
-  });
+  const revStats = computeSalesRevenueSummary(kpiSource, allSales, userFilter);
 
   const metricCount = document.getElementById("sales-metric-count");
   const metricTodayRev = document.getElementById("sales-metric-today-revenue");
@@ -2361,15 +2388,15 @@ function renderSalesTable() {
   const metricRev = document.getElementById("sales-metric-revenue");
   const metricItems = document.getElementById("sales-metric-items");
   const metricLatest = document.getElementById("sales-metric-latest-bill");
-  if (metricCount) metricCount.innerText = kpiSource.length;
-  if (metricTodayRev) metricTodayRev.innerText = formatLkr(todayRevenue);
+  if (metricCount) metricCount.innerText = revStats.invoiceCount;
+  if (metricTodayRev) metricTodayRev.innerText = formatLkr(revStats.todayRevenue);
   if (metricTodayMeta) {
     const scopeTag = userFilter !== "all" ? ` • ${userFilter}` : "";
-    metricTodayMeta.innerText = `${todayLocalIso} • ${todayInvoiceCount} invoice${todayInvoiceCount === 1 ? "" : "s"} today${scopeTag}`;
+    metricTodayMeta.innerText = `${revStats.todayLocalIso} • ${revStats.todayInvoiceCount} invoice${revStats.todayInvoiceCount === 1 ? "" : "s"} today${scopeTag}`;
   }
-  if (metricRev) metricRev.innerText = formatLkr(totalRevenue);
-  if (metricItems) metricItems.innerText = totalUnits;
-  if (metricLatest) metricLatest.innerText = kpiSource.length > 0 ? `#${kpiSource[0].Bill_Number}` : "—";
+  if (metricRev) metricRev.innerText = formatLkr(revStats.totalRevenue);
+  if (metricItems) metricItems.innerText = revStats.totalUnits;
+  if (metricLatest) metricLatest.innerText = revStats.latestBill;
 
   if (countLabel) countLabel.innerText = sales.length;
 

@@ -298,6 +298,8 @@ try:
     w_sum_el = driver.find_element(By.ID, "metric-warranties-summary")
     assert int(active_w_el.text) >= 2, f"Expected >=2 active warranties on KPI card, got {active_w_el.text}"
     assert "Active" in w_sum_el.text and "Expired" in w_sum_el.text
+    assert driver.find_element(By.ID, "dashboard-metric-today-revenue").text == "LKR 0.00"
+    assert driver.find_element(By.ID, "dashboard-metric-total-revenue").text == "LKR 189,900.00"
     monitor_list = driver.find_element(By.ID, "sold-warranty-monitor-list")
     assert monitor_list.is_displayed()
     assert len(monitor_list.find_elements(By.CSS_SELECTOR, ".warranty-bar-green")) >= 1, "Expected Green Active warranty bar!"
@@ -317,7 +319,7 @@ try:
     driver.execute_script("document.getElementById('sold-warranty-monitor-card').scrollIntoView({block:'center'});")
     time.sleep(0.25)
     driver.save_screenshot(str(SCREENSHOTS_DIR / "11_dashboard_warranty_monitor.png"))
-    driver.execute_script("resetDashboardWarrantyFilters(); window.scrollTo(0, 0);")
+    driver.execute_script("resetDashboardWarrantyFilters(); document.getElementById('dashboard-revenue-row').scrollIntoView({block:'center'}); window.scrollTo(0, 0);")
     time.sleep(0.2)
     driver.save_screenshot(str(SCREENSHOTS_DIR / "2_dashboard_view.png"))
     print(f"✓ Dashboard metrics & Grouped Sold Warranty Coverage card verified (Active={active_w_el.text}: {w_sum_el.text}).")
