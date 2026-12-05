@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 VALID_MODULES = {
     "claims": ("view", "add", "edit", "delete"),
+    "repairs": ("view", "add", "edit", "delete"),
     "machines": ("view", "add", "edit", "delete"),
     "sales": ("view", "add", "edit", "delete"),
     "reports": ("view", "export"),

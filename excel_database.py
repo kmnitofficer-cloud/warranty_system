@@ -158,6 +158,10 @@ class ExcelDatabase:
         ws_claims = wb.create_sheet(title=config.SHEET_CLAIMS)
         self._setup_sheet_headers(ws_claims, config.CLAIM_COLUMNS)
 
+        # 2. Repairs Sheet (Repair Management & 14-Day SLA)
+        ws_repairs = wb.create_sheet(title=config.SHEET_REPAIRS)
+        self._setup_sheet_headers(ws_repairs, config.REPAIR_COLUMNS)
+
         # 2. Machines Sheet (Hardware & Windows/Office Licenses)
         ws_machines = wb.create_sheet(title=config.SHEET_MACHINES)
         self._setup_sheet_headers(ws_machines, config.MACHINE_COLUMNS)
@@ -205,6 +209,7 @@ class ExcelDatabase:
         ])
 
         self._auto_fit_columns(ws_claims)
+        self._auto_fit_columns(ws_repairs)
         self._auto_fit_columns(ws_machines)
         self._auto_fit_columns(ws_sales)
         self._auto_fit_columns(ws_activity)
@@ -300,6 +305,7 @@ class ExcelDatabase:
             changed = False
             sheets_map = {
                 config.SHEET_CLAIMS: config.CLAIM_COLUMNS,
+                config.SHEET_REPAIRS: config.REPAIR_COLUMNS,
                 config.SHEET_MACHINES: config.MACHINE_COLUMNS,
                 config.SHEET_SALES: config.SALES_COLUMNS,
                 config.SHEET_ACTIVITY_LOG: config.ACTIVITY_LOG_COLUMNS,
@@ -481,19 +487,25 @@ class ExcelDatabase:
             t.join(timeout=timeout)
 
     # =========================================================================
-    # Warranty Claims CRUD Operations (14-Day Handling SLA)
+    # Shared Service Ticket CRUD Helpers (Warranty Claims & Repair Management)
     # =========================================================================
 
-    def get_claims(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> List[Dict[str, Any]]:
-        """Reads all warranty claims from the Claims sheet, optionally filtered by claim date range."""
+    def _get_ticket_records(
+        self,
+        sheet_name: str,
+        date_field: str,
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """Reads all records from a Claims or Repairs sheet, optionally filtered by date range."""
         self.init_database()
         if not self.is_connected():
             return []
 
         with db_lock:
-            claims = []
+            records = []
             try:
-                rows = self._get_sheet_rows(config.SHEET_CLAIMS)
+                rows = self._get_sheet_rows(sheet_name)
                 if len(rows) <= 1:
                     return []
 
@@ -508,44 +520,47 @@ class ExcelDatabase:
                             val = val.isoformat()
                         item[h] = val
 
-                    # Date Range Filter (Claim_Date)
                     if start_date or end_date:
-                        c_date = str(item.get("Claim_Date", "")).split("T")[0]
-                        if start_date and c_date < str(start_date).split("T")[0]:
+                        r_date = str(item.get(date_field, "")).split("T")[0]
+                        if start_date and r_date < str(start_date).split("T")[0]:
                             continue
-                        if end_date and c_date > str(end_date).split("T")[0]:
+                        if end_date and r_date > str(end_date).split("T")[0]:
                             continue
 
-                    claims.append(item)
+                    records.append(item)
             except Exception as e:
-                logger.error(f"Error reading claims from cloud: {e}")
-            return claims
+                logger.error(f"Error reading {sheet_name} from cloud: {e}")
+            return records
 
-    def get_claim_by_id(self, claim_id: str) -> Optional[Dict[str, Any]]:
-        """Finds a claim by unique Claim_ID."""
-        claims = self.get_claims()
-        target = str(claim_id).strip().upper()
-        for c in claims:
-            if str(c.get("Claim_ID", "")).strip().upper() == target:
-                return c
-        return None
-
-    def get_claim_by_ref_id(self, ref_id: str) -> Optional[Dict[str, Any]]:
-        """Finds a claim by its background Internal_Ref_ID."""
-        if not ref_id:
+    def _get_ticket_by_field(
+        self,
+        sheet_name: str,
+        date_field: str,
+        field_name: str,
+        target_val: str
+    ) -> Optional[Dict[str, Any]]:
+        """Finds a ticket record by case-insensitive equality on field_name."""
+        if not target_val:
             return None
-        claims = self.get_claims()
-        target = str(ref_id).strip().upper()
-        for c in claims:
-            if str(c.get("Internal_Ref_ID", "")).strip().upper() == target:
-                return c
+        target = str(target_val).strip().upper()
+        for rec in self._get_ticket_records(sheet_name, date_field):
+            if str(rec.get(field_name, "")).strip().upper() == target:
+                return rec
         return None
 
-    def save_claim(self, claim_data: Dict[str, Any], is_edit: bool = False) -> Tuple[bool, str]:
-        """Inserts or updates a claim record in Google Drive (matches Internal_Ref_ID first, then Claim_ID)."""
+    def _save_ticket_record(
+        self,
+        sheet_name: str,
+        default_columns: List[str],
+        id_field: str,
+        entity_label: str,
+        record_data: Dict[str, Any],
+        is_edit: bool = False
+    ) -> Tuple[bool, str]:
+        """Inserts or updates a Claim/Repair row in Google Drive (matches Internal_Ref_ID first, then primary ID)."""
         self.init_database()
         if not self.is_connected():
-            return False, "Google Drive is disconnected. Connect Google Drive service account to save claims."
+            return False, f"Google Drive is disconnected. Connect Google Drive service account to save {entity_label.lower()}s."
 
         with db_lock:
             try:
@@ -553,35 +568,33 @@ class ExcelDatabase:
                 if not wb:
                     return False, "Could not open Google Drive database workbook."
 
-                if config.SHEET_CLAIMS not in wb.sheetnames:
-                    ws = wb.create_sheet(title=config.SHEET_CLAIMS)
-                    self._setup_sheet_headers(ws, config.CLAIM_COLUMNS)
+                if sheet_name not in wb.sheetnames:
+                    ws = wb.create_sheet(title=sheet_name)
+                    self._setup_sheet_headers(ws, default_columns)
                 else:
-                    ws = wb[config.SHEET_CLAIMS]
+                    ws = wb[sheet_name]
 
                 headers = [str(cell.value).strip() if cell.value is not None else "" for cell in ws[1]]
-                claim_id = str(claim_data.get("Claim_ID", "")).strip()
-                ref_id = str(claim_data.get("Internal_Ref_ID", "")).strip()
-
+                primary_id = str(record_data.get(id_field, "")).strip()
+                ref_id = str(record_data.get("Internal_Ref_ID", "")).strip()
                 ref_col_idx = headers.index("Internal_Ref_ID") if "Internal_Ref_ID" in headers else None
 
                 row_idx_to_update = None
                 if is_edit:
-                    # Match by Internal_Ref_ID first so users can even modify Claim_ID cleanly
                     if ref_id and ref_col_idx is not None:
                         for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
                             if row and ref_col_idx < len(row) and row[ref_col_idx] and str(row[ref_col_idx]).strip().upper() == ref_id.upper():
                                 row_idx_to_update = row_idx
                                 break
-                    if not row_idx_to_update and claim_id:
+                    if not row_idx_to_update and primary_id:
                         for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
-                            if row and row[0] and str(row[0]).strip().upper() == claim_id.upper():
+                            if row and row[0] and str(row[0]).strip().upper() == primary_id.upper():
                                 row_idx_to_update = row_idx
                                 break
 
                 row_values = []
                 for h in headers:
-                    val = claim_data.get(h)
+                    val = record_data.get(h)
                     if isinstance(val, (datetime, date)):
                         val = val.isoformat()
                     row_values.append(val)
@@ -589,10 +602,10 @@ class ExcelDatabase:
                 if row_idx_to_update:
                     for col_idx, val in enumerate(row_values, start=1):
                         ws.cell(row=row_idx_to_update, column=col_idx, value=val)
-                    msg = f"Claim {claim_id} updated successfully in Google Drive."
+                    msg = f"{entity_label} {primary_id} updated successfully in Google Drive."
                 else:
                     self._append_row_clean(ws, row_values)
-                    msg = f"Claim {claim_id} created successfully in Google Drive."
+                    msg = f"{entity_label} {primary_id} created successfully in Google Drive."
 
                 self._auto_fit_columns(ws)
                 saved = self._save_workbook(wb, sync_drive=(not self.async_drive_writes))
@@ -600,8 +613,104 @@ class ExcelDatabase:
                     return False, "Failed to upload updated database to Google Drive."
                 return True, msg
             except Exception as e:
-                logger.error(f"Error saving claim: {e}")
-                return False, f"Failed to save claim: {str(e)}"
+                logger.error(f"Error saving {entity_label.lower()}: {e}")
+                return False, f"Failed to save {entity_label.lower()}: {str(e)}"
+
+    def _delete_ticket_record(
+        self,
+        sheet_name: str,
+        entity_type: str,
+        entity_label: str,
+        record_id: str,
+        deleted_by: Optional[Dict[str, Any]] = None
+    ) -> Tuple[bool, str]:
+        """Archives a Claim/Repair row to Recycle_Bin and removes it from its active sheet."""
+        self.init_database()
+        if not self.is_connected():
+            return False, "Google Drive is disconnected."
+
+        with db_lock:
+            try:
+                wb = self._load_workbook(data_only=False)
+                if not wb or sheet_name not in wb.sheetnames:
+                    return False, "Could not open Google Drive database."
+
+                ws = wb[sheet_name]
+                headers = [str(cell.value).strip() if cell.value is not None else "" for cell in ws[1]]
+                ref_col_idx = headers.index("Internal_Ref_ID") if "Internal_Ref_ID" in headers else None
+                target_str = str(record_id).strip().upper()
+
+                target_row = None
+                actual_id = record_id
+                for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
+                    if row and row[0] and str(row[0]).strip().upper() == target_str:
+                        target_row = row_idx
+                        actual_id = str(row[0]).strip()
+                        break
+                    if ref_col_idx is not None and row and ref_col_idx < len(row) and row[ref_col_idx] and str(row[ref_col_idx]).strip().upper() == target_str:
+                        target_row = row_idx
+                        actual_id = str(row[0] or record_id).strip()
+                        break
+
+                if not target_row:
+                    return False, f"{entity_label} with ID {record_id} not found."
+
+                self._archive_and_delete_row(wb, ws, target_row, entity_type, actual_id, deleted_by=deleted_by)
+                saved = self._save_workbook(wb, sync_drive=(not self.async_drive_writes))
+                if not saved:
+                    return False, f"Failed to sync {entity_label.lower()} deletion to Google Drive."
+                return True, f"{entity_label} {record_id} moved to Audit Recycle Bin and removed."
+            except Exception as e:
+                logger.error(f"Error deleting {entity_label.lower()}: {e}")
+                return False, f"Failed to delete {entity_label.lower()}: {str(e)}"
+
+    # =========================================================================
+    # Warranty Claims CRUD Operations (14-Day Handling SLA)
+    # =========================================================================
+
+    def get_claims(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Reads all warranty claims from the Claims sheet, optionally filtered by claim date range."""
+        return self._get_ticket_records(config.SHEET_CLAIMS, "Claim_Date", start_date=start_date, end_date=end_date)
+
+    def get_claim_by_id(self, claim_id: str) -> Optional[Dict[str, Any]]:
+        """Finds a claim by unique Claim_ID."""
+        return self._get_ticket_by_field(config.SHEET_CLAIMS, "Claim_Date", "Claim_ID", claim_id)
+
+    def get_claim_by_ref_id(self, ref_id: str) -> Optional[Dict[str, Any]]:
+        """Finds a claim by its background Internal_Ref_ID."""
+        return self._get_ticket_by_field(config.SHEET_CLAIMS, "Claim_Date", "Internal_Ref_ID", ref_id)
+
+    def save_claim(self, claim_data: Dict[str, Any], is_edit: bool = False) -> Tuple[bool, str]:
+        """Inserts or updates a claim record in Google Drive (matches Internal_Ref_ID first, then Claim_ID)."""
+        return self._save_ticket_record(
+            config.SHEET_CLAIMS, config.CLAIM_COLUMNS, "Claim_ID", "Claim", claim_data, is_edit=is_edit
+        )
+
+    # =========================================================================
+    # Repair Management CRUD Operations (14-Day Handling SLA)
+    # =========================================================================
+
+    def get_repairs(self, start_date: Optional[str] = None, end_date: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Reads all repairs from the Repairs sheet, optionally filtered by repair date range."""
+        return self._get_ticket_records(config.SHEET_REPAIRS, "Repair_Date", start_date=start_date, end_date=end_date)
+
+    def get_repair_by_id(self, job_number: str) -> Optional[Dict[str, Any]]:
+        """Finds a repair by unique Job_Number."""
+        return self._get_ticket_by_field(config.SHEET_REPAIRS, "Repair_Date", "Job_Number", job_number)
+
+    def get_repair_by_ref_id(self, ref_id: str) -> Optional[Dict[str, Any]]:
+        """Finds a repair by its background Internal_Ref_ID."""
+        return self._get_ticket_by_field(config.SHEET_REPAIRS, "Repair_Date", "Internal_Ref_ID", ref_id)
+
+    def save_repair(self, repair_data: Dict[str, Any], is_edit: bool = False) -> Tuple[bool, str]:
+        """Inserts or updates a repair record in Google Drive (matches Internal_Ref_ID first, then Job_Number)."""
+        return self._save_ticket_record(
+            config.SHEET_REPAIRS, config.REPAIR_COLUMNS, "Job_Number", "Repair", repair_data, is_edit=is_edit
+        )
+
+    def delete_repair(self, job_number: str, deleted_by: Optional[Dict[str, Any]] = None) -> Tuple[bool, str]:
+        """Archives a repair record to Recycle_Bin and deletes it by Job_Number or Internal_Ref_ID."""
+        return self._delete_ticket_record(config.SHEET_REPAIRS, "Repair", "Repair", job_number, deleted_by=deleted_by)
 
     def _archive_and_delete_row(
         self,
@@ -624,7 +733,7 @@ class ExcelDatabase:
                 val = val.isoformat()
             row_dict[h] = val
 
-        if entity_type == "Claim":
+        if entity_type in ("Claim", "Repair"):
             summary = f"{row_dict.get('Customer_Name') or 'Unknown'} — {row_dict.get('Machine_Name') or ''} (S/N: {row_dict.get('Serial_Number') or '—'})"
         elif entity_type == "Sale":
             summary = f"Bill #{row_dict.get('Bill_Number') or record_id} • {row_dict.get('Customer_Name') or 'Unknown'} ({row_dict.get('Currency') or config.DEFAULT_CURRENCY} {row_dict.get('Total_Amount') or 0})"
@@ -673,44 +782,7 @@ class ExcelDatabase:
 
     def delete_claim(self, claim_id: str, deleted_by: Optional[Dict[str, Any]] = None) -> Tuple[bool, str]:
         """Archives a claim record to Recycle_Bin and deletes it by Claim_ID or Internal_Ref_ID."""
-        self.init_database()
-        if not self.is_connected():
-            return False, "Google Drive is disconnected."
-
-        with db_lock:
-            try:
-                wb = self._load_workbook(data_only=False)
-                if not wb or config.SHEET_CLAIMS not in wb.sheetnames:
-                    return False, "Could not open Google Drive database."
-
-                ws = wb[config.SHEET_CLAIMS]
-                headers = [str(cell.value).strip() if cell.value is not None else "" for cell in ws[1]]
-                ref_col_idx = headers.index("Internal_Ref_ID") if "Internal_Ref_ID" in headers else None
-                target_str = str(claim_id).strip().upper()
-
-                target_row = None
-                actual_id = claim_id
-                for row_idx, row in enumerate(ws.iter_rows(min_row=2, values_only=True), start=2):
-                    if row and row[0] and str(row[0]).strip().upper() == target_str:
-                        target_row = row_idx
-                        actual_id = str(row[0]).strip()
-                        break
-                    if ref_col_idx is not None and row and ref_col_idx < len(row) and row[ref_col_idx] and str(row[ref_col_idx]).strip().upper() == target_str:
-                        target_row = row_idx
-                        actual_id = str(row[0] or claim_id).strip()
-                        break
-
-                if not target_row:
-                    return False, f"Claim with ID {claim_id} not found."
-
-                self._archive_and_delete_row(wb, ws, target_row, "Claim", actual_id, deleted_by=deleted_by)
-                saved = self._save_workbook(wb, sync_drive=(not self.async_drive_writes))
-                if not saved:
-                    return False, "Failed to sync claim deletion to Google Drive."
-                return True, f"Claim {claim_id} moved to Audit Recycle Bin and removed from active claims."
-            except Exception as e:
-                logger.error(f"Error deleting claim: {e}")
-                return False, f"Failed to delete claim: {str(e)}"
+        return self._delete_ticket_record(config.SHEET_CLAIMS, "Claim", "Claim", claim_id, deleted_by=deleted_by)
 
     # =========================================================================
     # Sales & Billing Invoices CRUD Operations

@@ -11,6 +11,7 @@ const state = {
   authenticated: false,
   user: null,
   claims: [],
+  repairs: [],
   machines: [],
   sales: [],
   devices: [],
@@ -18,10 +19,18 @@ const state = {
   activityLogs: [],
   analytics: {},
   claimsAnalytics: {},
+  repairsAnalytics: {},
   cloudSync: { configured: false, email: null, status: "Local Storage" },
   activeTab: "dashboard",
 
   claimsFilters: {
+    status: "all",
+    startDate: "",
+    endDate: "",
+    search: ""
+  },
+
+  repairsFilters: {
     status: "all",
     startDate: "",
     endDate: "",
@@ -64,6 +73,7 @@ const state = {
   },
 
   lastSeenToastId: null,
+  lastDownloadedId: null,
   autoLoginAttempted: false,
   isStreamlitConnected: false,
   componentReady: false,
@@ -83,6 +93,9 @@ const CRUD_LOADING_MESSAGES = {
   add_claim: { title: "Saving Warranty Claim", subtitle: "Recording claim details & syncing with Google Drive..." },
   update_claim: { title: "Updating Warranty Claim", subtitle: "Applying status & handover updates to Google Drive..." },
   delete_claim: { title: "Deleting Warranty Claim", subtitle: "Removing claim record & updating cloud sheet..." },
+  add_repair: { title: "Saving Repair Job", subtitle: "Recording repair details & syncing with Google Drive..." },
+  update_repair: { title: "Updating Repair Job", subtitle: "Applying repair status & handover updates to Google Drive..." },
+  delete_repair: { title: "Deleting Repair Job", subtitle: "Archiving repair record & updating cloud sheet..." },
   add_machine: { title: "Registering Machine & Keys", subtitle: "Saving machine & license keys to Google Drive..." },
   update_machine: { title: "Updating Machine & Keys", subtitle: "Syncing updated hardware & license keys..." },
   delete_machine: { title: "Deleting Machine Record", subtitle: "Removing machine & keys from Google Drive..." },
@@ -96,6 +109,8 @@ const CRUD_LOADING_MESSAGES = {
   logout: { title: "Signing Out", subtitle: "Ending your active session securely..." },
   export_claims_excel: { title: "Exporting Claims Excel", subtitle: "Compiling filtered warranty claims into .xlsx..." },
   export_claims_pdf: { title: "Exporting Claims PDF", subtitle: "Building formatted warranty claims PDF report..." },
+  export_repairs_excel: { title: "Exporting Repairs Excel", subtitle: "Compiling filtered repair jobs into .xlsx..." },
+  export_repairs_pdf: { title: "Exporting Repairs PDF", subtitle: "Building formatted repair management PDF report..." },
   export_machines_excel: { title: "Exporting Machines Excel", subtitle: "Compiling machines & license keys into .xlsx..." },
   export_machines_pdf: { title: "Exporting Machines PDF", subtitle: "Building machines & license keys PDF report..." },
   export_sales_excel: { title: "Exporting Sales Excel", subtitle: "Compiling sales invoices ledger into .xlsx..." },
@@ -274,6 +289,7 @@ function applyServerState(serverState) {
   state.user = serverState.user || null;
 
   if (Array.isArray(serverState.claims)) state.claims = serverState.claims;
+  if (Array.isArray(serverState.repairs)) state.repairs = serverState.repairs;
   if (Array.isArray(serverState.machines)) state.machines = serverState.machines;
   if (Array.isArray(serverState.sales)) state.sales = serverState.sales;
   if (Array.isArray(serverState.devices)) state.devices = serverState.devices;
@@ -281,6 +297,7 @@ function applyServerState(serverState) {
   if (Array.isArray(serverState.activity_logs)) state.activityLogs = serverState.activity_logs;
   if (serverState.analytics) state.analytics = serverState.analytics;
   if (serverState.claims_analytics) state.claimsAnalytics = serverState.claims_analytics;
+  if (serverState.repairs_analytics) state.repairsAnalytics = serverState.repairs_analytics;
   if (Array.isArray(serverState.recycle_bin)) state.recycleBin = serverState.recycle_bin;
   if (Array.isArray(serverState.user_permissions)) state.userPermissions = serverState.user_permissions;
   if (Array.isArray(serverState.sales_profiles)) state.salesProfiles = serverState.sales_profiles;
@@ -317,14 +334,14 @@ function applyServerState(serverState) {
     }
   }
 
-  // Handle direct file download requested from backend
+  // Handle direct file download once per unique payload ID (prevents duplicate downloads on re-render)
   if (serverState.download_payload && serverState.download_payload.data) {
-    downloadBase64File(
-      serverState.download_payload.data,
-      serverState.download_payload.filename,
-      serverState.download_payload.mime
-    );
-    sendToStreamlit("clear_download_payload");
+    const dl = serverState.download_payload;
+    const dlId = dl.download_id || `${dl.filename || 'file'}_${dl.data.length}_${dl.data.slice(0, 32)}`;
+    if (dlId !== state.lastDownloadedId) {
+      state.lastDownloadedId = dlId;
+      downloadBase64File(dl.data, dl.filename, dl.mime);
+    }
   }
 
   // Auto-login check if not authenticated yet and saved session token exists
@@ -356,6 +373,7 @@ function applyServerState(serverState) {
     }
     try { renderDashboard(); } catch (e) { console.warn("renderDashboard:", e); }
     try { renderClaimsTable(); } catch (e) { console.warn("renderClaimsTable:", e); }
+    try { renderRepairsTable(); } catch (e) { console.warn("renderRepairsTable:", e); }
     try { renderMachinesTable(); } catch (e) { console.warn("renderMachinesTable:", e); }
     try { renderSalesTable(); } catch (e) { console.warn("renderSalesTable:", e); }
     try { renderNotificationsList(); } catch (e) { console.warn("renderNotificationsList:", e); }
@@ -516,6 +534,8 @@ function switchTab(tabName) {
     renderDashboard();
   } else if (tabName === "claims") {
     renderClaimsTable();
+  } else if (tabName === "repairs") {
+    renderRepairsTable();
   } else if (tabName === "machines") {
     renderMachinesTable();
   } else if (tabName === "sales") {
@@ -680,8 +700,18 @@ function initEventListeners() {
     });
   });
 
-  // Prevent native form submission & Edge/Chrome autofill ("Save passport" / "Save address") popups on CRUD modals
-  ["#claim-modal", "#machine-modal", "#sale-modal"].forEach(modalSel => {
+  // Repair Quick Status Filters
+  document.querySelectorAll(".repair-quick-filter").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".repair-quick-filter").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.repairsFilters.status = btn.getAttribute("data-repair-status");
+      renderRepairsTable();
+    });
+  });
+
+  // Prevent native form submission & Edge/Chrome autofill popups on CRUD modals
+  ["#claim-modal", "#repair-modal", "#machine-modal", "#sale-modal"].forEach(modalSel => {
     const modalEl = document.querySelector(modalSel);
     if (!modalEl) return;
     modalEl.querySelectorAll("input, select, textarea").forEach(el => {
@@ -698,6 +728,11 @@ function initEventListeners() {
   const claimForm = document.getElementById("claim-form");
   if (claimForm) {
     claimForm.addEventListener("submit", handleClaimFormSubmit);
+  }
+
+  const repairForm = document.getElementById("repair-form");
+  if (repairForm) {
+    repairForm.addEventListener("submit", handleRepairFormSubmit);
   }
 
   const machineForm = document.getElementById("machine-form");
@@ -1282,6 +1317,16 @@ function renderDashboard() {
   const banner = document.getElementById("action-alert-banner");
   const bannerText = document.getElementById("action-alert-text");
   const sidebarOverdueBadge = document.getElementById("sidebar-overdue-badge");
+  const sidebarRepairsOverdueBadge = document.getElementById("sidebar-repairs-overdue-badge");
+  const repairsOverdueCount = (state.repairs || []).filter(r => r.is_overdue).length;
+  if (sidebarRepairsOverdueBadge) {
+    if (repairsOverdueCount > 0) {
+      sidebarRepairsOverdueBadge.style.display = "inline-flex";
+      sidebarRepairsOverdueBadge.innerText = repairsOverdueCount;
+    } else {
+      sidebarRepairsOverdueBadge.style.display = "none";
+    }
+  }
 
   if (overdueCount > 0) {
     if (banner) banner.style.display = "flex";
@@ -1326,20 +1371,46 @@ function renderDashboard() {
   // 6. Render Recent Activity Timeline
   renderRecentActivityTimeline();
 
-  // 7. Render Sold Product & Sub-Part Warranty KPI + Coverage Bars
-  const warrantyEntries = collectSoldWarrantyEntries();
+  // 7. Render Sold Product & Sub-Part Warranty KPI + Coverage Bars (count products, report sub-parts separately)
+  const warrantyGroups = collectSoldWarrantyGroups();
   let greenW = 0, yellowW = 0, redW = 0;
-  warrantyEntries.forEach(e => {
-    if (e.info.color === "green") greenW++;
-    else if (e.info.color === "yellow") yellowW++;
-    else if (e.info.color === "red") redW++;
+  let subTotal = 0, subYellow = 0, subRed = 0;
+  warrantyGroups.forEach(g => {
+    const primaryInfo = g.mainInfo || (g.subParts[0] ? g.subParts[0].info : null);
+    if (primaryInfo) {
+      if (primaryInfo.color === "green") greenW++;
+      else if (primaryInfo.color === "yellow") yellowW++;
+      else if (primaryInfo.color === "red") redW++;
+    }
+    (g.subParts || []).forEach(sp => {
+      subTotal++;
+      if (sp.info && sp.info.color === "red") subRed++;
+      else if (sp.info && sp.info.color === "yellow") subYellow++;
+    });
   });
   animateCountUp("metric-active-warranties", greenW + yellowW);
   const wSumEl = document.getElementById("metric-warranties-summary");
   if (wSumEl) {
-    wSumEl.innerHTML = `<span style="color:#10B981;font-weight:700;">${greenW} Active</span> • <span style="color:#D97706;font-weight:700;">${yellowW} ≤30d</span> • <span style="color:#EF4444;font-weight:700;">${redW} Expired</span>`;
+    let subPartTag = "";
+    if (subTotal > 0) {
+      if (subRed > 0) subPartTag = ` • <span style="color:#EF4444;font-weight:700;">${subRed} Part Expired</span>`;
+      else if (subYellow > 0) subPartTag = ` • <span style="color:#D97706;font-weight:700;">${subYellow} Part ≤30d</span>`;
+      else subPartTag = ` • <span style="color:var(--text-muted);font-weight:600;">+${subTotal} Sub-Part${subTotal === 1 ? "" : "s"}</span>`;
+    }
+    wSumEl.innerHTML = `<span style="color:#10B981;font-weight:700;">${greenW} Active</span> • <span style="color:#D97706;font-weight:700;">${yellowW} ≤30d</span> • <span style="color:#EF4444;font-weight:700;">${redW} Expired</span>${subPartTag}`;
   }
   renderDashboardWarrantyMonitor();
+
+  // 8. Render Today's & Total Sales Revenue cards on Dashboard
+  const dashRev = computeSalesRevenueSummary(state.sales || [], state.sales || []);
+  const dashTodayVal = document.getElementById("dashboard-metric-today-revenue");
+  const dashTodayMeta = document.getElementById("dashboard-metric-today-meta");
+  const dashTotalVal = document.getElementById("dashboard-metric-total-revenue");
+  const dashTotalMeta = document.getElementById("dashboard-metric-total-meta");
+  if (dashTodayVal) dashTodayVal.innerText = formatLkr(dashRev.todayRevenue);
+  if (dashTodayMeta) dashTodayMeta.innerText = `${dashRev.todayLocalIso} • ${dashRev.todayInvoiceCount} invoice${dashRev.todayInvoiceCount === 1 ? "" : "s"} today`;
+  if (dashTotalVal) dashTotalVal.innerText = formatLkr(dashRev.totalRevenue);
+  if (dashTotalMeta) dashTotalMeta.innerText = `Cumulative billed total (${dashRev.invoiceCount} invoice${dashRev.invoiceCount === 1 ? "" : "s"})`;
 }
 
 function dismissActionAlert() {
@@ -1553,86 +1624,216 @@ function renderRecentActivityTimeline() {
 }
 
 // =========================================================================
-// TAB 2: WARRANTY CLAIMS TABLE (14-DAY SLA TRACKING)
+// TAB 2 & 2B: SHARED SERVICE TICKET TABLE (WARRANTY CLAIMS & REPAIRS)
 // =========================================================================
 
-function filterClaimsData(claimsInput, statusFilter, startDate, endDate, searchQuery) {
-  let claims = [...(claimsInput || [])];
+const TICKET_CONFIG = {
+  claims: {
+    permModule: "claims",
+    stateKey: "claims",
+    filtersKey: "claimsFilters",
+    tbodyId: "claims-table-body",
+    countId: "claims-count-label",
+    searchInputId: "claim-filter-search",
+    startDateId: "claim-filter-start-date",
+    endDateId: "claim-filter-end-date",
+    quickFilterClass: ".claim-quick-filter",
+    quickFilterAttr: "data-claim-status",
+    idField: "Claim_ID",
+    origIdField: "Original_Claim_ID",
+    dateField: "Claim_Date",
+    statusField: "Claim_Status",
+    idLabel: "Warranty Claim ID",
+    entityWord: "Claim",
+    entityWordLower: "warranty claim",
+    emptyMsg: "No warranty claims found matching your filter criteria.",
+    modalId: "claim-modal",
+    modalTitleId: "claim-modal-title",
+    detailsModalId: "claim-details-modal",
+    detailsBodyId: "claim-details-body",
+    detailsEditBtnId: "btn-edit-from-claim-details",
+    isEditId: "form-claim-is-edit",
+    origIdInputId: "form-claim-orig-id",
+    refIdInputId: "form-claim-ref-id",
+    idInputId: "form-claim-id",
+    billInputId: "form-claim-bill-number",
+    billPreviewId: "claim-bill-lookup-preview",
+    custNameId: "form-claim-customer-name",
+    custContactId: "form-claim-customer-contact",
+    machineNameId: "form-claim-machine-name",
+    serialInputId: "form-claim-serial-number",
+    serialsDatalistId: "claim-serials-datalist",
+    serialPreviewId: "claim-serial-lookup-preview",
+    dateInputId: "form-claim-date",
+    deadlineInputId: "form-claim-deadline",
+    trackingInputId: "form-claim-courier-tracking",
+    sendDateInputId: "form-claim-courier-send-date",
+    courierCbId: "form-claim-courier-complete",
+    handoverCbId: "form-claim-handover-complete",
+    handoverDateId: "form-claim-handover-date",
+    statusSelectId: "form-claim-status",
+    completeOptId: "opt-claim-status-complete",
+    ruleHintId: "claim-status-rule-hint",
+    issueInputId: "form-claim-issue",
+    remarksInputId: "form-claim-remarks",
+    addAction: "add_claim",
+    updateAction: "update_claim",
+    deleteAction: "delete_claim",
+    createTitle: "Create Warranty Claim",
+    editPrefix: "Edit Warranty Claim",
+    openDetailsFn: "openClaimDetailsModal",
+    openEditFn: "openEditClaimModal",
+    deleteFn: "deleteClaim",
+    selectSaleItemFn: "selectSaleItemForClaim",
+    lookupBillFn: (s) => lookupBillForClaim(s),
+    lookupSerialFn: (s) => lookupSerialForClaim(s),
+    syncStatusFn: () => syncClaimCompletionStatus(),
+    recalcDeadlineFn: () => recalculateClaimDeadline(),
+    closeModalFn: () => closeClaimModal(),
+    closeDetailsFn: () => closeClaimDetailsModal(),
+  },
+  repairs: {
+    permModule: "repairs",
+    stateKey: "repairs",
+    filtersKey: "repairsFilters",
+    tbodyId: "repairs-table-body",
+    countId: "repairs-count-label",
+    searchInputId: "repair-filter-search",
+    startDateId: "repair-filter-start-date",
+    endDateId: "repair-filter-end-date",
+    quickFilterClass: ".repair-quick-filter",
+    quickFilterAttr: "data-repair-status",
+    idField: "Job_Number",
+    origIdField: "Original_Job_Number",
+    dateField: "Repair_Date",
+    statusField: "Repair_Status",
+    idLabel: "Job Number",
+    entityWord: "Repair",
+    entityWordLower: "repair job",
+    emptyMsg: "No repair jobs found matching your filter criteria.",
+    modalId: "repair-modal",
+    modalTitleId: "repair-modal-title",
+    detailsModalId: "repair-details-modal",
+    detailsBodyId: "repair-details-body",
+    detailsEditBtnId: "btn-edit-from-repair-details",
+    isEditId: "form-repair-is-edit",
+    origIdInputId: "form-repair-orig-id",
+    refIdInputId: "form-repair-ref-id",
+    idInputId: "form-repair-id",
+    billInputId: "form-repair-bill-number",
+    billPreviewId: "repair-bill-lookup-preview",
+    custNameId: "form-repair-customer-name",
+    custContactId: "form-repair-customer-contact",
+    machineNameId: "form-repair-machine-name",
+    serialInputId: "form-repair-serial-number",
+    serialsDatalistId: "repair-serials-datalist",
+    serialPreviewId: "repair-serial-lookup-preview",
+    dateInputId: "form-repair-date",
+    deadlineInputId: "form-repair-deadline",
+    trackingInputId: "form-repair-courier-tracking",
+    sendDateInputId: "form-repair-courier-send-date",
+    courierCbId: "form-repair-courier-complete",
+    handoverCbId: "form-repair-handover-complete",
+    handoverDateId: "form-repair-handover-date",
+    statusSelectId: "form-repair-status",
+    completeOptId: "opt-repair-status-complete",
+    ruleHintId: "repair-status-rule-hint",
+    issueInputId: "form-repair-issue",
+    remarksInputId: "form-repair-remarks",
+    addAction: "add_repair",
+    updateAction: "update_repair",
+    deleteAction: "delete_repair",
+    createTitle: "Create Repair Job",
+    editPrefix: "Edit Repair Job",
+    openDetailsFn: "openRepairDetailsModal",
+    openEditFn: "openEditRepairModal",
+    deleteFn: "deleteRepair",
+    selectSaleItemFn: "selectSaleItemForRepair",
+    lookupBillFn: (s) => lookupBillForRepair(s),
+    lookupSerialFn: (s) => lookupSerialForRepair(s),
+    syncStatusFn: () => syncRepairCompletionStatus(),
+    recalcDeadlineFn: () => recalculateRepairDeadline(),
+    closeModalFn: () => closeRepairModal(),
+    closeDetailsFn: () => closeRepairDetailsModal(),
+  }
+};
+
+function filterTicketRecords(recordsInput, idField, dateField, statusField, statusFilter, startDate, endDate, searchQuery) {
+  let rows = [...(recordsInput || [])];
 
   if (statusFilter && statusFilter !== "all") {
     const sf = statusFilter.toLowerCase();
     if (sf === "overdue") {
-      claims = claims.filter(c => c.is_overdue);
+      rows = rows.filter(r => r.is_overdue);
     } else if (sf === "due_soon") {
-      claims = claims.filter(c => c.is_due_soon);
+      rows = rows.filter(r => r.is_due_soon);
     } else if (sf === "complete" || sf === "completed") {
-      claims = claims.filter(c => ["complete", "completed"].includes((c.Claim_Status || "").toLowerCase()));
+      rows = rows.filter(r => ["complete", "completed"].includes((r[statusField] || "").toLowerCase()));
     } else if (sf === "in progress" || sf === "processing") {
-      claims = claims.filter(c => ["in progress", "processing"].includes((c.Claim_Status || "").toLowerCase()));
+      rows = rows.filter(r => ["in progress", "processing"].includes((r[statusField] || "").toLowerCase()));
     } else {
-      claims = claims.filter(c => (c.Claim_Status || "").toLowerCase() === sf);
+      rows = rows.filter(r => (r[statusField] || "").toLowerCase() === sf);
     }
   }
 
   if (startDate) {
-    claims = claims.filter(c => c.Claim_Date && c.Claim_Date >= startDate);
+    rows = rows.filter(r => r[dateField] && r[dateField] >= startDate);
   }
   if (endDate) {
-    claims = claims.filter(c => c.Claim_Date && c.Claim_Date <= endDate);
+    rows = rows.filter(r => r[dateField] && r[dateField] <= endDate);
   }
 
   const query = (searchQuery || "").toLowerCase().trim();
   if (query) {
-    claims = claims.filter(c =>
-      (c.Claim_ID || "").toLowerCase().includes(query) ||
-      (c.Bill_Number || "").toLowerCase().includes(query) ||
-      (c.Customer_Name || "").toLowerCase().includes(query) ||
-      (c.Customer_Contact || "").toLowerCase().includes(query) ||
-      (c.Machine_Name || "").toLowerCase().includes(query) ||
-      (c.Serial_Number || "").toLowerCase().includes(query) ||
-      (c.Courier_Tracking_ID || "").toLowerCase().includes(query) ||
-      (c.Courier_Details || "").toLowerCase().includes(query) ||
-      (c.Issue || "").toLowerCase().includes(query) ||
-      (c.Remarks || "").toLowerCase().includes(query)
+    rows = rows.filter(r =>
+      (r[idField] || "").toLowerCase().includes(query) ||
+      (r.Bill_Number || "").toLowerCase().includes(query) ||
+      (r.Customer_Name || "").toLowerCase().includes(query) ||
+      (r.Customer_Contact || "").toLowerCase().includes(query) ||
+      (r.Machine_Name || "").toLowerCase().includes(query) ||
+      (r.Serial_Number || "").toLowerCase().includes(query) ||
+      (r.Courier_Tracking_ID || "").toLowerCase().includes(query) ||
+      (r.Courier_Details || "").toLowerCase().includes(query) ||
+      (r.Issue || "").toLowerCase().includes(query) ||
+      (r.Remarks || "").toLowerCase().includes(query)
     );
   }
-  return claims;
+  return rows;
 }
 
-function onClaimSearchInput() {
-  const searchEl = document.getElementById("claim-filter-search");
-  state.claimsFilters.search = searchEl ? searchEl.value : "";
-  renderClaimsTable();
+function filterClaimsData(claimsInput, statusFilter, startDate, endDate, searchQuery) {
+  return filterTicketRecords(claimsInput, "Claim_ID", "Claim_Date", "Claim_Status", statusFilter, startDate, endDate, searchQuery);
 }
 
-function renderClaimsTable() {
-  const tbody = document.getElementById("claims-table-body");
-  const countLabel = document.getElementById("claims-count-label");
+function filterRepairsData(repairsInput, statusFilter, startDate, endDate, searchQuery) {
+  return filterTicketRecords(repairsInput, "Job_Number", "Repair_Date", "Repair_Status", statusFilter, startDate, endDate, searchQuery);
+}
+
+function renderTicketTable(mode) {
+  const cfg = TICKET_CONFIG[mode];
+  const tbody = document.getElementById(cfg.tbodyId);
+  const countLabel = document.getElementById(cfg.countId);
   if (!tbody) return;
 
-  const claims = filterClaimsData(
-    state.claims,
-    state.claimsFilters.status,
-    state.claimsFilters.startDate,
-    state.claimsFilters.endDate,
-    state.claimsFilters.search
-  );
+  const f = state[cfg.filtersKey];
+  const rows = filterTicketRecords(state[cfg.stateKey], cfg.idField, cfg.dateField, cfg.statusField, f.status, f.startDate, f.endDate, f.search);
+  if (countLabel) countLabel.innerText = rows.length;
 
-  if (countLabel) countLabel.innerText = claims.length;
-
-  if (claims.length === 0) {
+  if (rows.length === 0) {
     tbody.innerHTML = `
       <tr>
         <td colspan="8" style="text-align: center; padding: 40px; color: var(--text-muted); font-size: 14px;">
-          No warranty claims found matching your filter criteria.
+          ${cfg.emptyMsg}
         </td>
       </tr>`;
     notifyFrameHeight();
     return;
   }
 
-  const rowsHtml = claims.map(c => {
-    const s = (c.Claim_Status || "Pending").toLowerCase();
+  tbody.innerHTML = rows.map(c => {
+    const recId = c[cfg.idField] || "";
+    const statusText = c[cfg.statusField] || "Pending";
+    const s = statusText.toLowerCase();
     const isCompleted = s === "complete" || s === "completed";
 
     let slaCell = "";
@@ -1654,7 +1855,7 @@ function renderClaimsTable() {
     else if (s === "in progress" || s === "processing") statusBadge = `<span class="badge-processing">In Progress</span>`;
     else if (isCompleted) statusBadge = `<span class="badge-completed">Complete</span>`;
     else if (s === "rejected") statusBadge = `<span class="badge-overdue">Rejected</span>`;
-    else statusBadge = `<span class="badge-pending">${escapeHtml(c.Claim_Status || 'Pending')}</span>`;
+    else statusBadge = `<span class="badge-pending">${escapeHtml(statusText)}</span>`;
 
     const trId = c.Courier_Tracking_ID || c.Courier_Details || "";
     const sendDate = c.Courier_Send_Date || "";
@@ -1677,7 +1878,7 @@ function renderClaimsTable() {
     return `
       <tr class="${c.is_overdue && !isCompleted ? 'row-overdue' : ''}">
         <td>
-          <div style="font-weight: 700; color: var(--primary); font-family: monospace; font-size: 13px;">${escapeHtml(c.Claim_ID)}</div>
+          <div style="font-weight: 700; color: var(--primary); font-family: monospace; font-size: 13px;">${escapeHtml(recId)}</div>
           ${c.Bill_Number ? `<div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">Bill #${escapeHtml(c.Bill_Number)}</div>` : ''}
         </td>
         <td>
@@ -1689,63 +1890,83 @@ function renderClaimsTable() {
           <div style="font-size: 11.5px; font-family: monospace; color: var(--text-muted);">S/N: ${escapeHtml(c.Serial_Number)}</div>
         </td>
         <td style="white-space: nowrap; font-size: 13px;">
-          ${escapeHtml(c.Claim_Date || '—')}
+          ${escapeHtml(c[cfg.dateField] || '—')}
         </td>
-        <td>
-          ${slaCell}
-        </td>
-        <td style="max-width: 220px;">
-          ${courierSummaryHtml}
-        </td>
-        <td>
-          ${statusBadge}
-        </td>
+        <td>${slaCell}</td>
+        <td style="max-width: 220px;">${courierSummaryHtml}</td>
+        <td>${statusBadge}</td>
         <td style="text-align: right; white-space: nowrap;">
           <div style="display: inline-flex; gap: 6px;">
-            <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openClaimDetailsModal('${escapeHtml(c.Claim_ID)}')">View</button>
-            ${hasPermission("claims", "edit") ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="openEditClaimModal('${escapeHtml(c.Claim_ID)}')">Edit</button>` : ''}
-            ${hasPermission("claims", "delete") ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px; color: var(--danger);" onclick="deleteClaim('${escapeHtml(c.Claim_ID)}')">Delete</button>` : ''}
+            <button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="${cfg.openDetailsFn}('${escapeHtml(recId)}')">View</button>
+            ${hasPermission(cfg.permModule, "edit") ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px;" onclick="${cfg.openEditFn}('${escapeHtml(recId)}')">Edit</button>` : ''}
+            ${hasPermission(cfg.permModule, "delete") ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 12px; color: var(--danger);" onclick="${cfg.deleteFn}('${escapeHtml(recId)}')">Delete</button>` : ''}
           </div>
         </td>
       </tr>`;
   }).join("");
 
-  tbody.innerHTML = rowsHtml;
   notifyFrameHeight();
 }
 
-function applyClaimsDateFilter() {
-  const startEl = document.getElementById("claim-filter-start-date");
-  const endEl = document.getElementById("claim-filter-end-date");
-  state.claimsFilters.startDate = startEl ? startEl.value : "";
-  state.claimsFilters.endDate = endEl ? endEl.value : "";
+function onClaimSearchInput() {
+  const searchEl = document.getElementById("claim-filter-search");
+  state.claimsFilters.search = searchEl ? searchEl.value : "";
   renderClaimsTable();
 }
 
-function resetClaimsDateFilter() {
-  const startEl = document.getElementById("claim-filter-start-date");
-  const endEl = document.getElementById("claim-filter-end-date");
-  const searchEl = document.getElementById("claim-filter-search");
+function onRepairSearchInput() {
+  const searchEl = document.getElementById("repair-filter-search");
+  state.repairsFilters.search = searchEl ? searchEl.value : "";
+  renderRepairsTable();
+}
+
+function renderClaimsTable() {
+  renderTicketTable("claims");
+}
+
+function renderRepairsTable() {
+  renderTicketTable("repairs");
+}
+
+function applyTicketDateFilter(mode) {
+  const cfg = TICKET_CONFIG[mode];
+  const startEl = document.getElementById(cfg.startDateId);
+  const endEl = document.getElementById(cfg.endDateId);
+  state[cfg.filtersKey].startDate = startEl ? startEl.value : "";
+  state[cfg.filtersKey].endDate = endEl ? endEl.value : "";
+  renderTicketTable(mode);
+}
+
+function resetTicketDateFilter(mode) {
+  const cfg = TICKET_CONFIG[mode];
+  const startEl = document.getElementById(cfg.startDateId);
+  const endEl = document.getElementById(cfg.endDateId);
+  const searchEl = document.getElementById(cfg.searchInputId);
   if (startEl) startEl.value = "";
   if (endEl) endEl.value = "";
   if (searchEl) searchEl.value = "";
-  state.claimsFilters.startDate = "";
-  state.claimsFilters.endDate = "";
-  state.claimsFilters.search = "";
-  renderClaimsTable();
+  state[cfg.filtersKey].startDate = "";
+  state[cfg.filtersKey].endDate = "";
+  state[cfg.filtersKey].search = "";
+  renderTicketTable(mode);
 }
 
-function setClaimsFilterStatus(status) {
-  state.claimsFilters.status = status;
-  document.querySelectorAll(".claim-quick-filter").forEach(btn => {
-    if (btn.getAttribute("data-claim-status") === status) {
-      btn.classList.add("active");
-    } else {
-      btn.classList.remove("active");
-    }
+function setTicketFilterStatus(mode, status) {
+  const cfg = TICKET_CONFIG[mode];
+  state[cfg.filtersKey].status = status;
+  document.querySelectorAll(cfg.quickFilterClass).forEach(btn => {
+    if (btn.getAttribute(cfg.quickFilterAttr) === status) btn.classList.add("active");
+    else btn.classList.remove("active");
   });
-  renderClaimsTable();
+  renderTicketTable(mode);
 }
+
+function applyClaimsDateFilter() { applyTicketDateFilter("claims"); }
+function resetClaimsDateFilter() { resetTicketDateFilter("claims"); }
+function setClaimsFilterStatus(status) { setTicketFilterStatus("claims", status); }
+function applyRepairsDateFilter() { applyTicketDateFilter("repairs"); }
+function resetRepairsDateFilter() { resetTicketDateFilter("repairs"); }
+function setRepairsFilterStatus(status) { setTicketFilterStatus("repairs", status); }
 
 // =========================================================================
 // TAB 3: MACHINES & SOFTWARE LICENSE KEYS MANAGEMENT
@@ -1971,33 +2192,46 @@ function applyPermissionsToUI() {
   }
 
   const navClaims = document.querySelector('.nav-item[data-tab="claims"]');
+  const navRepairs = document.querySelector('.nav-item[data-tab="repairs"]');
   const navMachines = document.querySelector('.nav-item[data-tab="machines"]');
   const navSales = document.querySelector('.nav-item[data-tab="sales"]');
   const navReports = document.getElementById("nav-item-reports");
   if (navClaims) navClaims.style.display = hasPermission("claims", "view") ? "" : "none";
+  if (navRepairs) navRepairs.style.display = hasPermission("repairs", "view") ? "" : "none";
   if (navMachines) navMachines.style.display = hasPermission("machines", "view") ? "" : "none";
   if (navSales) navSales.style.display = hasPermission("sales", "view") ? "" : "none";
   if (navReports) navReports.style.display = hasPermission("reports", "view") ? "" : "none";
 
   const hClaimBtn = document.getElementById("btn-header-add-claim");
+  const hRepairBtn = document.getElementById("btn-header-add-repair");
   const hMachineBtn = document.getElementById("btn-header-add-machine");
   const hSaleBtn = document.getElementById("btn-header-add-sale");
   if (hClaimBtn) hClaimBtn.style.display = hasPermission("claims", "add") ? "" : "none";
+  if (hRepairBtn) hRepairBtn.style.display = hasPermission("repairs", "add") ? "" : "none";
   if (hMachineBtn) hMachineBtn.style.display = hasPermission("machines", "add") ? "" : "none";
   if (hSaleBtn) hSaleBtn.style.display = hasPermission("sales", "add") ? "" : "none";
 
   const tabClaimAdd = document.querySelector("#tab-claims .page-header .btn-primary");
+  const tabRepairAdd = document.querySelector("#tab-repairs .page-header .btn-primary");
   const tabMachineAdd = document.querySelector("#tab-machines .page-header .btn-primary");
   const tabSaleAdd = document.querySelector("#tab-sales .page-header .btn-primary");
   if (tabClaimAdd) tabClaimAdd.style.display = hasPermission("claims", "add") ? "" : "none";
+  if (tabRepairAdd) tabRepairAdd.style.display = hasPermission("repairs", "add") ? "" : "none";
   if (tabMachineAdd) tabMachineAdd.style.display = hasPermission("machines", "add") ? "" : "none";
   if (tabSaleAdd) tabSaleAdd.style.display = hasPermission("sales", "add") ? "" : "none";
+
+  const dashRevRow = document.getElementById("dashboard-revenue-row");
+  if (dashRevRow) dashRevRow.style.display = hasPermission("sales", "view") ? "" : "none";
 
   const expExcel = document.getElementById("btn-report-export-excel");
   const expPdf = document.getElementById("btn-report-export-pdf");
   const allowExport = hasPermission("reports", "export");
   if (expExcel) expExcel.style.display = allowExport ? "" : "none";
   if (expPdf) expPdf.style.display = allowExport ? "" : "none";
+
+  const salesGrp = document.getElementById("report-filter-sales-group");
+  const repDataset = document.getElementById("report-dataset-select")?.value || "claims";
+  if (salesGrp) salesGrp.style.display = (repDataset === "sales" && isCurrentUserAdmin()) ? "block" : "none";
 }
 
 function getCurrentUserSalesProfile() {
@@ -2105,6 +2339,51 @@ function renderMiniWarrantyBarsForSale(sale) {
   return rows.length > 0 ? `<div class="sale-mini-warranty-list">${rows.join("")}</div>` : "";
 }
 
+function getLocalTodayIso(targetDate = new Date()) {
+  const y = targetDate.getFullYear();
+  const m = String(targetDate.getMonth() + 1).padStart(2, "0");
+  const d = String(targetDate.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function computeSalesRevenueSummary(kpiSource, allSales, userFilter = "all") {
+  let totalRevenue = 0;
+  let totalUnits = 0;
+  (kpiSource || []).forEach(s => {
+    totalRevenue += Number(s.Total_Amount) || 0;
+    const items = s.items || [];
+    if (items.length > 0) {
+      items.forEach(it => { totalUnits += Number(it.quantity) || 1; });
+    } else {
+      totalUnits += Number(s.Item_Count) || 0;
+    }
+  });
+
+  const todayLocalIso = getLocalTodayIso();
+  const todayProfileScope = userFilter !== "all"
+    ? (allSales || []).filter(s => String(s.Sales_Person || "Admin").trim().toLowerCase() === userFilter.toLowerCase())
+    : (allSales || []);
+  let todayRevenue = 0;
+  let todayInvoiceCount = 0;
+  todayProfileScope.forEach(s => {
+    const invDate = String(s.Invoice_Date || "").split("T")[0].trim();
+    if (invDate === todayLocalIso) {
+      todayRevenue += Number(s.Total_Amount) || 0;
+      todayInvoiceCount += 1;
+    }
+  });
+
+  return {
+    todayLocalIso,
+    todayRevenue,
+    todayInvoiceCount,
+    totalRevenue,
+    totalUnits,
+    invoiceCount: (kpiSource || []).length,
+    latestBill: (kpiSource || []).length > 0 ? `#${kpiSource[0].Bill_Number}` : "—"
+  };
+}
+
 function renderSalesTable() {
   const tbody = document.getElementById("sales-table-body");
   const countLabel = document.getElementById("sales-count-label");
@@ -2121,26 +2400,23 @@ function renderSalesTable() {
 
   // Update KPIs cleanly for active view (all or user-filtered)
   const kpiSource = userFilter !== "all" || warrantyFilter !== "all" || startD || endD || searchQ ? sales : allSales;
-  let totalRevenue = 0;
-  let totalUnits = 0;
-  kpiSource.forEach(s => {
-    totalRevenue += Number(s.Total_Amount) || 0;
-    const items = s.items || [];
-    if (items.length > 0) {
-      items.forEach(it => { totalUnits += Number(it.quantity) || 1; });
-    } else {
-      totalUnits += Number(s.Item_Count) || 0;
-    }
-  });
+  const revStats = computeSalesRevenueSummary(kpiSource, allSales, userFilter);
 
   const metricCount = document.getElementById("sales-metric-count");
+  const metricTodayRev = document.getElementById("sales-metric-today-revenue");
+  const metricTodayMeta = document.getElementById("sales-metric-today-meta");
   const metricRev = document.getElementById("sales-metric-revenue");
   const metricItems = document.getElementById("sales-metric-items");
   const metricLatest = document.getElementById("sales-metric-latest-bill");
-  if (metricCount) metricCount.innerText = kpiSource.length;
-  if (metricRev) metricRev.innerText = formatLkr(totalRevenue);
-  if (metricItems) metricItems.innerText = totalUnits;
-  if (metricLatest) metricLatest.innerText = kpiSource.length > 0 ? `#${kpiSource[0].Bill_Number}` : "—";
+  if (metricCount) metricCount.innerText = revStats.invoiceCount;
+  if (metricTodayRev) metricTodayRev.innerText = formatLkr(revStats.todayRevenue);
+  if (metricTodayMeta) {
+    const scopeTag = userFilter !== "all" ? ` • ${userFilter}` : "";
+    metricTodayMeta.innerText = `${revStats.todayLocalIso} • ${revStats.todayInvoiceCount} invoice${revStats.todayInvoiceCount === 1 ? "" : "s"} today${scopeTag}`;
+  }
+  if (metricRev) metricRev.innerText = formatLkr(revStats.totalRevenue);
+  if (metricItems) metricItems.innerText = revStats.totalUnits;
+  if (metricLatest) metricLatest.innerText = revStats.latestBill;
 
   if (countLabel) countLabel.innerText = sales.length;
 
@@ -2250,7 +2526,7 @@ function openAddSaleModal() {
   }
 
   const now = new Date();
-  document.getElementById("form-sale-date").value = now.toISOString().substring(0, 10);
+  document.getElementById("form-sale-date").value = getLocalTodayIso(now);
   let hours = now.getHours();
   const mins = String(now.getMinutes()).padStart(2, "0");
   const ampm = hours >= 12 ? "PM" : "AM";
@@ -2767,9 +3043,9 @@ function onReportDatasetChange() {
   const machinesGrp = document.getElementById("report-filter-machines-group");
   const salesGrp = document.getElementById("report-filter-sales-group");
 
-  if (claimsGrp) claimsGrp.style.display = dataset === "claims" ? "block" : "none";
+  if (claimsGrp) claimsGrp.style.display = (dataset === "claims" || dataset === "repairs") ? "block" : "none";
   if (machinesGrp) machinesGrp.style.display = dataset === "machines" ? "block" : "none";
-  if (salesGrp) salesGrp.style.display = dataset === "sales" ? "block" : "none";
+  if (salesGrp) salesGrp.style.display = (dataset === "sales" && isCurrentUserAdmin()) ? "block" : "none";
 
   renderReportsView();
 }
@@ -2796,11 +3072,16 @@ function getFilteredReportRows() {
   const endDate = document.getElementById("report-export-end-date")?.value || "";
   const statusFilter = document.getElementById("report-filter-claim-status")?.value || "all";
   const licFilter = document.getElementById("report-filter-machine-license")?.value || "all";
-  const salesUserFilter = document.getElementById("report-filter-sales-user")?.value || "all";
+  const salesUserFilter = isCurrentUserAdmin()
+    ? (document.getElementById("report-filter-sales-user")?.value || "all")
+    : "all";
   const searchQ = document.getElementById("report-filter-search")?.value || "";
 
   if (dataset === "claims") {
     return { dataset, rows: filterClaimsData(state.claims, statusFilter, startDate, endDate, searchQ) };
+  }
+  if (dataset === "repairs") {
+    return { dataset, rows: filterRepairsData(state.repairs, statusFilter, startDate, endDate, searchQ) };
   }
   if (dataset === "machines") {
     return { dataset, rows: filterMachinesData(state.machines, "all", licFilter, startDate, endDate, searchQ) };
@@ -2832,14 +3113,19 @@ function renderReportsView() {
 
   const subEl = document.getElementById("report-metric-matching-sub");
   if (subEl) {
-    subEl.innerText = dataset === "claims" ? "Matching claims" : (dataset === "machines" ? "Matching machines" : "Matching invoices");
+    const subLabels = {
+      claims: "Matching claims",
+      repairs: "Matching repairs",
+      machines: "Matching machines",
+      sales: "Matching invoices"
+    };
+    subEl.innerText = subLabels[dataset] || "Filtered view";
   }
   const keysEl = document.getElementById("report-metric-total-keys");
   if (keysEl) {
     keysEl.innerText = `${totalKeys} keys • ${sales.length} invoices`;
   }
 
-  // Render Live Preview Table
   const titleEl = document.getElementById("report-preview-title");
   const countBadge = document.getElementById("report-preview-count");
   const thead = document.getElementById("report-preview-thead");
@@ -2848,11 +3134,15 @@ function renderReportsView() {
 
   if (countBadge) countBadge.innerText = `${rows.length} record${rows.length === 1 ? '' : 's'}`;
 
-  if (dataset === "claims") {
-    if (titleEl) titleEl.innerText = "Filtered Report Results — Warranty Claims";
+  if (dataset === "claims" || dataset === "repairs") {
+    const isRepair = dataset === "repairs";
+    const idField = isRepair ? "Job_Number" : "Claim_ID";
+    const dateField = isRepair ? "Repair_Date" : "Claim_Date";
+    const statusField = isRepair ? "Repair_Status" : "Claim_Status";
+    if (titleEl) titleEl.innerText = isRepair ? "Filtered Report Results — Repair Management" : "Filtered Report Results — Warranty Claims";
     thead.innerHTML = `
       <tr>
-        <th>Claim ID</th>
+        <th>${isRepair ? "Job Number" : "Claim ID"}</th>
         <th>Bill #</th>
         <th>Customer</th>
         <th>Machine &amp; Serial #</th>
@@ -2863,18 +3153,18 @@ function renderReportsView() {
       </tr>`;
 
     if (rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 30px; color: var(--text-muted);">No warranty claims match the selected filters.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 30px; color: var(--text-muted);">No ${isRepair ? 'repair jobs' : 'warranty claims'} match the selected filters.</td></tr>`;
     } else {
       tbody.innerHTML = rows.map(c => `
         <tr class="${c.is_overdue ? 'row-overdue' : ''}">
-          <td style="font-weight: 700; font-family: monospace; color: var(--primary);">${escapeHtml(c.Claim_ID)}</td>
+          <td style="font-weight: 700; font-family: monospace; color: var(--primary);">${escapeHtml(c[idField])}</td>
           <td>${escapeHtml(c.Bill_Number || '—')}</td>
           <td>${escapeHtml(c.Customer_Name)}</td>
           <td>${escapeHtml(c.Machine_Name)} <span style="color: var(--text-muted); font-size: 11.5px;">(${escapeHtml(c.Serial_Number)})</span></td>
-          <td>${escapeHtml(c.Claim_Date || '—')}</td>
+          <td>${escapeHtml(c[dateField] || '—')}</td>
           <td>${escapeHtml(c.Courier_Tracking_ID || c.Courier_Details || '—')}${c.Courier_Send_Date ? ` (${escapeHtml(c.Courier_Send_Date)})` : ''}</td>
           <td>${escapeHtml(c.Handover_Date || '—')}</td>
-          <td><strong>${escapeHtml(c.Claim_Status)}</strong> <span style="font-size: 11px; color: var(--text-muted);">(${escapeHtml(c.countdown_text || '')})</span></td>
+          <td><strong>${escapeHtml(c[statusField])}</strong> <span style="font-size: 11px; color: var(--text-muted);">(${escapeHtml(c.countdown_text || '')})</span></td>
         </tr>`).join("");
     }
   } else if (dataset === "machines") {
@@ -2908,10 +3198,11 @@ function renderReportsView() {
       }).join("");
     }
   } else {
-    const salesUserFilter = document.getElementById("report-filter-sales-user")?.value || "all";
+    const canSeeSoldBy = isCurrentUserAdmin();
+    const salesUserFilter = canSeeSoldBy ? (document.getElementById("report-filter-sales-user")?.value || "all") : "all";
     const salesTotalAmt = rows.reduce((sum, s) => sum + (Number(s.Total_Amount) || 0), 0);
     if (titleEl) {
-      const spLabel = salesUserFilter !== "all" ? ` (${salesUserFilter})` : " (All Profiles)";
+      const spLabel = canSeeSoldBy ? (salesUserFilter !== "all" ? ` (${salesUserFilter})` : " (All Profiles)") : "";
       titleEl.innerText = `Filtered Report Results — Sales & Billing Invoices${spLabel} • ${formatLkr(salesTotalAmt)}`;
     }
     thead.innerHTML = `
@@ -2919,7 +3210,7 @@ function renderReportsView() {
         <th>Bill #</th>
         <th>Invoice Date</th>
         <th>Time</th>
-        <th>Sold By</th>
+        ${canSeeSoldBy ? "<th>Sold By</th>" : ""}
         <th>Customer Name</th>
         <th>Products &amp; Serials</th>
         <th>Items</th>
@@ -2927,14 +3218,14 @@ function renderReportsView() {
       </tr>`;
 
     if (rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 30px; color: var(--text-muted);">No sales invoices match the selected filters.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${canSeeSoldBy ? 8 : 7}" style="text-align: center; padding: 30px; color: var(--text-muted);">No sales invoices match the selected filters.</td></tr>`;
     } else {
       tbody.innerHTML = rows.map(s => `
         <tr>
           <td style="font-weight: 700; font-family: monospace; color: var(--primary);">#${escapeHtml(s.Bill_Number)}</td>
           <td>${escapeHtml(s.Invoice_Date || '—')}</td>
           <td>${escapeHtml(s.Invoice_Time || '—')}</td>
-          <td>${formatSalesPersonBadge(s.Sales_Person || 'Admin')}</td>
+          ${canSeeSoldBy ? `<td>${formatSalesPersonBadge(s.Sales_Person || 'Admin')}</td>` : ""}
           <td>${escapeHtml(s.Customer_Name)}</td>
           <td>${escapeHtml(s.Items_Summary || '—')}</td>
           <td>${escapeHtml(s.Item_Count || (s.items || []).length)}</td>
@@ -2975,16 +3266,28 @@ function setReportDatePreset(preset) {
 }
 
 function triggerReportExport(format) {
+  if (state.pendingRequestId && String(state.pendingAction || "").startsWith("export_")) {
+    return;
+  }
   const dataset = document.getElementById("report-dataset-select")?.value || "claims";
   const startDate = document.getElementById("report-export-start-date")?.value || null;
   const endDate = document.getElementById("report-export-end-date")?.value || null;
   const statusFilter = document.getElementById("report-filter-claim-status")?.value || "all";
   const licFilter = document.getElementById("report-filter-machine-license")?.value || "all";
-  const salesUserFilter = document.getElementById("report-filter-sales-user")?.value || "all";
+  const salesUserFilter = isCurrentUserAdmin()
+    ? (document.getElementById("report-filter-sales-user")?.value || "all")
+    : "all";
   const searchQ = document.getElementById("report-filter-search")?.value || "";
 
   if (dataset === "claims") {
     sendToStreamlit(format === "excel" ? "export_claims_excel" : "export_claims_pdf", {
+      start_date: startDate,
+      end_date: endDate,
+      status: statusFilter,
+      search: searchQ
+    });
+  } else if (dataset === "repairs") {
+    sendToStreamlit(format === "excel" ? "export_repairs_excel" : "export_repairs_pdf", {
       start_date: startDate,
       end_date: endDate,
       status: statusFilter,
@@ -3008,10 +3311,11 @@ function triggerReportExport(format) {
 }
 
 // =========================================================================
-// CLAIM MODALS: ADD, EDIT, DETAILS, BILL TRACING, 2-CHECK STATUS
+// CLAIM & REPAIR MODALS: ADD, EDIT, DETAILS, BILL TRACING, 2-CHECK STATUS
 // =========================================================================
 
-function populateClaimModalLookups() {
+function populateTicketModalLookups(mode) {
+  const cfg = TICKET_CONFIG[mode];
   const billsDl = document.getElementById("sales-bills-datalist");
   if (billsDl) {
     billsDl.innerHTML = (state.sales || []).map(s =>
@@ -3019,9 +3323,15 @@ function populateClaimModalLookups() {
     ).join("");
   }
 
-  const serialsDl = document.getElementById("claim-serials-datalist");
+  const serialsDl = document.getElementById(cfg.serialsDatalistId);
   if (serialsDl) {
     const serialMap = new Map();
+    (state.repairs || []).forEach(r => {
+      const sn = String(r.Serial_Number || "").trim();
+      if (sn && !serialMap.has(sn.toUpperCase())) {
+        serialMap.set(sn.toUpperCase(), { value: sn, label: `${r.Machine_Name || ''} • Repair (${r.Job_Number || ''})` });
+      }
+    });
     (state.claims || []).forEach(c => {
       const sn = String(c.Serial_Number || "").trim();
       if (sn && !serialMap.has(sn.toUpperCase())) {
@@ -3048,9 +3358,10 @@ function populateClaimModalLookups() {
   }
 }
 
-function lookupSerialForClaim(showFeedback = false) {
-  const serialNo = (document.getElementById("form-claim-serial-number")?.value || "").trim();
-  const preview = document.getElementById("claim-serial-lookup-preview");
+function lookupSerialForTicket(mode, showFeedback = false) {
+  const cfg = TICKET_CONFIG[mode];
+  const serialNo = (document.getElementById(cfg.serialInputId)?.value || "").trim();
+  const preview = document.getElementById(cfg.serialPreviewId);
   if (!preview) return;
 
   if (!serialNo) {
@@ -3060,12 +3371,12 @@ function lookupSerialForClaim(showFeedback = false) {
   }
 
   const normSerial = serialNo.toUpperCase();
-  const isEdit = document.getElementById("form-claim-is-edit")?.value === "true";
-  const origClaimId = (document.getElementById("form-claim-orig-id")?.value || "").trim();
+  const isEdit = document.getElementById(cfg.isEditId)?.value === "true";
+  const origRecId = (document.getElementById(cfg.origIdInputId)?.value || "").trim();
 
-  const matchingClaims = (state.claims || [])
-    .filter(c => String(c.Serial_Number || "").trim().toUpperCase() === normSerial && (!isEdit || String(c.Claim_ID || "").trim() !== origClaimId))
-    .sort((a, b) => String(b.Claim_Date || "").localeCompare(String(a.Claim_Date || "")));
+  const matchingOwn = (state[cfg.stateKey] || [])
+    .filter(c => String(c.Serial_Number || "").trim().toUpperCase() === normSerial && (!isEdit || String(c[cfg.idField] || "").trim() !== origRecId))
+    .sort((a, b) => String(b[cfg.dateField] || "").localeCompare(String(a[cfg.dateField] || "")));
 
   let matchingSale = null;
   let matchingSaleItem = null;
@@ -3082,12 +3393,12 @@ function lookupSerialForClaim(showFeedback = false) {
     m => String(m.Serial_Number || "").trim().toUpperCase() === normSerial
   );
 
-  if (matchingClaims.length === 0 && !matchingSale && !matchingMachine) {
+  if (matchingOwn.length === 0 && !matchingSale && !matchingMachine) {
     preview.style.borderColor = "";
     preview.style.background = "";
     if (showFeedback) {
       preview.style.display = "block";
-      preview.innerHTML = `<div style="font-size: 12.5px; color: var(--text-muted);">No previous claims, sales invoices, or registered machines found for S/N <strong>${escapeHtml(serialNo)}</strong>.</div>`;
+      preview.innerHTML = `<div style="font-size: 12.5px; color: var(--text-muted);">No previous ${cfg.entityWord.toLowerCase()}s, sales invoices, or registered machines found for S/N <strong>${escapeHtml(serialNo)}</strong>.</div>`;
     } else {
       preview.style.display = "none";
       preview.innerHTML = "";
@@ -3095,33 +3406,32 @@ function lookupSerialForClaim(showFeedback = false) {
     return;
   }
 
-  // Auto-fill blank fields from traced records (Machine -> Sale -> Latest Claim)
-  const macEl = document.getElementById("form-claim-machine-name");
-  const custNameEl = document.getElementById("form-claim-customer-name");
-  const custContEl = document.getElementById("form-claim-customer-contact");
-  const billEl = document.getElementById("form-claim-bill-number");
+  const macEl = document.getElementById(cfg.machineNameId);
+  const custNameEl = document.getElementById(cfg.custNameId);
+  const custContEl = document.getElementById(cfg.custContactId);
+  const billEl = document.getElementById(cfg.billInputId);
 
-  const inferredMachine = matchingMachine?.Machine_Name || getSaleItemModelLabel(matchingSaleItem) || matchingClaims[0]?.Machine_Name || "";
-  const inferredCustomer = matchingSale?.Customer_Name || matchingClaims[0]?.Customer_Name || "";
-  const inferredContact = matchingSale?.Customer_Contact || matchingClaims[0]?.Customer_Contact || "";
-  const inferredBill = matchingSale?.Bill_Number || matchingClaims[0]?.Bill_Number || "";
+  const inferredMachine = matchingMachine?.Machine_Name || getSaleItemModelLabel(matchingSaleItem) || matchingOwn[0]?.Machine_Name || "";
+  const inferredCustomer = matchingSale?.Customer_Name || matchingOwn[0]?.Customer_Name || "";
+  const inferredContact = matchingSale?.Customer_Contact || matchingOwn[0]?.Customer_Contact || "";
+  const inferredBill = matchingSale?.Bill_Number || matchingOwn[0]?.Bill_Number || "";
 
   if (macEl && !macEl.value.trim() && inferredMachine) macEl.value = inferredMachine;
   if (custNameEl && !custNameEl.value.trim() && inferredCustomer) custNameEl.value = inferredCustomer;
   if (custContEl && !custContEl.value.trim() && inferredContact) custContEl.value = inferredContact;
   if (billEl && !billEl.value.trim() && inferredBill) {
     billEl.value = inferredBill;
-    lookupBillForClaim(false);
+    cfg.lookupBillFn(false);
   }
 
-  const hasActiveClaim = matchingClaims.some(c => {
-    const st = String(c.Claim_Status || "").toLowerCase();
+  const hasActiveOwn = matchingOwn.some(c => {
+    const st = String(c[cfg.statusField] || "").toLowerCase();
     return st !== "complete" && st !== "completed" && st !== "cancelled" && st !== "rejected";
   });
 
-  if (matchingClaims.length > 0) {
-    preview.style.borderColor = hasActiveClaim ? "rgba(239, 68, 68, 0.5)" : "rgba(245, 158, 11, 0.45)";
-    preview.style.background = hasActiveClaim ? "rgba(239, 68, 68, 0.08)" : "rgba(245, 158, 11, 0.08)";
+  if (matchingOwn.length > 0) {
+    preview.style.borderColor = hasActiveOwn ? "rgba(239, 68, 68, 0.5)" : "rgba(245, 158, 11, 0.45)";
+    preview.style.background = hasActiveOwn ? "rgba(239, 68, 68, 0.08)" : "rgba(245, 158, 11, 0.08)";
   } else {
     preview.style.borderColor = "";
     preview.style.background = "";
@@ -3129,33 +3439,36 @@ function lookupSerialForClaim(showFeedback = false) {
 
   let sectionsHtml = "";
 
-  if (matchingClaims.length > 0) {
-    const historyCards = matchingClaims.map(c => {
+  if (matchingOwn.length > 0) {
+    const historyCards = matchingOwn.map(c => {
       const issueText = String(c.Issue || "").trim();
       const remarksText = String(c.Remarks || "").trim();
+      const rId = c[cfg.idField] || "";
+      const rDate = c[cfg.dateField] || "No date";
+      const rStat = c[cfg.statusField] || "Pending";
       return `
         <div style="margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: var(--bg-card); border: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap;">
           <div style="font-size: 12px; color: var(--text-primary); line-height: 1.45;">
             <div>
-              <strong>${escapeHtml(c.Claim_ID)}</strong>
-              <span style="color: var(--text-muted);">• ${escapeHtml(c.Claim_Date || 'No date')}</span>
+              <strong>${escapeHtml(rId)}</strong>
+              <span style="color: var(--text-muted);">• ${escapeHtml(rDate)}</span>
               ${c.Bill_Number ? `<span style="color: var(--text-muted);">• Bill #${escapeHtml(c.Bill_Number)}</span>` : ""}
-              <span style="margin-left: 4px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(148, 163, 184, 0.16);">${escapeHtml(c.Claim_Status || 'Pending')}</span>
+              <span style="margin-left: 4px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: rgba(148, 163, 184, 0.16);">${escapeHtml(rStat)}</span>
             </div>
             ${issueText ? `<div style="margin-top: 3px; color: var(--text-secondary);"><strong>Previous Issue:</strong> ${escapeHtml(issueText)}</div>` : ""}
             ${remarksText ? `<div style="margin-top: 2px; color: var(--text-muted);"><strong>Remarks:</strong> ${escapeHtml(remarksText)}</div>` : ""}
           </div>
-          <button type="button" class="btn-secondary" style="padding: 3px 9px; font-size: 11.5px; white-space: nowrap;" onclick="openClaimDetailsModal('${escapeHtml(c.Claim_ID)}')">View Claim</button>
+          <button type="button" class="btn-secondary" style="padding: 3px 9px; font-size: 11.5px; white-space: nowrap;" onclick="${cfg.openDetailsFn}('${escapeHtml(rId)}')">View ${cfg.entityWord}</button>
         </div>
       `;
     }).join("");
 
     sectionsHtml += `
       <div>
-        <div style="font-size: 12.5px; font-weight: 700; color: ${hasActiveClaim ? '#EF4444' : '#D97706'};">
-          ${hasActiveClaim ? '⚠ Active / Prior Warranty Claim Found' : '⚠ Already Claimed Previously'}: ${matchingClaims.length} Claim${matchingClaims.length === 1 ? '' : 's'} for S/N ${escapeHtml(serialNo)}
+        <div style="font-size: 12.5px; font-weight: 700; color: ${hasActiveOwn ? '#EF4444' : '#D97706'};">
+          ${hasActiveOwn ? `⚠ Active / Prior ${cfg.entityWord} Found` : `⚠ Prior ${cfg.entityWord} History`}: ${matchingOwn.length} ${cfg.entityWord}${matchingOwn.length === 1 ? '' : 's'} for S/N ${escapeHtml(serialNo)}
         </div>
-        <div style="font-size: 11.5px; color: var(--text-secondary); margin-top: 2px;">Review prior problem history below before creating another claim.</div>
+        <div style="font-size: 11.5px; color: var(--text-secondary); margin-top: 2px;">Review prior problem history below before creating another ${cfg.entityWord.toLowerCase()}.</div>
         ${historyCards}
       </div>
     `;
@@ -3186,7 +3499,7 @@ function lookupSerialForClaim(showFeedback = false) {
     }
 
     sectionsHtml += `
-      <div style="${matchingClaims.length > 0 ? 'margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border-subtle);' : ''} display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+      <div style="${matchingOwn.length > 0 ? 'margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border-subtle);' : ''} display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
         <div style="font-size: 12px; color: var(--text-secondary);">
           <strong style="color: var(--primary);">✓ Original Sale Traced:</strong> Bill #${escapeHtml(matchingSale.Bill_Number)} • ${escapeHtml(matchingSale.Customer_Name || '')} (${escapeHtml(matchingSale.Invoice_Date || '')})
         </div>
@@ -3202,7 +3515,7 @@ function lookupSerialForClaim(showFeedback = false) {
       matchingMachine.Office_Key ? "Office Key" : ""
     ].filter(Boolean).join(" + ") || "No keys recorded";
     sectionsHtml += `
-      <div style="${(matchingClaims.length > 0 || matchingSale) ? 'margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border-subtle);' : ''} font-size: 12px; color: var(--text-secondary);">
+      <div style="${(matchingOwn.length > 0 || matchingSale) ? 'margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border-subtle);' : ''} font-size: 12px; color: var(--text-secondary);">
         <strong style="color: var(--primary);">✓ Registered Machine:</strong> ${escapeHtml(matchingMachine.Machine_Name || '')} (${escapeHtml(matchingMachine.Machine_ID || '')}) • ${escapeHtml(keyTags)}
       </div>
     `;
@@ -3213,17 +3526,18 @@ function lookupSerialForClaim(showFeedback = false) {
   notifyFrameHeight();
 
   if (showFeedback) {
-    if (matchingClaims.length > 0) {
-      showToast(`Found ${matchingClaims.length} previous claim(s) for S/N ${serialNo}.`, "info");
+    if (matchingOwn.length > 0) {
+      showToast(`Found ${matchingOwn.length} previous ${cfg.entityWord.toLowerCase()}(s) for S/N ${serialNo}.`, "info");
     } else {
       showToast(`Traced details for S/N ${serialNo}.`, "success");
     }
   }
 }
 
-function lookupBillForClaim(showFeedback = false) {
-  const billNo = (document.getElementById("form-claim-bill-number")?.value || "").trim();
-  const preview = document.getElementById("claim-bill-lookup-preview");
+function lookupBillForTicket(mode, showFeedback = false) {
+  const cfg = TICKET_CONFIG[mode];
+  const billNo = (document.getElementById(cfg.billInputId)?.value || "").trim();
+  const preview = document.getElementById(cfg.billPreviewId);
   if (!preview) return;
 
   if (!billNo) {
@@ -3236,33 +3550,32 @@ function lookupBillForClaim(showFeedback = false) {
   if (!sale) {
     if (showFeedback) {
       preview.style.display = "block";
-      preview.innerHTML = `<div style="font-size: 12.5px; color: var(--text-muted);">No internal sales bill matching <strong>#${escapeHtml(billNo)}</strong>. You can still save this external Bill Number on the claim.</div>`;
+      preview.innerHTML = `<div style="font-size: 12.5px; color: var(--text-muted);">No internal sales bill matching <strong>#${escapeHtml(billNo)}</strong>. You can still save this external Bill Number on the ${cfg.entityWord.toLowerCase()}.</div>`;
     } else {
       preview.style.display = "none";
     }
     return;
   }
 
-  // Auto-fill customer details if empty
-  const custNameEl = document.getElementById("form-claim-customer-name");
-  const custContEl = document.getElementById("form-claim-customer-contact");
+  const custNameEl = document.getElementById(cfg.custNameId);
+  const custContEl = document.getElementById(cfg.custContactId);
   if (custNameEl && !custNameEl.value.trim()) custNameEl.value = sale.Customer_Name || "";
   if (custContEl && !custContEl.value.trim() && sale.Customer_Contact) custContEl.value = sale.Customer_Contact;
 
   const items = sale.items || [];
   if (items.length === 1) {
     const it = items[0];
-    const macEl = document.getElementById("form-claim-machine-name");
-    const snEl = document.getElementById("form-claim-serial-number");
+    const macEl = document.getElementById(cfg.machineNameId);
+    const snEl = document.getElementById(cfg.serialInputId);
     if (macEl && !macEl.value.trim()) macEl.value = getSaleItemModelLabel(it);
     if (snEl && !snEl.value.trim() && it.serial_number) {
       snEl.value = it.serial_number;
-      lookupSerialForClaim(false);
+      cfg.lookupSerialFn(false);
     }
   }
 
   const chipsHtml = items.map((it, idx) => `
-    <button type="button" class="sale-item-chip" onclick="selectSaleItemForClaim('${escapeHtml(sale.Bill_Number)}', ${idx})">
+    <button type="button" class="sale-item-chip" onclick="${cfg.selectSaleItemFn}('${escapeHtml(sale.Bill_Number)}', ${idx})">
       <span>Use: ${escapeHtml(getSaleItemModelLabel(it))}${it.serial_number ? ` (S/N: ${escapeHtml(it.serial_number)})` : ''}${it.warranty_months > 0 ? ` [${it.warranty_months}m]` : ''}</span>
     </button>
   `).join("");
@@ -3280,35 +3593,34 @@ function lookupBillForClaim(showFeedback = false) {
   `;
 }
 
-function selectSaleItemForClaim(billNumber, itemIndex) {
+function selectSaleItemForTicket(mode, billNumber, itemIndex) {
+  const cfg = TICKET_CONFIG[mode];
   const sale = (state.sales || []).find(s => String(s.Bill_Number) === String(billNumber));
   if (!sale || !sale.items || !sale.items[itemIndex]) return;
   const it = sale.items[itemIndex];
 
-  document.getElementById("form-claim-customer-name").value = sale.Customer_Name || "";
-  if (sale.Customer_Contact) document.getElementById("form-claim-customer-contact").value = sale.Customer_Contact;
-  document.getElementById("form-claim-machine-name").value = getSaleItemModelLabel(it);
-  document.getElementById("form-claim-serial-number").value = it.serial_number || "";
-  lookupSerialForClaim(false);
+  document.getElementById(cfg.custNameId).value = sale.Customer_Name || "";
+  if (sale.Customer_Contact) document.getElementById(cfg.custContactId).value = sale.Customer_Contact;
+  document.getElementById(cfg.machineNameId).value = getSaleItemModelLabel(it);
+  document.getElementById(cfg.serialInputId).value = it.serial_number || "";
+  cfg.lookupSerialFn(false);
   showToast("Populated product & customer from original sale!", "info");
 }
 
-function syncClaimCompletionStatus() {
-  const courierCb = document.getElementById("form-claim-courier-complete");
-  const handoverCb = document.getElementById("form-claim-handover-complete");
-  const handoverDateEl = document.getElementById("form-claim-handover-date");
-  const statusSelect = document.getElementById("form-claim-status");
-  const completeOpt = document.getElementById("opt-claim-status-complete");
-  const hint = document.getElementById("claim-status-rule-hint");
-
+function syncTicketCompletionStatus(mode) {
+  const cfg = TICKET_CONFIG[mode];
+  const courierCb = document.getElementById(cfg.courierCbId);
+  const handoverCb = document.getElementById(cfg.handoverCbId);
+  const handoverDateEl = document.getElementById(cfg.handoverDateId);
+  const statusSelect = document.getElementById(cfg.statusSelectId);
+  const completeOpt = document.getElementById(cfg.completeOptId);
+  const hint = document.getElementById(cfg.ruleHintId);
   if (!courierCb || !handoverCb || !statusSelect) return;
 
   const courierDone = courierCb.checked;
   const handoverDone = handoverCb.checked;
 
-  if (completeOpt) {
-    completeOpt.disabled = !(courierDone && handoverDone);
-  }
+  if (completeOpt) completeOpt.disabled = !(courierDone && handoverDone);
 
   if (courierDone && handoverDone) {
     statusSelect.value = "Complete";
@@ -3324,7 +3636,7 @@ function syncClaimCompletionStatus() {
       statusSelect.value = "In Progress";
     }
     if (hint) {
-      hint.innerText = "Only one condition completed — Claim remains In Progress until both Courier & Customer Hand Over are done.";
+      hint.innerText = `Only one condition completed — ${cfg.entityWord} remains In Progress until both Courier & Customer Hand Over are done.`;
       hint.style.color = "#F59E0B";
     }
   } else {
@@ -3332,137 +3644,132 @@ function syncClaimCompletionStatus() {
       statusSelect.value = "Pending";
     }
     if (hint) {
-      hint.innerText = "Claim is marked Complete only when both Courier Complete and Customer Hand Over Complete are checked.";
+      hint.innerText = `${cfg.entityWord} is marked Complete only when both Courier Complete and Customer Hand Over Complete are checked.`;
       hint.style.color = "var(--primary)";
     }
   }
 }
 
-function onClaimStatusDropdownChange() {
-  const courierDone = !!document.getElementById("form-claim-courier-complete")?.checked;
-  const handoverDone = !!document.getElementById("form-claim-handover-complete")?.checked;
-  const statusSelect = document.getElementById("form-claim-status");
+function onTicketStatusDropdownChange(mode) {
+  const cfg = TICKET_CONFIG[mode];
+  const courierDone = !!document.getElementById(cfg.courierCbId)?.checked;
+  const handoverDone = !!document.getElementById(cfg.handoverCbId)?.checked;
+  const statusSelect = document.getElementById(cfg.statusSelectId);
   if (!statusSelect) return;
 
   if (statusSelect.value === "Complete" && !(courierDone && handoverDone)) {
     showToast("Both Courier Complete and Customer Hand Over Complete must be checked before marking Complete.", "error");
-    syncClaimCompletionStatus();
+    cfg.syncStatusFn();
   } else if ((courierDone !== handoverDone) && statusSelect.value !== "Rejected" && statusSelect.value !== "Cancelled") {
     statusSelect.value = "In Progress";
-    showToast("Claim must remain In Progress while only one completion condition is met.", "info");
+    showToast(`${cfg.entityWord} must remain In Progress while only one completion condition is met.`, "info");
   }
 }
 
-function openAddClaimModal() {
-  const modal = document.getElementById("claim-modal");
-  const title = document.getElementById("claim-modal-title");
-  const isEdit = document.getElementById("form-claim-is-edit");
-  const origIdInput = document.getElementById("form-claim-orig-id");
-  const refIdInput = document.getElementById("form-claim-ref-id");
-  const idInput = document.getElementById("form-claim-id");
-  const dateInput = document.getElementById("form-claim-date");
+function openAddTicketModal(mode) {
+  const cfg = TICKET_CONFIG[mode];
+  const modal = document.getElementById(cfg.modalId);
+  const title = document.getElementById(cfg.modalTitleId);
+  const isEdit = document.getElementById(cfg.isEditId);
+  const origIdInput = document.getElementById(cfg.origIdInputId);
+  const refIdInput = document.getElementById(cfg.refIdInputId);
+  const idInput = document.getElementById(cfg.idInputId);
+  const dateInput = document.getElementById(cfg.dateInputId);
 
-  if (title) title.innerText = "Create Warranty Claim";
+  if (title) title.innerText = cfg.createTitle;
   if (isEdit) isEdit.value = "false";
   if (origIdInput) origIdInput.value = "";
   if (refIdInput) refIdInput.value = "";
-
-  // Manual Claim ID entry — NEVER auto-generate
   if (idInput) {
     idInput.disabled = false;
     idInput.value = "";
   }
 
-  const todayIso = new Date().toISOString().substring(0, 10);
-  if (dateInput) dateInput.value = todayIso;
+  if (dateInput) dateInput.value = new Date().toISOString().substring(0, 10);
 
-  document.getElementById("form-claim-bill-number").value = "";
-  document.getElementById("form-claim-customer-name").value = "";
-  document.getElementById("form-claim-customer-contact").value = "";
-  document.getElementById("form-claim-machine-name").value = "";
-  document.getElementById("form-claim-serial-number").value = "";
-  document.getElementById("form-claim-courier-tracking").value = "";
-  document.getElementById("form-claim-courier-send-date").value = "";
-  document.getElementById("form-claim-courier-complete").checked = false;
-  document.getElementById("form-claim-handover-complete").checked = false;
-  document.getElementById("form-claim-handover-date").value = "";
-  document.getElementById("form-claim-status").value = "Pending";
-  const issueEl = document.getElementById("form-claim-issue");
+  document.getElementById(cfg.billInputId).value = "";
+  document.getElementById(cfg.custNameId).value = "";
+  document.getElementById(cfg.custContactId).value = "";
+  document.getElementById(cfg.machineNameId).value = "";
+  document.getElementById(cfg.serialInputId).value = "";
+  document.getElementById(cfg.trackingInputId).value = "";
+  document.getElementById(cfg.sendDateInputId).value = "";
+  document.getElementById(cfg.courierCbId).checked = false;
+  document.getElementById(cfg.handoverCbId).checked = false;
+  document.getElementById(cfg.handoverDateId).value = "";
+  document.getElementById(cfg.statusSelectId).value = "Pending";
+  const issueEl = document.getElementById(cfg.issueInputId);
   if (issueEl) issueEl.value = "";
-  document.getElementById("form-claim-remarks").value = "";
+  document.getElementById(cfg.remarksInputId).value = "";
 
-  const preview = document.getElementById("claim-bill-lookup-preview");
+  const preview = document.getElementById(cfg.billPreviewId);
   if (preview) { preview.style.display = "none"; preview.innerHTML = ""; }
-  const serialPreview = document.getElementById("claim-serial-lookup-preview");
+  const serialPreview = document.getElementById(cfg.serialPreviewId);
   if (serialPreview) { serialPreview.style.display = "none"; serialPreview.innerHTML = ""; serialPreview.style.borderColor = ""; serialPreview.style.background = ""; }
 
-  populateClaimModalLookups();
-  recalculateClaimDeadline();
-  syncClaimCompletionStatus();
+  populateTicketModalLookups(mode);
+  cfg.recalcDeadlineFn();
+  cfg.syncStatusFn();
 
   if (modal) modal.classList.add("show");
   notifyFrameHeight();
 }
 
-function openEditClaimModal(claimId) {
-  const claim = (state.claims || []).find(c => c.Claim_ID === claimId);
-  if (!claim) return;
+function openEditTicketModal(mode, recordId) {
+  const cfg = TICKET_CONFIG[mode];
+  const record = (state[cfg.stateKey] || []).find(c => c[cfg.idField] === recordId);
+  if (!record) return;
 
-  const modal = document.getElementById("claim-modal");
-  const title = document.getElementById("claim-modal-title");
-  const isEdit = document.getElementById("form-claim-is-edit");
-  const origIdInput = document.getElementById("form-claim-orig-id");
-  const refIdInput = document.getElementById("form-claim-ref-id");
-  const idInput = document.getElementById("form-claim-id");
+  const modal = document.getElementById(cfg.modalId);
+  const title = document.getElementById(cfg.modalTitleId);
+  const isEdit = document.getElementById(cfg.isEditId);
+  const origIdInput = document.getElementById(cfg.origIdInputId);
+  const refIdInput = document.getElementById(cfg.refIdInputId);
+  const idInput = document.getElementById(cfg.idInputId);
 
-  if (title) title.innerText = `Edit Warranty Claim (${claimId})`;
+  if (title) title.innerText = `${cfg.editPrefix} (${recordId})`;
   if (isEdit) isEdit.value = "true";
-  if (origIdInput) origIdInput.value = claim.Claim_ID || "";
-  if (refIdInput) refIdInput.value = claim.Internal_Ref_ID || "";
+  if (origIdInput) origIdInput.value = record[cfg.idField] || "";
+  if (refIdInput) refIdInput.value = record.Internal_Ref_ID || "";
   if (idInput) {
     idInput.disabled = false;
-    idInput.value = claim.Claim_ID || "";
+    idInput.value = record[cfg.idField] || "";
   }
 
-  document.getElementById("form-claim-bill-number").value = claim.Bill_Number || "";
-  document.getElementById("form-claim-customer-name").value = claim.Customer_Name || "";
-  document.getElementById("form-claim-customer-contact").value = claim.Customer_Contact || "";
-  document.getElementById("form-claim-machine-name").value = claim.Machine_Name || "";
-  document.getElementById("form-claim-serial-number").value = claim.Serial_Number || "";
-  document.getElementById("form-claim-date").value = claim.Claim_Date || "";
-  document.getElementById("form-claim-courier-tracking").value = claim.Courier_Tracking_ID || claim.Courier_Details || "";
-  document.getElementById("form-claim-courier-send-date").value = claim.Courier_Send_Date || "";
-  document.getElementById("form-claim-courier-complete").checked = !!claim.courier_complete;
-  document.getElementById("form-claim-handover-complete").checked = !!claim.handover_complete;
-  document.getElementById("form-claim-handover-date").value = claim.Handover_Date || "";
+  document.getElementById(cfg.billInputId).value = record.Bill_Number || "";
+  document.getElementById(cfg.custNameId).value = record.Customer_Name || "";
+  document.getElementById(cfg.custContactId).value = record.Customer_Contact || "";
+  document.getElementById(cfg.machineNameId).value = record.Machine_Name || "";
+  document.getElementById(cfg.serialInputId).value = record.Serial_Number || "";
+  document.getElementById(cfg.dateInputId).value = record[cfg.dateField] || "";
+  document.getElementById(cfg.trackingInputId).value = record.Courier_Tracking_ID || record.Courier_Details || "";
+  document.getElementById(cfg.sendDateInputId).value = record.Courier_Send_Date || "";
+  document.getElementById(cfg.courierCbId).checked = !!record.courier_complete;
+  document.getElementById(cfg.handoverCbId).checked = !!record.handover_complete;
+  document.getElementById(cfg.handoverDateId).value = record.Handover_Date || "";
 
-  let statusVal = claim.Claim_Status || "Pending";
+  let statusVal = record[cfg.statusField] || "Pending";
   if (statusVal === "Completed") statusVal = "Complete";
   if (statusVal === "Processing") statusVal = "In Progress";
-  document.getElementById("form-claim-status").value = statusVal;
-  const issueEl = document.getElementById("form-claim-issue");
-  if (issueEl) issueEl.value = claim.Issue || "";
-  document.getElementById("form-claim-remarks").value = claim.Remarks || "";
+  document.getElementById(cfg.statusSelectId).value = statusVal;
+  const issueEl = document.getElementById(cfg.issueInputId);
+  if (issueEl) issueEl.value = record.Issue || "";
+  document.getElementById(cfg.remarksInputId).value = record.Remarks || "";
 
-  populateClaimModalLookups();
-  lookupBillForClaim(false);
-  lookupSerialForClaim(false);
-  recalculateClaimDeadline();
-  syncClaimCompletionStatus();
-  closeClaimDetailsModal();
+  populateTicketModalLookups(mode);
+  cfg.lookupBillFn(false);
+  cfg.lookupSerialFn(false);
+  cfg.recalcDeadlineFn();
+  cfg.syncStatusFn();
+  cfg.closeDetailsFn();
   if (modal) modal.classList.add("show");
   notifyFrameHeight();
 }
 
-function closeClaimModal() {
-  const modal = document.getElementById("claim-modal");
-  if (modal) modal.classList.remove("show");
-  notifyFrameHeight();
-}
-
-function recalculateClaimDeadline() {
-  const dateInput = document.getElementById("form-claim-date");
-  const deadlineInput = document.getElementById("form-claim-deadline");
+function recalculateTicketDeadline(mode) {
+  const cfg = TICKET_CONFIG[mode];
+  const dateInput = document.getElementById(cfg.dateInputId);
+  const deadlineInput = document.getElementById(cfg.deadlineInputId);
   if (!dateInput || !deadlineInput) return;
 
   const val = dateInput.value;
@@ -3470,7 +3777,6 @@ function recalculateClaimDeadline() {
     deadlineInput.value = "";
     return;
   }
-
   const d = new Date(val);
   if (!isNaN(d.getTime())) {
     d.setDate(d.getDate() + 14);
@@ -3478,113 +3784,119 @@ function recalculateClaimDeadline() {
   }
 }
 
-function handleClaimFormSubmit(e) {
+function handleTicketFormSubmit(mode, e) {
   e.preventDefault();
+  const cfg = TICKET_CONFIG[mode];
 
-  const isEdit = document.getElementById("form-claim-is-edit")?.value === "true";
-  const claimId = document.getElementById("form-claim-id")?.value.trim();
-  const origId = document.getElementById("form-claim-orig-id")?.value.trim();
-  const refId = document.getElementById("form-claim-ref-id")?.value.trim();
-  const billNumber = document.getElementById("form-claim-bill-number")?.value.trim();
-  const customerName = document.getElementById("form-claim-customer-name")?.value.trim();
-  const customerContact = document.getElementById("form-claim-customer-contact")?.value.trim();
-  const machineName = document.getElementById("form-claim-machine-name")?.value.trim();
-  const serialNumber = document.getElementById("form-claim-serial-number")?.value.trim();
-  const claimDate = document.getElementById("form-claim-date")?.value;
-  const trackingId = document.getElementById("form-claim-courier-tracking")?.value.trim();
-  const sendDate = document.getElementById("form-claim-courier-send-date")?.value;
-  const courierComplete = !!document.getElementById("form-claim-courier-complete")?.checked;
-  const handoverComplete = !!document.getElementById("form-claim-handover-complete")?.checked;
-  const handoverDate = document.getElementById("form-claim-handover-date")?.value;
-  const status = document.getElementById("form-claim-status")?.value;
-  const issue = document.getElementById("form-claim-issue")?.value.trim() || "";
-  const remarks = document.getElementById("form-claim-remarks")?.value.trim();
+  const isEdit = document.getElementById(cfg.isEditId)?.value === "true";
+  const recordId = document.getElementById(cfg.idInputId)?.value.trim();
+  const origId = document.getElementById(cfg.origIdInputId)?.value.trim();
+  const refId = document.getElementById(cfg.refIdInputId)?.value.trim();
+  const billNumber = document.getElementById(cfg.billInputId)?.value.trim();
+  const customerName = document.getElementById(cfg.custNameId)?.value.trim();
+  const customerContact = document.getElementById(cfg.custContactId)?.value.trim();
+  const machineName = document.getElementById(cfg.machineNameId)?.value.trim();
+  const serialNumber = document.getElementById(cfg.serialInputId)?.value.trim();
+  const ticketDate = document.getElementById(cfg.dateInputId)?.value;
+  const trackingId = document.getElementById(cfg.trackingInputId)?.value.trim();
+  const sendDate = document.getElementById(cfg.sendDateInputId)?.value;
+  const courierComplete = !!document.getElementById(cfg.courierCbId)?.checked;
+  const handoverComplete = !!document.getElementById(cfg.handoverCbId)?.checked;
+  const handoverDate = document.getElementById(cfg.handoverDateId)?.value;
+  const status = document.getElementById(cfg.statusSelectId)?.value;
+  const issue = document.getElementById(cfg.issueInputId)?.value.trim() || "";
+  const remarks = document.getElementById(cfg.remarksInputId)?.value.trim();
 
-  if (!claimId) {
-    showToast("Please enter Warranty Claim ID manually.", "error");
+  if (!recordId) {
+    showToast(`Please enter ${cfg.idLabel} manually.`, "error");
     return;
   }
-  if (!customerName || !customerContact || !machineName || !serialNumber || !claimDate) {
-    showToast("Please fill all required claim fields.", "error");
+  if (!customerName || !customerContact || !machineName || !serialNumber || !ticketDate) {
+    showToast(`Please fill all required ${cfg.entityWord.toLowerCase()} fields.`, "error");
     return;
   }
 
   const payload = {
-    Claim_ID: claimId,
+    [cfg.idField]: recordId,
     Bill_Number: billNumber,
     Customer_Name: customerName,
     Customer_Contact: customerContact,
     Machine_Name: machineName,
     Serial_Number: serialNumber,
-    Claim_Date: claimDate,
+    [cfg.dateField]: ticketDate,
     Courier_Tracking_ID: trackingId,
     Courier_Send_Date: sendDate,
     Courier_Complete: courierComplete,
     Handover_Complete: handoverComplete,
     Handover_Date: handoverDate,
-    Claim_Status: status,
+    [cfg.statusField]: status,
     Issue: issue,
     Remarks: remarks
   };
 
   if (isEdit) {
     payload.Internal_Ref_ID = refId;
-    if (origId && origId !== claimId && !refId) {
-      payload.Original_Claim_ID = origId;
+    if (origId && origId !== recordId && !refId) {
+      payload[cfg.origIdField] = origId;
     }
-    sendToStreamlit("update_claim", payload);
+    sendToStreamlit(cfg.updateAction, payload);
   } else {
-    sendToStreamlit("add_claim", payload);
+    sendToStreamlit(cfg.addAction, payload);
   }
 
-  closeClaimModal();
+  cfg.closeModalFn();
 }
 
-function deleteClaim(claimId, skipConfirm = false) {
-  if (!hasPermission("claims", "delete")) {
-    showToast("Permission denied: Your account does not have permission to delete warranty claims.", "error");
+function deleteTicketRecord(mode, recordId, skipConfirm = false) {
+  const cfg = TICKET_CONFIG[mode];
+  if (!hasPermission(cfg.permModule, "delete")) {
+    showToast(`Permission denied: Your account does not have permission to delete ${cfg.entityWordLower}s.`, "error");
     return;
   }
   const execDelete = () => {
-    sendToStreamlit("delete_claim", { Claim_ID: claimId });
+    sendToStreamlit(cfg.deleteAction, { [cfg.idField]: recordId });
   };
   if (skipConfirm) {
     execDelete();
     return;
   }
   openConfirmDeleteModal(
-    `Delete Claim ${claimId}?`,
-    `Warranty Claim ${claimId} will be removed from active claims and archived to the Master Admin Audit Recycle Bin.`,
+    `Delete ${cfg.entityWord} ${recordId}?`,
+    `${cfg.entityWord} ${recordId} will be removed from active records and archived to the Master Admin Audit Recycle Bin.`,
     execDelete
   );
 }
 
-function openClaimDetailsModal(claimId) {
-  const claim = (state.claims || []).find(c => c.Claim_ID === claimId);
-  if (!claim) return;
+function openTicketDetailsModal(mode, recordId) {
+  const cfg = TICKET_CONFIG[mode];
+  const record = (state[cfg.stateKey] || []).find(c => c[cfg.idField] === recordId);
+  if (!record) return;
 
-  const modal = document.getElementById("claim-details-modal");
-  const body = document.getElementById("claim-details-body");
-  const editBtn = document.getElementById("btn-edit-from-claim-details");
+  const modal = document.getElementById(cfg.detailsModalId);
+  const body = document.getElementById(cfg.detailsBodyId);
+  const editBtn = document.getElementById(cfg.detailsEditBtnId);
 
   if (editBtn) {
-    editBtn.onclick = () => openEditClaimModal(claimId);
+    editBtn.onclick = () => {
+      if (mode === "repairs") openEditRepairModal(recordId);
+      else openEditClaimModal(recordId);
+    };
   }
 
-  const stLower = (claim.Claim_Status || "").toLowerCase();
+  const stLower = (record[cfg.statusField] || "").toLowerCase();
   let slaAlertBox = "";
   if (stLower === "complete" || stLower === "completed") {
-    slaAlertBox = `<div style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 8px; padding: 12px; margin-bottom: 16px; color: #10B981; font-weight: 600;">✓ Claim Complete — Handed over on ${escapeHtml(claim.Handover_Date || claim.Completed_Date || 'Record')}</div>`;
-  } else if (claim.is_overdue) {
-    slaAlertBox = `<div style="background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.4); border-radius: 8px; padding: 12px; margin-bottom: 16px; color: #DC2626; font-weight: 700;">⚠️ OVERDUE BY ${claim.days_overdue || Math.abs(claim.days_remaining)} DAYS — 14-day SLA deadline was ${escapeHtml(claim.Deadline_Date || '')}</div>`;
-  } else if (claim.is_due_soon) {
-    slaAlertBox = `<div style="background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 8px; padding: 12px; margin-bottom: 16px; color: #D97706; font-weight: 600;">⏱️ DUE IN ${claim.days_remaining} DAYS — 14-day SLA deadline is ${escapeHtml(claim.Deadline_Date || '')}</div>`;
+    slaAlertBox = `<div style="background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 8px; padding: 12px; margin-bottom: 16px; color: #10B981; font-weight: 600;">✓ ${cfg.entityWord} Complete — Handed over on ${escapeHtml(record.Handover_Date || record.Completed_Date || 'Record')}</div>`;
+  } else if (record.is_overdue) {
+    slaAlertBox = `<div style="background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.4); border-radius: 8px; padding: 12px; margin-bottom: 16px; color: #DC2626; font-weight: 700;">⚠️ OVERDUE BY ${record.days_overdue || Math.abs(record.days_remaining)} DAYS — 14-day SLA deadline was ${escapeHtml(record.Deadline_Date || '')}</div>`;
+  } else if (record.is_due_soon) {
+    slaAlertBox = `<div style="background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 8px; padding: 12px; margin-bottom: 16px; color: #D97706; font-weight: 600;">⏱️ DUE IN ${record.days_remaining} DAYS — 14-day SLA deadline is ${escapeHtml(record.Deadline_Date || '')}</div>`;
   } else {
-    slaAlertBox = `<div style="background: rgba(37, 99, 235, 0.1); border: 1px solid rgba(37, 99, 235, 0.25); border-radius: 8px; padding: 12px; margin-bottom: 16px; color: #2563EB; font-weight: 600;">⏱️ ${claim.days_remaining} days remaining until 14-day deadline (${escapeHtml(claim.Deadline_Date || '')})</div>`;
+    slaAlertBox = `<div style="background: rgba(37, 99, 235, 0.1); border: 1px solid rgba(37, 99, 235, 0.25); border-radius: 8px; padding: 12px; margin-bottom: 16px; color: #2563EB; font-weight: 600;">⏱️ ${record.days_remaining} days remaining until 14-day deadline (${escapeHtml(record.Deadline_Date || '')})</div>`;
   }
 
-  const billAction = claim.has_linked_sale
-    ? `<button type="button" class="btn-secondary" style="padding: 2px 8px; font-size: 11px; margin-left: 8px;" onclick="closeClaimDetailsModal(); openInvoiceViewerModal('${escapeHtml(claim.Bill_Number)}')">View Invoice</button>`
+  const billAction = record.has_linked_sale
+    ? `<button type="button" class="btn-secondary" style="padding: 2px 8px; font-size: 11px; margin-left: 8px;" onclick="closeClaimDetailsModal(); closeRepairDetailsModal(); openInvoiceViewerModal('${escapeHtml(record.Bill_Number)}')">View Invoice</button>`
     : '';
 
   if (body) {
@@ -3592,65 +3904,64 @@ function openClaimDetailsModal(claimId) {
       ${slaAlertBox}
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
         <div>
-          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Warranty Claim ID</div>
-          <div style="font-size: 16px; font-weight: 700; color: var(--primary); font-family: monospace;">${escapeHtml(claim.Claim_ID)}</div>
+          <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">${cfg.idLabel}</div>
+          <div style="font-size: 16px; font-weight: 700; color: var(--primary); font-family: monospace;">${escapeHtml(record[cfg.idField])}</div>
         </div>
         <div>
           <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Bill Number (Invoice #)</div>
           <div style="font-size: 15px; font-weight: 600; display: flex; align-items: center;">
-            ${claim.Bill_Number ? `#${escapeHtml(claim.Bill_Number)}` : '—'}${billAction}
+            ${record.Bill_Number ? `#${escapeHtml(record.Bill_Number)}` : '—'}${billAction}
           </div>
         </div>
         <div>
           <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Customer Name</div>
-          <div style="font-size: 14.5px; font-weight: 600; color: var(--text-primary);">${escapeHtml(claim.Customer_Name)}</div>
+          <div style="font-size: 14.5px; font-weight: 600; color: var(--text-primary);">${escapeHtml(record.Customer_Name)}</div>
         </div>
         <div>
           <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Customer Contact</div>
-          <div style="font-size: 14px; color: var(--text-primary);">${escapeHtml(claim.Customer_Contact)}</div>
+          <div style="font-size: 14px; color: var(--text-primary);">${escapeHtml(record.Customer_Contact)}</div>
         </div>
         <div>
           <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Machine Name / Model</div>
-          <div style="font-size: 14.5px; font-weight: 600; color: var(--text-primary);">${escapeHtml(claim.Machine_Name)}</div>
+          <div style="font-size: 14.5px; font-weight: 600; color: var(--text-primary);">${escapeHtml(record.Machine_Name)}</div>
         </div>
         <div>
           <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Machine Serial Number</div>
-          <div style="font-size: 14px; font-family: monospace; font-weight: 600;">${escapeHtml(claim.Serial_Number)}</div>
+          <div style="font-size: 14px; font-family: monospace; font-weight: 600;">${escapeHtml(record.Serial_Number)}</div>
         </div>
         <div>
           <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">Item in Date</div>
-          <div style="font-size: 14px;">${escapeHtml(claim.Claim_Date || '—')}</div>
+          <div style="font-size: 14px;">${escapeHtml(record[cfg.dateField] || '—')}</div>
         </div>
         <div>
           <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600;">14-Day SLA Deadline</div>
-          <div style="font-size: 14px; font-weight: 600;">${escapeHtml(claim.Deadline_Date || '—')}</div>
+          <div style="font-size: 14px; font-weight: 600;">${escapeHtml(record.Deadline_Date || '—')}</div>
         </div>
       </div>
 
-      <!-- Courier & Completion Tracking Card -->
       <div class="form-section-box" style="margin-bottom: 14px;">
         <div style="font-size: 11.5px; text-transform: uppercase; color: var(--text-muted); font-weight: 700; margin-bottom: 8px;">Courier Details &amp; Completion Status</div>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px;">
-          <div><strong>Tracking ID:</strong> ${escapeHtml(claim.Courier_Tracking_ID || claim.Courier_Details || '—')}</div>
-          <div><strong>Send Date:</strong> ${escapeHtml(claim.Courier_Send_Date || '—')}</div>
-          <div><strong>Courier Complete:</strong> ${claim.courier_complete ? '<span style="color:#10B981;font-weight:700;">✓ Yes</span>' : 'No'}</div>
-          <div><strong>Customer Hand Over Complete:</strong> ${claim.handover_complete ? '<span style="color:#10B981;font-weight:700;">✓ Yes</span>' : 'No'}</div>
-          <div><strong>Customer Hand Over Date:</strong> ${escapeHtml(claim.Handover_Date || '—')}</div>
-          <div><strong>Overall Claim Status:</strong> <strong>${escapeHtml(claim.Claim_Status || 'Pending')}</strong></div>
+          <div><strong>Tracking ID:</strong> ${escapeHtml(record.Courier_Tracking_ID || record.Courier_Details || '—')}</div>
+          <div><strong>Send Date:</strong> ${escapeHtml(record.Courier_Send_Date || '—')}</div>
+          <div><strong>Courier Complete:</strong> ${record.courier_complete ? '<span style="color:#10B981;font-weight:700;">✓ Yes</span>' : 'No'}</div>
+          <div><strong>Customer Hand Over Complete:</strong> ${record.handover_complete ? '<span style="color:#10B981;font-weight:700;">✓ Yes</span>' : 'No'}</div>
+          <div><strong>Customer Hand Over Date:</strong> ${escapeHtml(record.Handover_Date || '—')}</div>
+          <div><strong>Overall ${cfg.entityWord} Status:</strong> <strong>${escapeHtml(record[cfg.statusField] || 'Pending')}</strong></div>
         </div>
       </div>
 
       <div style="margin-bottom: 12px;">
         <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600; margin-bottom: 4px;">Issue</div>
         <div style="background: var(--bg-card-subtle); padding: 10px 14px; border-radius: 8px; font-size: 13.5px; border: 1px solid var(--border-subtle); white-space: pre-wrap;">
-          ${claim.Issue ? escapeHtml(claim.Issue) : 'No issue description entered.'}
+          ${record.Issue ? escapeHtml(record.Issue) : 'No issue description entered.'}
         </div>
       </div>
 
       <div>
         <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 600; margin-bottom: 4px;">Additional Remarks &amp; Technical Notes</div>
         <div style="background: var(--bg-card-subtle); padding: 10px 14px; border-radius: 8px; font-size: 13.5px; border: 1px solid var(--border-subtle); white-space: pre-wrap;">
-          ${claim.Remarks ? escapeHtml(claim.Remarks) : 'No remarks entered.'}
+          ${record.Remarks ? escapeHtml(record.Remarks) : 'No remarks entered.'}
         </div>
       </div>`;
   }
@@ -3659,11 +3970,37 @@ function openClaimDetailsModal(claimId) {
   notifyFrameHeight();
 }
 
-function closeClaimDetailsModal() {
-  const modal = document.getElementById("claim-details-modal");
-  if (modal) modal.classList.remove("show");
-  notifyFrameHeight();
-}
+// Public Claim Modal & Action Bindings
+function populateClaimModalLookups() { populateTicketModalLookups("claims"); }
+function lookupSerialForClaim(showFeedback = false) { lookupSerialForTicket("claims", showFeedback); }
+function lookupBillForClaim(showFeedback = false) { lookupBillForTicket("claims", showFeedback); }
+function selectSaleItemForClaim(billNumber, itemIndex) { selectSaleItemForTicket("claims", billNumber, itemIndex); }
+function syncClaimCompletionStatus() { syncTicketCompletionStatus("claims"); }
+function onClaimStatusDropdownChange() { onTicketStatusDropdownChange("claims"); }
+function openAddClaimModal() { openAddTicketModal("claims"); }
+function openEditClaimModal(claimId) { openEditTicketModal("claims", claimId); }
+function closeClaimModal() { const m = document.getElementById("claim-modal"); if (m) m.classList.remove("show"); notifyFrameHeight(); }
+function recalculateClaimDeadline() { recalculateTicketDeadline("claims"); }
+function handleClaimFormSubmit(e) { handleTicketFormSubmit("claims", e); }
+function deleteClaim(claimId, skipConfirm = false) { deleteTicketRecord("claims", claimId, skipConfirm); }
+function openClaimDetailsModal(claimId) { openTicketDetailsModal("claims", claimId); }
+function closeClaimDetailsModal() { const m = document.getElementById("claim-details-modal"); if (m) m.classList.remove("show"); notifyFrameHeight(); }
+
+// Public Repair Management Modal & Action Bindings
+function populateRepairModalLookups() { populateTicketModalLookups("repairs"); }
+function lookupSerialForRepair(showFeedback = false) { lookupSerialForTicket("repairs", showFeedback); }
+function lookupBillForRepair(showFeedback = false) { lookupBillForTicket("repairs", showFeedback); }
+function selectSaleItemForRepair(billNumber, itemIndex) { selectSaleItemForTicket("repairs", billNumber, itemIndex); }
+function syncRepairCompletionStatus() { syncTicketCompletionStatus("repairs"); }
+function onRepairStatusDropdownChange() { onTicketStatusDropdownChange("repairs"); }
+function openAddRepairModal() { openAddTicketModal("repairs"); }
+function openEditRepairModal(jobNumber) { openEditTicketModal("repairs", jobNumber); }
+function closeRepairModal() { const m = document.getElementById("repair-modal"); if (m) m.classList.remove("show"); notifyFrameHeight(); }
+function recalculateRepairDeadline() { recalculateTicketDeadline("repairs"); }
+function handleRepairFormSubmit(e) { handleTicketFormSubmit("repairs", e); }
+function deleteRepair(jobNumber, skipConfirm = false) { deleteTicketRecord("repairs", jobNumber, skipConfirm); }
+function openRepairDetailsModal(jobNumber) { openTicketDetailsModal("repairs", jobNumber); }
+function closeRepairDetailsModal() { const m = document.getElementById("repair-details-modal"); if (m) m.classList.remove("show"); notifyFrameHeight(); }
 
 // =========================================================================
 // MACHINE MODALS: ADD, EDIT, DETAILS
@@ -3871,6 +4208,15 @@ function handleGlobalSearchInput(query) {
     (c.Courier_Tracking_ID || "").toLowerCase().includes(q)
   ).slice(0, 4);
 
+  const matchedRepairs = (state.repairs || []).filter(r =>
+    (r.Job_Number || "").toLowerCase().includes(q) ||
+    (r.Bill_Number || "").toLowerCase().includes(q) ||
+    (r.Customer_Name || "").toLowerCase().includes(q) ||
+    (r.Machine_Name || "").toLowerCase().includes(q) ||
+    (r.Serial_Number || "").toLowerCase().includes(q) ||
+    (r.Courier_Tracking_ID || "").toLowerCase().includes(q)
+  ).slice(0, 4);
+
   const matchedMachines = (state.machines || []).filter(m =>
     (m.Machine_ID || "").toLowerCase().includes(q) ||
     (m.Machine_Name || "").toLowerCase().includes(q) ||
@@ -3884,8 +4230,8 @@ function handleGlobalSearchInput(query) {
     (s.Items_Summary || "").toLowerCase().includes(q)
   ).slice(0, 4);
 
-  if (matchedClaims.length === 0 && matchedMachines.length === 0 && matchedSales.length === 0) {
-    dropdown.innerHTML = `<div style="padding: 12px 16px; font-size: 13px; color: var(--text-muted);">No claims, machines, or invoices matching "${escapeHtml(query)}"</div>`;
+  if (matchedClaims.length === 0 && matchedRepairs.length === 0 && matchedMachines.length === 0 && matchedSales.length === 0) {
+    dropdown.innerHTML = `<div style="padding: 12px 16px; font-size: 13px; color: var(--text-muted);">No claims, repairs, machines, or invoices matching "${escapeHtml(query)}"</div>`;
     dropdown.classList.add("show");
     return;
   }
@@ -3898,6 +4244,17 @@ function handleGlobalSearchInput(query) {
         <div style="padding: 10px 14px; border-bottom: 1px solid var(--border-subtle); cursor: pointer;" onclick="openClaimDetailsModal('${escapeHtml(c.Claim_ID)}'); document.getElementById('search-results-dropdown').classList.remove('show');">
           <div style="font-weight: 600; font-size: 13px; color: var(--primary);">${escapeHtml(c.Claim_ID)}: ${escapeHtml(c.Customer_Name)}</div>
           <div style="font-size: 12px; color: var(--text-muted);">${escapeHtml(c.Machine_Name)} • S/N: ${escapeHtml(c.Serial_Number)}</div>
+        </div>`;
+    });
+  }
+
+  if (matchedRepairs.length > 0) {
+    html += `<div style="padding: 8px 14px; font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text-muted); background: var(--bg-card-subtle);">Repair Management</div>`;
+    matchedRepairs.forEach(r => {
+      html += `
+        <div style="padding: 10px 14px; border-bottom: 1px solid var(--border-subtle); cursor: pointer;" onclick="openRepairDetailsModal('${escapeHtml(r.Job_Number)}'); document.getElementById('search-results-dropdown').classList.remove('show');">
+          <div style="font-weight: 600; font-size: 13px; color: var(--primary);">${escapeHtml(r.Job_Number)}: ${escapeHtml(r.Customer_Name)}</div>
+          <div style="font-size: 12px; color: var(--text-muted);">${escapeHtml(r.Machine_Name)} • S/N: ${escapeHtml(r.Serial_Number)}</div>
         </div>`;
     });
   }
@@ -4036,7 +4393,7 @@ function renderPermissionsTable() {
 
   const users = state.userPermissions || [];
   if (users.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 36px; color: var(--text-muted);">No managed user profiles loaded.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; padding: 36px; color: var(--text-muted);">No managed user profiles loaded.</td></tr>`;
     return;
   }
 
@@ -4060,6 +4417,7 @@ function renderPermissionsTable() {
         </td>
         <td>${roleBadge}</td>
         <td>${formatPermChips(perms.claims)}</td>
+        <td>${formatPermChips(perms.repairs || perms.claims)}</td>
         <td>${formatPermChips(perms.machines)}</td>
         <td>${formatPermChips(perms.sales)}</td>
         <td>${formatPermChips(perms.reports, ["view", "export"])}</td>
@@ -4081,7 +4439,7 @@ function setModalPermissionCheckboxes(perms) {
     const el = document.getElementById(id);
     if (el) el.checked = !!val;
   };
-  ["claims", "machines", "sales"].forEach(mod => {
+  ["claims", "repairs", "machines", "sales"].forEach(mod => {
     ["view", "add", "edit", "delete"].forEach(act => {
       setCb(`perm-${mod}-${act}`, p[mod] ? p[mod][act] : (act !== "delete"));
     });
@@ -4095,6 +4453,7 @@ function applyPermissionPresetToModal() {
   const allowDel = roleVal === "Admin";
   setModalPermissionCheckboxes({
     claims: { view: true, add: true, edit: true, delete: allowDel },
+    repairs: { view: true, add: true, edit: true, delete: allowDel },
     machines: { view: true, add: true, edit: true, delete: allowDel },
     sales: { view: true, add: true, edit: true, delete: allowDel },
     reports: { view: true, export: true }
@@ -4174,6 +4533,7 @@ function handleUserPermissionSubmit(e) {
   const getCb = (id) => !!document.getElementById(id)?.checked;
   const permissions = {
     claims: { view: getCb("perm-claims-view"), add: getCb("perm-claims-add"), edit: getCb("perm-claims-edit"), delete: getCb("perm-claims-delete") },
+    repairs: { view: getCb("perm-repairs-view"), add: getCb("perm-repairs-add"), edit: getCb("perm-repairs-edit"), delete: getCb("perm-repairs-delete") },
     machines: { view: getCb("perm-machines-view"), add: getCb("perm-machines-add"), edit: getCb("perm-machines-edit"), delete: getCb("perm-machines-delete") },
     sales: { view: getCb("perm-sales-view"), add: getCb("perm-sales-add"), edit: getCb("perm-sales-edit"), delete: getCb("perm-sales-delete") },
     reports: { view: getCb("perm-reports-view"), export: getCb("perm-reports-export") }
@@ -4241,7 +4601,8 @@ function renderRecycleBinTable() {
   tbody.innerHTML = filtered.map(item => {
     const typePill = item.Entity_Type === "Sale"
       ? `<span class="badge-completed">Sale</span>`
-      : (item.Entity_Type === "Machine" ? `<span class="badge-processing">Machine</span>` : `<span class="badge-pending">Claim</span>`);
+      : (item.Entity_Type === "Machine" ? `<span class="badge-processing">Machine</span>`
+        : (item.Entity_Type === "Repair" ? `<span class="badge-due-soon">Repair</span>` : `<span class="badge-pending">Claim</span>`));
     const dtText = String(item.Deleted_At || "").replace("T", " ").substring(0, 19);
 
     return `

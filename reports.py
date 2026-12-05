@@ -528,6 +528,56 @@ class ReportService:
     # Warranty Claims Analytics & Reports (14-Day SLA Tracking)
     # =========================================================================
 
+    def _summarize_ticket_kpis(
+        self,
+        records: List[Dict[str, Any]],
+        status_field: str
+    ) -> Dict[str, Any]:
+        """Computes SLA & status breakdown metrics shared by Warranty Claims and Repair Jobs."""
+        total = len(records)
+        pending = processing = completed = rejected = overdue = due_soon = on_track = 0
+        total_days_elapsed = 0
+
+        for r in records:
+            status = str(r.get(status_field, "Pending")).strip().lower()
+            is_overdue = r.get("is_overdue", False)
+            is_due_soon = r.get("is_due_soon", False)
+            days_elapsed = r.get("days_elapsed", 0)
+            if isinstance(days_elapsed, (int, float)):
+                total_days_elapsed += days_elapsed
+
+            if status in ("complete", "completed", "resolved"):
+                completed += 1
+            elif status in ("rejected", "cancelled"):
+                rejected += 1
+            elif status in ("in progress", "processing"):
+                processing += 1
+            else:
+                pending += 1
+
+            if is_overdue:
+                overdue += 1
+            elif is_due_soon:
+                due_soon += 1
+            elif status not in ("complete", "completed", "resolved", "rejected", "cancelled"):
+                on_track += 1
+
+        return {
+            "total": total,
+            "active": pending + processing,
+            "pending": pending,
+            "processing": processing,
+            "completed": completed,
+            "rejected": rejected,
+            "overdue": overdue,
+            "due_soon": due_soon,
+            "on_track": on_track,
+            "sla_compliance_rate": round(((total - overdue) / total * 100), 1) if total > 0 else 100.0,
+            "avg_handling_days": round(total_days_elapsed / total, 1) if total > 0 else 0.0,
+            "overdue_list": [r for r in records if r.get("is_overdue")][:8],
+            "due_soon_list": [r for r in records if r.get("is_due_soon")][:8],
+        }
+
     def get_claims_analytics_summary(
         self,
         start_date: Optional[str] = None,
@@ -543,48 +593,8 @@ class ReportService:
         claims = claims_list if claims_list is not None else claim_manager.get_all_claims_enriched(
             start_date=start_date, end_date=end_date, as_of_date=as_of_date
         )
-        total_claims = len(claims)
+        kpis = self._summarize_ticket_kpis(claims, "Claim_Status")
 
-        pending_count = 0
-        processing_count = 0
-        completed_count = 0
-        rejected_count = 0
-        overdue_count = 0
-        due_soon_count = 0
-        on_track_count = 0
-
-        total_days_elapsed = 0
-
-        for c in claims:
-            status = str(c.get("Claim_Status", "Pending")).strip().lower()
-            is_overdue = c.get("is_overdue", False)
-            is_due_soon = c.get("is_due_soon", False)
-            days_elapsed = c.get("days_elapsed", 0)
-
-            if isinstance(days_elapsed, (int, float)):
-                total_days_elapsed += days_elapsed
-
-            if status in ("complete", "completed", "resolved"):
-                completed_count += 1
-            elif status in ("rejected", "cancelled"):
-                rejected_count += 1
-            elif status in ("in progress", "processing"):
-                processing_count += 1
-            else:
-                pending_count += 1
-
-            if is_overdue:
-                overdue_count += 1
-            elif is_due_soon:
-                due_soon_count += 1
-            elif status not in ("complete", "completed", "resolved", "rejected", "cancelled"):
-                on_track_count += 1
-
-        active_claims = pending_count + processing_count
-        sla_compliance_rate = round(((total_claims - overdue_count) / total_claims * 100), 1) if total_claims > 0 else 100.0
-        avg_handling_days = round(total_days_elapsed / total_claims, 1) if total_claims > 0 else 0.0
-
-        # Machines summary
         machines = machines_list if machines_list is not None else machine_manager.get_all_machines_enriched()
         total_machines = len(machines)
         machines_win = sum(1 for m in machines if m.get("has_windows_key"))
@@ -592,52 +602,88 @@ class ReportService:
         machines_both = sum(1 for m in machines if m.get("has_windows_key") and m.get("has_office_key"))
         machines_none = sum(1 for m in machines if not m.get("has_windows_key") and not m.get("has_office_key"))
 
-        # Urgent overdue list (highest priority)
-        overdue_claims = [c for c in claims if c.get("is_overdue")]
-        due_soon_claims = [c for c in claims if c.get("is_due_soon")]
-
         return {
-            "total_claims": total_claims,
-            "active_claims": active_claims,
-            "pending_claims": pending_count,
-            "processing_claims": processing_count,
-            "completed_claims": completed_count,
-            "rejected_claims": rejected_count,
-            "overdue_claims": overdue_count,
-            "due_soon_claims": due_soon_count,
-            "on_track_claims": on_track_count,
-            "sla_compliance_rate": sla_compliance_rate,
-            "avg_handling_days": avg_handling_days,
+            "total_claims": kpis["total"],
+            "active_claims": kpis["active"],
+            "pending_claims": kpis["pending"],
+            "processing_claims": kpis["processing"],
+            "completed_claims": kpis["completed"],
+            "rejected_claims": kpis["rejected"],
+            "overdue_claims": kpis["overdue"],
+            "due_soon_claims": kpis["due_soon"],
+            "on_track_claims": kpis["on_track"],
+            "sla_compliance_rate": kpis["sla_compliance_rate"],
+            "avg_handling_days": kpis["avg_handling_days"],
             "status_distribution": {
-                "Pending": pending_count,
-                "Processing": processing_count,
-                "Completed": completed_count,
-                "Overdue": overdue_count
+                "Pending": kpis["pending"],
+                "Processing": kpis["processing"],
+                "Completed": kpis["completed"],
+                "Overdue": kpis["overdue"]
             },
-            "overdue_urgent_list": overdue_claims[:8],
-            "due_soon_list": due_soon_claims[:8],
+            "overdue_urgent_list": kpis["overdue_list"],
+            "due_soon_list": kpis["due_soon_list"],
             "recent_claims": claims[:6],
             "total_machines": total_machines,
             "machines_win": machines_win,
             "machines_off": machines_off,
             "machines_both": machines_both,
             "machines_none": machines_none,
-            "overdue_count": overdue_count,
-            "completed_count": completed_count,
-            "pending_count": pending_count,
+            "overdue_count": kpis["overdue"],
+            "completed_count": kpis["completed"],
+            "pending_count": kpis["pending"],
             "activity_logs": excel_db.get_activity_logs(limit=8)
         }
 
-    def generate_claims_excel_report(
+    def get_repairs_analytics_summary(
         self,
-        claims: List[Dict[str, Any]],
         start_date: Optional[str] = None,
-        end_date: Optional[str] = None
+        end_date: Optional[str] = None,
+        as_of_date: Optional[date] = None,
+        repairs_list: Optional[List[Dict[str, Any]]] = None
+    ) -> Dict[str, Any]:
+        """Calculates KPIs and 14-day SLA statistics for Repair Management."""
+        from repair_manager import repair_manager
+
+        repairs = repairs_list if repairs_list is not None else repair_manager.get_all_repairs_enriched(
+            start_date=start_date, end_date=end_date, as_of_date=as_of_date
+        )
+        kpis = self._summarize_ticket_kpis(repairs, "Repair_Status")
+        return {
+            "total_claims": kpis["total"],
+            "total_repairs": kpis["total"],
+            "active_repairs": kpis["active"],
+            "pending_claims": kpis["pending"],
+            "processing_claims": kpis["processing"],
+            "completed_claims": kpis["completed"],
+            "rejected_claims": kpis["rejected"],
+            "overdue_claims": kpis["overdue"],
+            "overdue_repairs": kpis["overdue"],
+            "due_soon_claims": kpis["due_soon"],
+            "on_track_claims": kpis["on_track"],
+            "sla_compliance_rate": kpis["sla_compliance_rate"],
+            "avg_handling_days": kpis["avg_handling_days"],
+            "overdue_urgent_list": kpis["overdue_list"],
+            "due_soon_list": kpis["due_soon_list"],
+        }
+
+    def _generate_ticket_excel_report(
+        self,
+        records: List[Dict[str, Any]],
+        start_date: Optional[str],
+        end_date: Optional[str],
+        sheet_title: str,
+        report_title: str,
+        id_col_label: str,
+        id_field: str,
+        date_field: str,
+        status_col_label: str,
+        status_field: str,
+        total_label: str
     ) -> bytes:
-        """Exports warranty claims and 14-day SLA deadline details to a styled Excel report."""
+        """Shared styled Excel export generator for Warranty Claims and Repair Management."""
         wb = openpyxl.Workbook()
         ws = wb.active
-        ws.title = "Warranty_Claims"
+        ws.title = sheet_title
 
         title_font = Font(name="Calibri", size=16, bold=True, color="1E293B")
         meta_font = Font(name="Calibri", size=10, italic=True, color="64748B")
@@ -649,29 +695,24 @@ class ReportService:
         completed_fill = PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid")
         completed_font = Font(name="Calibri", size=10, bold=True, color="166534")
 
-        # Title Block
         ws.merge_cells("A1:S1")
         title_cell = ws["A1"]
-        title_cell.value = f"{config.APP_NAME} — Warranty Claims Audit Report"
+        title_cell.value = f"{config.APP_NAME} — {report_title}"
         title_cell.font = title_font
         title_cell.alignment = Alignment(horizontal="left", vertical="center")
         ws.row_dimensions[1].height = 34
 
-        # Metadata Subtitle
         ws.merge_cells("A2:S2")
         meta_cell = ws["A2"]
         date_filter_str = f"Date Range: {start_date or 'Beginning'} to {end_date or 'Present'}" if (start_date or end_date) else "All Time Records"
-        meta_cell.value = f"{date_filter_str} • Generated: {datetime.now().strftime('%B %d, %Y %I:%M %p')} • Total Claims: {len(claims)}"
+        meta_cell.value = f"{date_filter_str} • Generated: {datetime.now().strftime('%B %d, %Y %I:%M %p')} • {total_label}: {len(records)}"
         meta_cell.font = meta_font
         meta_cell.alignment = Alignment(horizontal="left", vertical="center")
         ws.row_dimensions[2].height = 20
-
-        # Empty row
         ws.row_dimensions[3].height = 10
 
-        # Headers
         headers = [
-            "Claim ID",
+            id_col_label,
             "Bill Number",
             "Customer Name",
             "Contact Details",
@@ -687,7 +728,7 @@ class ReportService:
             "Courier Complete",
             "Handover Complete",
             "Handover Date",
-            "Claim Status",
+            status_col_label,
             "Issue",
             "Remarks"
         ]
@@ -701,13 +742,13 @@ class ReportService:
             cell.alignment = Alignment(horizontal="center", vertical="center")
             cell.border = THIN_BORDER
 
-        # Data Rows
-        for idx, c in enumerate(claims, start=5):
+        for idx, c in enumerate(records, start=5):
             is_overdue = c.get("is_overdue", False)
-            is_completed = str(c.get("Claim_Status", "")).lower() in ("complete", "completed")
+            status_val = str(c.get(status_field, "Pending"))
+            is_completed = status_val.lower() in ("complete", "completed")
 
             row_data = [
-                c.get("Claim_ID", ""),
+                c.get(id_field, ""),
                 c.get("Bill_Number", "") or "—",
                 c.get("Customer_Name", ""),
                 c.get("Customer_Contact", ""),
@@ -715,7 +756,7 @@ class ReportService:
                 c.get("Serial_Number", ""),
                 c.get("Windows_Key", "") or "—",
                 c.get("Office_Key", "") or "—",
-                str(c.get("Claim_Date", ""))[:10],
+                str(c.get(date_field, ""))[:10],
                 str(c.get("Deadline_Date", ""))[:10],
                 c.get("countdown_text", ""),
                 c.get("Courier_Tracking_ID", "") or c.get("Courier_Details", "") or "—",
@@ -723,7 +764,7 @@ class ReportService:
                 c.get("Courier_Complete", "No"),
                 c.get("Handover_Complete", "No"),
                 str(c.get("Handover_Date", ""))[:10] or "—",
-                c.get("Claim_Status", "Pending"),
+                status_val,
                 c.get("Issue", "") or "—",
                 c.get("Remarks", "")
             ]
@@ -749,7 +790,6 @@ class ReportService:
                 else:
                     cell.alignment = Alignment(horizontal="left", vertical="center")
 
-        # Auto-fit column widths
         for col in ws.columns:
             max_len = 0
             col_letter = get_column_letter(col[0].column)
@@ -763,6 +803,48 @@ class ReportService:
         wb.save(buf)
         buf.seek(0)
         return buf.getvalue()
+
+    def generate_claims_excel_report(
+        self,
+        claims: List[Dict[str, Any]],
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None
+    ) -> bytes:
+        """Exports warranty claims and 14-day SLA deadline details to a styled Excel report."""
+        return self._generate_ticket_excel_report(
+            records=claims,
+            start_date=start_date,
+            end_date=end_date,
+            sheet_title="Warranty_Claims",
+            report_title="Warranty Claims Audit Report",
+            id_col_label="Claim ID",
+            id_field="Claim_ID",
+            date_field="Claim_Date",
+            status_col_label="Claim Status",
+            status_field="Claim_Status",
+            total_label="Total Claims",
+        )
+
+    def generate_repairs_excel_report(
+        self,
+        repairs: List[Dict[str, Any]],
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None
+    ) -> bytes:
+        """Exports repair management jobs and 14-day SLA deadline details to a styled Excel report."""
+        return self._generate_ticket_excel_report(
+            records=repairs,
+            start_date=start_date,
+            end_date=end_date,
+            sheet_title="Repair_Management",
+            report_title="Repair Management Audit Report",
+            id_col_label="Job Number",
+            id_field="Job_Number",
+            date_field="Repair_Date",
+            status_col_label="Repair Status",
+            status_field="Repair_Status",
+            total_label="Total Repairs",
+        )
 
     def generate_machines_excel_report(
         self,
@@ -857,14 +939,21 @@ class ReportService:
         buf.seek(0)
         return buf.getvalue()
 
-    def generate_claims_pdf_report(
+    def _generate_ticket_pdf_report(
         self,
-        claims: List[Dict[str, Any]],
+        records: List[Dict[str, Any]],
         summary: Dict[str, Any],
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None
+        start_date: Optional[str],
+        end_date: Optional[str],
+        report_title: str,
+        section_heading: str,
+        id_col_label: str,
+        id_field: str,
+        date_field: str,
+        status_field: str,
+        total_label: str
     ) -> bytes:
-        """Generates a PDF audit report for warranty claims and 14-day handling status."""
+        """Shared PDF audit report generator for Warranty Claims and Repair Management."""
         buf = io.BytesIO()
         doc = SimpleDocTemplate(
             buf,
@@ -876,23 +965,23 @@ class ReportService:
         )
 
         styles = getSampleStyleSheet()
-        title_style = ParagraphStyle("ClaimTitle", parent=styles['Normal'], fontName="Helvetica-Bold", fontSize=18, textColor=colors.HexColor("#0F172A"), leading=22)
-        subtitle_style = ParagraphStyle("ClaimSub", parent=styles['Normal'], fontName="Helvetica", fontSize=9, textColor=colors.HexColor("#64748B"), leading=13)
-        section_style = ParagraphStyle("ClaimSec", parent=styles['Normal'], fontName="Helvetica-Bold", fontSize=12, textColor=colors.HexColor("#1E293B"), leading=16)
+        title_style = ParagraphStyle("TicketTitle", parent=styles['Normal'], fontName="Helvetica-Bold", fontSize=18, textColor=colors.HexColor("#0F172A"), leading=22)
+        subtitle_style = ParagraphStyle("TicketSub", parent=styles['Normal'], fontName="Helvetica", fontSize=9, textColor=colors.HexColor("#64748B"), leading=13)
+        section_style = ParagraphStyle("TicketSec", parent=styles['Normal'], fontName="Helvetica-Bold", fontSize=12, textColor=colors.HexColor("#1E293B"), leading=16)
         table_header = ParagraphStyle("TH", parent=styles['Normal'], fontName="Helvetica-Bold", fontSize=8.5, textColor=colors.white, alignment=1)
         table_cell = ParagraphStyle("TD", parent=styles['Normal'], fontName="Helvetica", fontSize=8, textColor=colors.HexColor("#1E293B"), leading=10)
 
         elements = []
 
-        elements.append(Paragraph(f"<b>{config.APP_NAME}</b> — Warranty Claims Report", title_style))
+        elements.append(Paragraph(f"<b>{config.APP_NAME}</b> — {report_title}", title_style))
         elements.append(Spacer(1, 4))
         date_str = f"Date Filter: {start_date or 'Start'} to {end_date or 'Present'}" if (start_date or end_date) else "All Historical Records"
-        elements.append(Paragraph(f"{date_str} • Generated: {datetime.now().strftime('%B %d, %Y')} • Total Claims: {len(claims)}", subtitle_style))
+        elements.append(Paragraph(f"{date_str} • Generated: {datetime.now().strftime('%B %d, %Y')} • {total_label}: {len(records)}", subtitle_style))
         elements.append(Spacer(1, 14))
 
         kpi_data = [
             [
-                Paragraph(str(summary.get("total_claims", len(claims))), ParagraphStyle("KPI1", fontName="Helvetica-Bold", fontSize=16, alignment=1, textColor=colors.HexColor("#2563EB"))),
+                Paragraph(str(summary.get("total_claims", len(records))), ParagraphStyle("KPI1", fontName="Helvetica-Bold", fontSize=16, alignment=1, textColor=colors.HexColor("#2563EB"))),
                 Paragraph(str(summary.get("pending_claims", 0)), ParagraphStyle("KPI2", fontName="Helvetica-Bold", fontSize=16, alignment=1, textColor=colors.HexColor("#0284C7"))),
                 Paragraph(str(summary.get("processing_claims", 0)), ParagraphStyle("KPI3", fontName="Helvetica-Bold", fontSize=16, alignment=1, textColor=colors.HexColor("#D97706"))),
                 Paragraph(str(summary.get("overdue_claims", 0)), ParagraphStyle("KPI4", fontName="Helvetica-Bold", fontSize=16, alignment=1, textColor=colors.HexColor("#DC2626"))),
@@ -900,7 +989,7 @@ class ReportService:
                 Paragraph(f"{summary.get('sla_compliance_rate', 100)}%", ParagraphStyle("KPI6", fontName="Helvetica-Bold", fontSize=16, alignment=1, textColor=colors.HexColor("#0F172A")))
             ],
             [
-                Paragraph("TOTAL CLAIMS", ParagraphStyle("KL1", fontName="Helvetica", fontSize=8, alignment=1, textColor=colors.HexColor("#64748B"))),
+                Paragraph(f"TOTAL {total_label.split()[-1].upper()}", ParagraphStyle("KL1", fontName="Helvetica", fontSize=8, alignment=1, textColor=colors.HexColor("#64748B"))),
                 Paragraph("PENDING", ParagraphStyle("KL2", fontName="Helvetica", fontSize=8, alignment=1, textColor=colors.HexColor("#64748B"))),
                 Paragraph("PROCESSING", ParagraphStyle("KL3", fontName="Helvetica", fontSize=8, alignment=1, textColor=colors.HexColor("#64748B"))),
                 Paragraph("OVERDUE (>14d)", ParagraphStyle("KL4", fontName="Helvetica-Bold", fontSize=8, alignment=1, textColor=colors.HexColor("#DC2626"))),
@@ -920,11 +1009,11 @@ class ReportService:
         elements.append(kpi_table)
         elements.append(Spacer(1, 16))
 
-        elements.append(Paragraph("<b>Warranty Claim Records & 14-Day Handling SLA Tracking</b>", section_style))
+        elements.append(Paragraph(f"<b>{section_heading}</b>", section_style))
         elements.append(Spacer(1, 8))
 
         table_rows = [[
-            Paragraph("Claim ID", table_header),
+            Paragraph(id_col_label, table_header),
             Paragraph("Bill #", table_header),
             Paragraph("Customer", table_header),
             Paragraph("Machine & S/N", table_header),
@@ -935,9 +1024,9 @@ class ReportService:
             Paragraph("14-Day SLA", table_header)
         ]]
 
-        for c in claims:
+        for c in records:
             is_overdue = c.get("is_overdue", False)
-            status_text = c.get("Claim_Status", "Pending")
+            status_text = str(c.get(status_field, "Pending"))
             cd_text = c.get("countdown_text", "")
             status_color = "#DC2626" if is_overdue else ("#16A34A" if status_text.lower() in ("complete", "completed") else "#2563EB")
             tr_id = c.get("Courier_Tracking_ID") or c.get("Courier_Details") or "—"
@@ -948,11 +1037,11 @@ class ReportService:
             ho_str = f"{ho_done}" + (f" ({ho_date})" if ho_date else "")
 
             row = [
-                Paragraph(f"<b>{c.get('Claim_ID', '')}</b>", table_cell),
+                Paragraph(f"<b>{c.get(id_field, '')}</b>", table_cell),
                 Paragraph(str(c.get("Bill_Number", "") or "—"), table_cell),
                 Paragraph(f"{str(c.get('Customer_Name', ''))[:18]}<br/><font size='7' color='#64748B'>{str(c.get('Customer_Contact', ''))[:18]}</font>", table_cell),
                 Paragraph(f"{str(c.get('Machine_Name', ''))[:20]}<br/><font size='7' color='#64748B'>S/N: {str(c.get('Serial_Number', ''))[:16]}</font>", table_cell),
-                Paragraph(str(c.get("Claim_Date", ""))[:10], table_cell),
+                Paragraph(str(c.get(date_field, ""))[:10], table_cell),
                 Paragraph(courier_str[:26], table_cell),
                 Paragraph(ho_str, table_cell),
                 Paragraph(f"<font color='{status_color}'><b>{status_text}</b></font>", table_cell),
@@ -977,6 +1066,50 @@ class ReportService:
         doc.build(elements, canvasmaker=NumberedCanvas)
         buf.seek(0)
         return buf.getvalue()
+
+    def generate_claims_pdf_report(
+        self,
+        claims: List[Dict[str, Any]],
+        summary: Dict[str, Any],
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None
+    ) -> bytes:
+        """Generates a PDF audit report for warranty claims and 14-day handling status."""
+        return self._generate_ticket_pdf_report(
+            records=claims,
+            summary=summary,
+            start_date=start_date,
+            end_date=end_date,
+            report_title="Warranty Claims Report",
+            section_heading="Warranty Claim Records & 14-Day Handling SLA Tracking",
+            id_col_label="Claim ID",
+            id_field="Claim_ID",
+            date_field="Claim_Date",
+            status_field="Claim_Status",
+            total_label="Total Claims",
+        )
+
+    def generate_repairs_pdf_report(
+        self,
+        repairs: List[Dict[str, Any]],
+        summary: Dict[str, Any],
+        start_date: Optional[str] = None,
+        end_date: Optional[str] = None
+    ) -> bytes:
+        """Generates a PDF audit report for repair management jobs and 14-day handling status."""
+        return self._generate_ticket_pdf_report(
+            records=repairs,
+            summary=summary,
+            start_date=start_date,
+            end_date=end_date,
+            report_title="Repair Management Report",
+            section_heading="Repair Management Records & 14-Day Handling SLA Tracking",
+            id_col_label="Job Number",
+            id_field="Job_Number",
+            date_field="Repair_Date",
+            status_field="Repair_Status",
+            total_label="Total Repairs",
+        )
 
     def generate_machines_pdf_report(
         self,
@@ -1062,7 +1195,8 @@ class ReportService:
         sales: List[Dict[str, Any]],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
-        sales_person: Optional[str] = None
+        sales_person: Optional[str] = None,
+        include_sold_by: bool = True
     ) -> bytes:
         """Exports sales invoices and line-item totals to a styled Excel report."""
         wb = openpyxl.Workbook()
@@ -1076,26 +1210,28 @@ class ReportService:
         zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
 
         total_revenue = sum(float(s.get("Total_Amount") or 0) for s in sales)
-        sp_tag = f" • Sales Profile: {sales_person}" if sales_person and sales_person.lower() != "all" else " • Sales Profile: All"
+        sp_tag = ""
+        if include_sold_by:
+            sp_tag = f" • Sales Profile: {sales_person}" if sales_person and sales_person.lower() != "all" else " • Sales Profile: All"
 
-        ws.merge_cells("A1:K1")
+        last_col_letter = "K" if include_sold_by else "J"
+        ws.merge_cells(f"A1:{last_col_letter}1")
         ws["A1"] = f"{config.COMPANY_NAME} — Sales & Invoices Report"
         ws["A1"].font = title_font
         ws["A1"].alignment = Alignment(horizontal="left", vertical="center")
         ws.row_dimensions[1].height = 34
 
-        ws.merge_cells("A2:K2")
+        ws.merge_cells(f"A2:{last_col_letter}2")
         date_filter_str = f"Date Range: {start_date or 'Beginning'} to {end_date or 'Present'}" if (start_date or end_date) else "All Time Records"
         ws["A2"] = f"{date_filter_str}{sp_tag} • Invoices: {len(sales)} • Total Revenue: {config.DEFAULT_CURRENCY} {total_revenue:,.2f}"
         ws["A2"].font = meta_font
         ws.row_dimensions[2].height = 20
         ws.row_dimensions[3].height = 10
 
-        headers = [
-            "Bill Number",
-            "Invoice Date",
-            "Time",
-            "Sold By",
+        headers = ["Bill Number", "Invoice Date", "Time"]
+        if include_sold_by:
+            headers.append("Sold By")
+        headers.extend([
             "Customer Name",
             "Contact",
             "Items Sold (Model / Serial / Price)",
@@ -1103,7 +1239,7 @@ class ReportService:
             "Unit Price (LKR)",
             "Total Amount (LKR)",
             "Notes"
-        ]
+        ])
         ws.append(headers)
         header_row_idx = 4
         ws.row_dimensions[header_row_idx].height = 28
@@ -1113,6 +1249,10 @@ class ReportService:
             cell.font = header_font
             cell.alignment = Alignment(horizontal="center", vertical="center")
             cell.border = THIN_BORDER
+
+        unit_col = 9 if include_sold_by else 8
+        total_col = 10 if include_sold_by else 9
+        center_cols = (1, 2, 3, 4) if include_sold_by else (1, 2, 3)
 
         for idx, s in enumerate(sales, start=5):
             items_list = s.get("items") or []
@@ -1129,7 +1269,10 @@ class ReportService:
                 s.get("Bill_Number", ""),
                 str(s.get("Invoice_Date", ""))[:10],
                 s.get("Invoice_Time", ""),
-                s.get("Sales_Person", "") or "Admin",
+            ]
+            if include_sold_by:
+                row_data.append(s.get("Sales_Person", "") or "Admin")
+            row_data.extend([
                 s.get("Customer_Name", ""),
                 s.get("Customer_Contact", "") or "—",
                 s.get("Items_Summary", ""),
@@ -1137,7 +1280,7 @@ class ReportService:
                 u_price_cell,
                 float(s.get("Total_Amount") or 0.0),
                 s.get("Notes", "") or ""
-            ]
+            ])
             ws.append(row_data)
             ws.row_dimensions[idx].height = 22
 
@@ -1147,14 +1290,14 @@ class ReportService:
                 cell.font = Font(name="Calibri", size=10)
                 if idx % 2 == 0:
                     cell.fill = zebra_fill
-                if col_idx == 9:
+                if col_idx == unit_col:
                     if isinstance(u_price_cell, (int, float)):
                         cell.number_format = '#,##0.00'
                     cell.alignment = Alignment(horizontal="right", vertical="center")
-                elif col_idx == 10:
+                elif col_idx == total_col:
                     cell.number_format = '#,##0.00'
                     cell.alignment = Alignment(horizontal="right", vertical="center")
-                elif col_idx in (1, 2, 3, 4):
+                elif col_idx in center_cols:
                     cell.alignment = Alignment(horizontal="center", vertical="center")
                 else:
                     cell.alignment = Alignment(horizontal="left", vertical="center")
@@ -1178,7 +1321,8 @@ class ReportService:
         sales: List[Dict[str, Any]],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
-        sales_person: Optional[str] = None
+        sales_person: Optional[str] = None,
+        include_sold_by: bool = True
     ) -> bytes:
         """Generates a PDF audit report of Sales Invoices."""
         buf = io.BytesIO()
@@ -1200,7 +1344,9 @@ class ReportService:
         table_cell_right = ParagraphStyle("TDR", parent=table_cell, alignment=2)
 
         total_revenue = sum(float(s.get("Total_Amount") or 0) for s in sales)
-        sp_tag = f" • Sales Profile: {sales_person}" if sales_person and sales_person.lower() != "all" else " • Sales Profile: All"
+        sp_tag = ""
+        if include_sold_by:
+            sp_tag = f" • Sales Profile: {sales_person}" if sales_person and sales_person.lower() != "all" else " • Sales Profile: All"
 
         elements = []
         elements.append(Paragraph(f"<b>{config.COMPANY_NAME}</b> — Sales & Billing Invoices Report", title_style))
@@ -1212,16 +1358,17 @@ class ReportService:
         elements.append(Paragraph("<b>Sales Invoice Ledger</b>", section_style))
         elements.append(Spacer(1, 8))
 
-        table_rows = [[
-            Paragraph("Bill #", table_header),
-            Paragraph("Date & Time", table_header),
-            Paragraph("Sold By", table_header),
+        header_row = [Paragraph("Bill #", table_header), Paragraph("Date & Time", table_header)]
+        if include_sold_by:
+            header_row.append(Paragraph("Sold By", table_header))
+        header_row.extend([
             Paragraph("Customer Name", table_header),
             Paragraph("Items, Model & Serial", table_header),
             Paragraph("Qty", table_header),
             Paragraph("Unit Price (LKR)", table_header),
             Paragraph("Total Amount (LKR)", table_header)
-        ]]
+        ])
+        table_rows = [header_row]
 
         for s in sales:
             dt_str = f"{str(s.get('Invoice_Date', ''))[:10]} {s.get('Invoice_Time', '')}".strip()
@@ -1242,16 +1389,19 @@ class ReportService:
             row = [
                 Paragraph(f"<b>{s.get('Bill_Number', '')}</b>", table_cell),
                 Paragraph(dt_str, table_cell),
-                Paragraph(f"<b>{s.get('Sales_Person') or 'Admin'}</b>", table_cell),
+            ]
+            if include_sold_by:
+                row.append(Paragraph(f"<b>{s.get('Sales_Person') or 'Admin'}</b>", table_cell))
+            row.extend([
                 Paragraph(str(s.get("Customer_Name", ""))[:20], table_cell),
                 Paragraph(str(s.get("Items_Summary", ""))[:65], table_cell),
                 Paragraph(str(s.get("Item_Count", len(items_list))), ParagraphStyle("C", parent=table_cell, alignment=1)),
                 Paragraph(u_price_str, table_cell_right),
                 Paragraph(f"<b>{config.DEFAULT_CURRENCY} {float(s.get('Total_Amount') or 0):,.2f}</b>", table_cell_right)
-            ]
+            ])
             table_rows.append(row)
 
-        col_widths = [50, 75, 58, 105, 222, 35, 85, 90]
+        col_widths = [50, 75, 58, 105, 222, 35, 85, 90] if include_sold_by else [55, 85, 120, 250, 35, 85, 90]
         t = Table(table_rows, colWidths=col_widths, repeatRows=1)
         t.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#1E293B")),

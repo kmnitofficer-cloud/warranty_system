@@ -242,6 +242,34 @@ try:
       }
     ];
 
+    const mockRepairs = [
+      {
+        Job_Number: "JOB-2026-001",
+        Internal_Ref_ID: "REP-1001",
+        Bill_Number: "2086",
+        Customer_Name: "Lanka Hardware",
+        Customer_Contact: "071 2223334",
+        Machine_Name: "Prolink 1200VA UPS",
+        Serial_Number: "UPS-9981",
+        Repair_Date: mockDaysAgoIso(16),
+        Deadline_Date: mockDaysAgoIso(2),
+        Courier_Tracking_ID: "PRN-8821",
+        Courier_Send_Date: mockDaysAgoIso(10),
+        courier_complete: true,
+        handover_complete: false,
+        Handover_Date: "",
+        Repair_Status: "In Progress",
+        Issue: "UPS inverter fault on mains switch-over",
+        Remarks: "Awaiting customer pickup",
+        days_remaining: -2,
+        days_overdue: 2,
+        is_overdue: true,
+        is_due_soon: false,
+        countdown_text: "Overdue by 2 days",
+        has_linked_sale: true
+      }
+    ];
+
     applyServerState({
       authenticated: true,
       user: {
@@ -251,6 +279,7 @@ try:
         role: "Sales Executive"
       },
       claims: mockClaims,
+      repairs: mockRepairs,
       machines: mockMachines,
       sales: mockSales,
       cloud_sync: { configured: true, status: "Google Drive Active" }
@@ -267,8 +296,10 @@ try:
 
     active_w_el = driver.find_element(By.ID, "metric-active-warranties")
     w_sum_el = driver.find_element(By.ID, "metric-warranties-summary")
-    assert int(active_w_el.text) >= 2, f"Expected >=2 active warranties on KPI card, got {active_w_el.text}"
-    assert "Active" in w_sum_el.text and "Expired" in w_sum_el.text
+    assert active_w_el.text == "3", f"Expected 3 active warranted sold items (excluding Battery sub-part double-count), got {active_w_el.text}"
+    assert "Active" in w_sum_el.text and "1 Part Expired" in w_sum_el.text
+    assert driver.find_element(By.ID, "dashboard-metric-today-revenue").text == "LKR 0.00"
+    assert driver.find_element(By.ID, "dashboard-metric-total-revenue").text == "LKR 189,900.00"
     monitor_list = driver.find_element(By.ID, "sold-warranty-monitor-list")
     assert monitor_list.is_displayed()
     assert len(monitor_list.find_elements(By.CSS_SELECTOR, ".warranty-bar-green")) >= 1, "Expected Green Active warranty bar!"
@@ -288,7 +319,7 @@ try:
     driver.execute_script("document.getElementById('sold-warranty-monitor-card').scrollIntoView({block:'center'});")
     time.sleep(0.25)
     driver.save_screenshot(str(SCREENSHOTS_DIR / "11_dashboard_warranty_monitor.png"))
-    driver.execute_script("resetDashboardWarrantyFilters(); window.scrollTo(0, 0);")
+    driver.execute_script("resetDashboardWarrantyFilters(); document.getElementById('dashboard-revenue-row').scrollIntoView({block:'center'}); window.scrollTo(0, 0);")
     time.sleep(0.2)
     driver.save_screenshot(str(SCREENSHOTS_DIR / "2_dashboard_view.png"))
     print(f"✓ Dashboard metrics & Grouped Sold Warranty Coverage card verified (Active={active_w_el.text}: {w_sum_el.text}).")
@@ -466,10 +497,40 @@ try:
     driver.execute_script("closeMachineModal()")
     time.sleep(0.3)
 
-    # 6. Switch to Sales & Billing Tab + Mini Warranty Bars + Warranty & User Filters + Invoice Preview
+    # 6. Switch to Sales & Billing Tab + Today Revenue + Mini Warranty Bars + Filters
     driver.execute_script("switchTab('sales')")
     time.sleep(0.5)
+    assert driver.find_element(By.ID, "sales-metric-revenue").text == "LKR 189,900.00"
+    assert driver.find_element(By.ID, "sales-metric-today-revenue").text == "LKR 0.00"
+    assert "0 invoices today" in driver.find_element(By.ID, "sales-metric-today-meta").text
+
+    # Temporarily inject a today-dated invoice to verify Today's Invoice Revenue isolates today from cumulative revenue
+    driver.execute_script("""
+      window._origSalesBackup = state.sales.slice();
+      state.sales = [{
+        Bill_Number: "2090",
+        Sale_ID: "SAL-TODAY",
+        Invoice_Date: getLocalTodayIso(),
+        Invoice_Time: "10:15AM",
+        Customer_Name: "Daily Check Customer",
+        Customer_Contact: "0779998888",
+        Sales_Person: "Yohan",
+        Items_Summary: "1x Today Router [Warranty: 12mo]",
+        Item_Count: 1,
+        Total_Amount: 12500.00,
+        Currency: "LKR",
+        items: [{ line_no: 1, model_name: "Today Router", item_no: "Today Router", serial_number: "RTR-01", warranty_months: 12, sub_warranties: [], quantity: 1, price: 12500.00, total: 12500.00 }]
+      }].concat(window._origSalesBackup);
+      renderSalesTable();
+    """)
+    time.sleep(0.25)
+    assert driver.find_element(By.ID, "sales-metric-today-revenue").text == "LKR 12,500.00"
+    assert "1 invoice today" in driver.find_element(By.ID, "sales-metric-today-meta").text
+    assert driver.find_element(By.ID, "sales-metric-revenue").text == "LKR 202,400.00"
     driver.save_screenshot(str(SCREENSHOTS_DIR / "12_sales_tab.png"))
+
+    driver.execute_script("state.sales = window._origSalesBackup; renderSalesTable();")
+    time.sleep(0.2)
     sales_table_body = driver.find_element(By.ID, "sales-table-body")
     sales_rows = sales_table_body.find_elements(By.TAG_NAME, "tr")
     assert len(sales_rows) == 2
@@ -552,12 +613,28 @@ try:
     preview_rows = driver.find_element(By.ID, "report-preview-tbody").find_elements(By.TAG_NAME, "tr")
     assert len(preview_rows) == 1 and "CLM-1003" in preview_rows[0].text
 
-    # Switch to Sales dataset & filter by Yohan
-    driver.execute_script("document.getElementById('report-dataset-select').value = 'sales'; onReportDatasetChange(); document.getElementById('report-filter-sales-user').value = 'Yohan'; renderReportsView();")
+    # Switch to Sales dataset as non-admin (Yohan) -> Sold By filter & column MUST be hidden
+    driver.execute_script("document.getElementById('report-dataset-select').value = 'sales'; onReportDatasetChange();")
     time.sleep(0.3)
+    assert not driver.find_element(By.ID, "report-filter-sales-group").is_displayed(), "Non-admin MUST NOT see Sold By filter in Reports!"
+    assert "SOLD BY" not in driver.find_element(By.ID, "report-preview-thead").text.upper(), "Non-admin MUST NOT see Sold By column in Reports!"
     sales_preview = driver.find_element(By.ID, "report-preview-tbody").find_elements(By.TAG_NAME, "tr")
-    assert len(sales_preview) == 1 and "2085" in sales_preview[0].text and "Yohan" in sales_preview[0].text
-    print("✓ Reports & Export Center verified: exclusive PDF/Excel export and user-wise Sales preview.")
+    assert len(sales_preview) == 2 and "2085" in sales_preview[0].text
+    print("✓ Reports & Export Center verified for non-admin (Sold By hidden in preview & filters).")
+
+    # Verify download deduplication (calling applyServerState twice with same download_id downloads strictly once)
+    dl_count = driver.execute_script("""
+      window._testDlCount = 0;
+      const origDl = downloadBase64File;
+      window.downloadBase64File = function() { window._testDlCount++; };
+      const payload = { download_id: 'dl_test_once', data: 'QUJD', filename: 'test.pdf', mime: 'application/pdf' };
+      applyServerState({ authenticated: true, user: state.user, claims: state.claims, repairs: state.repairs, machines: state.machines, sales: state.sales, download_payload: payload });
+      applyServerState({ authenticated: true, user: state.user, claims: state.claims, repairs: state.repairs, machines: state.machines, sales: state.sales, download_payload: payload });
+      window.downloadBase64File = origDl;
+      return window._testDlCount;
+    """)
+    assert dl_count == 1, f"Expected strictly 1 download per download_id, got {dl_count}"
+    print("✓ Single-download deduplication verified.")
 
     # 8. Verify Cool Loading Card Overlay & Sleek Delete Confirmation Card
     driver.execute_script("showSyncLoadingCard('Saving Warranty Claim', 'Syncing changes with Google Drive...');")
@@ -587,12 +664,14 @@ try:
           is_active: true,
           permissions: {
             claims: { view: true, add: true, edit: true, delete: true },
+            repairs: { view: true, add: true, edit: true, delete: true },
             machines: { view: true, add: true, edit: true, delete: true },
             sales: { view: true, add: true, edit: true, delete: true },
             reports: { view: true, export: true }
           }
         },
         claims: state.claims,
+        repairs: state.repairs,
         machines: state.machines,
         sales: state.sales,
         cloud_sync: state.cloudSync
@@ -600,6 +679,12 @@ try:
     """)
     time.sleep(0.25)
     assert not driver.find_element(By.ID, "nav-master-section").is_displayed(), "Sub-Admin must NOT see Master Admin Recycle Bin / Permissions tabs!"
+    driver.execute_script("switchTab('reports'); document.getElementById('report-dataset-select').value = 'sales'; onReportDatasetChange(); document.getElementById('report-filter-sales-user').value = 'Yohan'; renderReportsView();")
+    time.sleep(0.25)
+    assert driver.find_element(By.ID, "report-filter-sales-group").is_displayed(), "Admin MUST see Sold By filter in Reports!"
+    assert "SOLD BY" in driver.find_element(By.ID, "report-preview-thead").text.upper(), "Admin MUST see Sold By column in Reports!"
+    admin_sales_preview = driver.find_element(By.ID, "report-preview-tbody").find_elements(By.TAG_NAME, "tr")
+    assert len(admin_sales_preview) == 1 and "Yohan" in admin_sales_preview[0].text
     driver.execute_script("switchTab('sales')")
     time.sleep(0.2)
     assert "Delete" in driver.find_element(By.ID, "sales-table-body").text, "Sub-Admin with delete perm MUST see Delete button!"
@@ -619,6 +704,7 @@ try:
           is_active: true
         },
         claims: state.claims,
+        repairs: state.repairs,
         machines: state.machines,
         sales: state.sales,
         user_permissions: [
@@ -628,7 +714,7 @@ try:
             Role_Level: "Master Admin",
             Is_Active: true,
             is_master_admin: true,
-            permissions: { claims: {view:true,add:true,edit:true,delete:true}, machines: {view:true,add:true,edit:true,delete:true}, sales: {view:true,add:true,edit:true,delete:true}, reports: {view:true,export:true} }
+            permissions: { claims: {view:true,add:true,edit:true,delete:true}, repairs: {view:true,add:true,edit:true,delete:true}, machines: {view:true,add:true,edit:true,delete:true}, sales: {view:true,add:true,edit:true,delete:true}, reports: {view:true,export:true} }
           },
           {
             User_Email: "admin2@equipguard.io",
@@ -636,7 +722,7 @@ try:
             Role_Level: "Admin",
             Is_Active: true,
             is_master_admin: false,
-            permissions: { claims: {view:true,add:true,edit:true,delete:true}, machines: {view:true,add:true,edit:true,delete:true}, sales: {view:true,add:true,edit:true,delete:true}, reports: {view:true,export:true} }
+            permissions: { claims: {view:true,add:true,edit:true,delete:true}, repairs: {view:true,add:true,edit:true,delete:true}, machines: {view:true,add:true,edit:true,delete:true}, sales: {view:true,add:true,edit:true,delete:true}, reports: {view:true,export:true} }
           },
           {
             User_Email: "yohan@equipguard.io",
@@ -644,7 +730,7 @@ try:
             Role_Level: "Staff",
             Is_Active: true,
             is_master_admin: false,
-            permissions: { claims: {view:true,add:true,edit:true,delete:false}, machines: {view:true,add:true,edit:true,delete:false}, sales: {view:true,add:true,edit:true,delete:false}, reports: {view:true,export:true} }
+            permissions: { claims: {view:true,add:true,edit:true,delete:false}, repairs: {view:true,add:true,edit:true,delete:false}, machines: {view:true,add:true,edit:true,delete:false}, sales: {view:true,add:true,edit:true,delete:false}, reports: {view:true,export:true} }
           }
         ],
         recycle_bin: [
@@ -669,6 +755,17 @@ try:
             Deleted_By_Role: "Master Admin",
             Deleted_At: "2026-12-02T09:45:00",
             original_data: { Claim_ID: "CLM-1000", Customer_Name: "Master Admin Cleanup" }
+          },
+          {
+            Trash_ID: "BIN-1003",
+            Entity_Type: "Repair",
+            Record_ID: "JOB-OLD-9",
+            Summary: "Lanka Hardware — Prolink 1200VA UPS (S/N: UPS-9981)",
+            Deleted_By_Email: "admin2@equipguard.io",
+            Deleted_By_Name: "Kasun (Admin 2)",
+            Deleted_By_Role: "Admin",
+            Deleted_At: "2026-12-02T10:05:00",
+            original_data: { Job_Number: "JOB-OLD-9", Customer_Name: "Lanka Hardware" }
           }
         ],
         cloud_sync: state.cloudSync
@@ -688,6 +785,7 @@ try:
     time.sleep(0.25)
     assert driver.find_element(By.ID, "user-permission-modal").is_displayed()
     assert driver.find_element(By.ID, "perm-claims-delete").is_displayed()
+    assert driver.find_element(By.ID, "perm-repairs-delete").is_displayed()
     driver.execute_script("closeUserPermissionModal()")
 
     # Verify Master Admin Audit Recycle Bin Tab (No Restore / Audit-Only)
@@ -722,6 +820,44 @@ try:
     driver.execute_script("closeConfirmDeleteModal();")
     time.sleep(0.2)
     print("✓ Animated Cloud Sync Loading Card and Delete Confirmation Card verified.")
+
+    # Verify Repair Management Tab, Search, Modal, Serial Trace, and Reports Dataset
+    driver.execute_script("switchTab('repairs')")
+    time.sleep(0.4)
+    repairs_tab_el = driver.find_element(By.ID, "tab-repairs")
+    assert repairs_tab_el.is_displayed()
+    assert "Repair Management" in repairs_tab_el.text
+    assert "JOB NUMBER & BILL #" in repairs_tab_el.text.upper()
+    repairs_tbody_text = driver.find_element(By.ID, "repairs-table-body").text
+    assert "JOB-2026-001" in repairs_tbody_text and "UPS-9981" in repairs_tbody_text
+    assert "Export Excel" not in repairs_tab_el.text and "Export PDF" not in repairs_tab_el.text
+    driver.save_screenshot(str(SCREENSHOTS_DIR / "15_repairs_tab.png"))
+
+    rep_search = driver.find_element(By.ID, "repair-filter-search")
+    rep_search.send_keys("UPS-9981")
+    time.sleep(0.2)
+    assert "JOB-2026-001" in driver.find_element(By.ID, "repairs-table-body").text
+    driver.execute_script("resetRepairsDateFilter()")
+    time.sleep(0.2)
+
+    driver.execute_script("openAddRepairModal()")
+    time.sleep(0.3)
+    assert driver.find_element(By.ID, "repair-modal").is_displayed()
+    job_input = driver.find_element(By.ID, "form-repair-id")
+    assert job_input.get_attribute("value") == "" and job_input.is_enabled(), "Job Number must be manual and empty!"
+    driver.find_element(By.ID, "form-repair-serial-number").send_keys("UPS-9981")
+    driver.find_element(By.ID, "btn-repair-trace-serial").click()
+    time.sleep(0.25)
+    assert "JOB-2026-001" in driver.find_element(By.ID, "repair-serial-lookup-preview").text
+    assert driver.find_element(By.ID, "form-repair-issue").is_displayed()
+    driver.save_screenshot(str(SCREENSHOTS_DIR / "16_repair_modal.png"))
+    driver.execute_script("closeRepairModal()")
+
+    # Reports tab supports Repair Management dataset
+    driver.execute_script("switchTab('reports'); document.getElementById('report-dataset-select').value='repairs'; onReportDatasetChange();")
+    time.sleep(0.25)
+    assert "JOB-2026-001" in driver.find_element(By.ID, "report-preview-tbody").text
+    print("✓ Repair Management tab, manual Job Number modal, Serial Trace, and Reports integration verified.")
 
     print("\n========================================================")
     print("ALL SELENIUM BROWSER VERIFICATIONS PASSED SUCCESSFULLY!")

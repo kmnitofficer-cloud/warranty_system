@@ -31,6 +31,7 @@ from warranty_checker import warranty_checker
 from notification_manager import notification_manager
 from device_manager import device_manager
 from claim_manager import claim_manager
+from repair_manager import repair_manager
 from machine_manager import machine_manager
 from sales_manager import sales_manager
 from reports import report_service
@@ -101,6 +102,14 @@ def handle_component_actions(event: dict):
         if not permission_manager.has_permission(active_user, module, perm_action):
             st.session_state["error"] = f"Permission denied: Your account does not have '{perm_action}' access for {label or module}."
             st.rerun()
+
+    def _set_download_payload(raw_bytes: bytes, filename: str, mime: str):
+        st.session_state["download_payload"] = {
+            "download_id": f"dl_{req_id}_{int(time.time() * 1000)}",
+            "data": base64.b64encode(raw_bytes).decode("utf-8"),
+            "filename": filename,
+            "mime": mime,
+        }
 
     logger.info(f"Processing backend action: {action} by {user_email}")
 
@@ -225,12 +234,11 @@ def handle_component_actions(event: dict):
     elif action == "export_excel":
         devices = device_manager.get_all_devices_enriched()
         excel_bytes = report_service.generate_excel_report(devices)
-        b64_data = base64.b64encode(excel_bytes).decode("utf-8")
-        st.session_state["download_payload"] = {
-            "data": b64_data,
-            "filename": f"EquipGuard_Warranty_Report_{datetime.now().strftime('%Y%m%d')}.xlsx",
-            "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        }
+        _set_download_payload(
+            excel_bytes,
+            f"EquipGuard_Warranty_Report_{datetime.now().strftime('%Y%m%d')}.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
         st.rerun()
 
     # 9. Export to PDF Action
@@ -238,12 +246,11 @@ def handle_component_actions(event: dict):
         devices = device_manager.get_all_devices_enriched()
         summary = report_service.get_analytics_summary()
         pdf_bytes = report_service.generate_pdf_report(devices, summary)
-        b64_data = base64.b64encode(pdf_bytes).decode("utf-8")
-        st.session_state["download_payload"] = {
-            "data": b64_data,
-            "filename": f"EquipGuard_Executive_Audit_{datetime.now().strftime('%Y%m%d')}.pdf",
-            "mime": "application/pdf"
-        }
+        _set_download_payload(
+            pdf_bytes,
+            f"EquipGuard_Executive_Audit_{datetime.now().strftime('%Y%m%d')}.pdf",
+            "application/pdf"
+        )
         st.rerun()
 
     # 10. Add Warranty Claim Action
@@ -279,6 +286,35 @@ def handle_component_actions(event: dict):
             st.session_state["error"] = None
         else:
             st.session_state["error"] = msg
+        st.rerun()
+
+    # 12b. Add Repair Job Action
+    elif action == "add_repair":
+        _deny_if_unauthorized("repairs", "add", "Repair Management")
+        success, msg, _ = repair_manager.add_repair(payload, user_email)
+        st.session_state["toast" if success else "error"] = msg
+        if success:
+            st.session_state["error"] = None
+        st.rerun()
+
+    # 12c. Update Repair Job Action
+    elif action == "update_repair":
+        _deny_if_unauthorized("repairs", "edit", "Repair Management")
+        job_number = payload.get("Job_Number")
+        success, msg, _ = repair_manager.update_repair(job_number, payload, user_email)
+        st.session_state["toast" if success else "error"] = msg
+        if success:
+            st.session_state["error"] = None
+        st.rerun()
+
+    # 12d. Delete Repair Job Action (Archives to Audit Recycle Bin)
+    elif action == "delete_repair":
+        _deny_if_unauthorized("repairs", "delete", "Repair Management")
+        job_number = payload.get("Job_Number")
+        success, msg = repair_manager.delete_repair(job_number, user_email, deleted_by=active_user)
+        st.session_state["toast" if success else "error"] = msg
+        if success:
+            st.session_state["error"] = None
         st.rerun()
 
     # 13. Add Machine & Licenses Action
@@ -378,13 +414,12 @@ def handle_component_actions(event: dict):
                 ]).lower()
             ]
         excel_bytes = report_service.generate_claims_excel_report(claims, start_date=start_date, end_date=end_date)
-        b64_data = base64.b64encode(excel_bytes).decode("utf-8")
         date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
-        st.session_state["download_payload"] = {
-            "data": b64_data,
-            "filename": f"KMN_IT_Guard_Warranty_Claims{date_tag}.xlsx",
-            "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        }
+        _set_download_payload(
+            excel_bytes,
+            f"KMN_IT_Guard_Warranty_Claims{date_tag}.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
         st.rerun()
 
     # 20. Export Claims to PDF (.pdf) with Reports Filters
@@ -409,13 +444,45 @@ def handle_component_actions(event: dict):
             ]
         summary = report_service.get_claims_analytics_summary(start_date=start_date, end_date=end_date)
         pdf_bytes = report_service.generate_claims_pdf_report(claims, summary, start_date=start_date, end_date=end_date)
-        b64_data = base64.b64encode(pdf_bytes).decode("utf-8")
         date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
-        st.session_state["download_payload"] = {
-            "data": b64_data,
-            "filename": f"KMN_IT_Guard_Warranty_Claims_Audit{date_tag}.pdf",
-            "mime": "application/pdf"
-        }
+        _set_download_payload(
+            pdf_bytes,
+            f"KMN_IT_Guard_Warranty_Claims_Audit{date_tag}.pdf",
+            "application/pdf"
+        )
+        st.rerun()
+
+    # 20b. Export Repairs to Excel / PDF with Reports Filters
+    elif action in ("export_repairs_excel", "export_repairs_pdf"):
+        _deny_if_unauthorized("reports", "export", "Reports Export")
+        start_date = payload.get("start_date") or None
+        end_date = payload.get("end_date") or None
+        status_filter = payload.get("status") or None
+        search_q = (payload.get("search") or "").strip().lower()
+        repairs = repair_manager.get_all_repairs_enriched(start_date=start_date, end_date=end_date, status=status_filter)
+        if search_q:
+            repairs = [
+                r for r in repairs
+                if search_q in " ".join([
+                    str(r.get("Job_Number", "")),
+                    str(r.get("Bill_Number", "")),
+                    str(r.get("Customer_Name", "")),
+                    str(r.get("Machine_Name", "")),
+                    str(r.get("Serial_Number", "")),
+                    str(r.get("Courier_Tracking_ID", ""))
+                ]).lower()
+            ]
+        date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
+        if action == "export_repairs_excel":
+            file_bytes = report_service.generate_repairs_excel_report(repairs, start_date=start_date, end_date=end_date)
+            filename = f"KMN_IT_Guard_Repair_Management{date_tag}.xlsx"
+            mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        else:
+            summary = report_service.get_repairs_analytics_summary(start_date=start_date, end_date=end_date, repairs_list=repairs)
+            file_bytes = report_service.generate_repairs_pdf_report(repairs, summary, start_date=start_date, end_date=end_date)
+            filename = f"KMN_IT_Guard_Repair_Management_Audit{date_tag}.pdf"
+            mime = "application/pdf"
+        _set_download_payload(file_bytes, filename, mime)
         st.rerun()
 
     # 21. Export Machines to Excel (.xlsx) with Reports Filters
@@ -440,13 +507,12 @@ def handle_component_actions(event: dict):
                 ]).lower()
             ]
         excel_bytes = report_service.generate_machines_excel_report(machines, start_date=start_date, end_date=end_date)
-        b64_data = base64.b64encode(excel_bytes).decode("utf-8")
         date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
-        st.session_state["download_payload"] = {
-            "data": b64_data,
-            "filename": f"KMN_IT_Guard_Machines_Licenses{date_tag}.xlsx",
-            "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        }
+        _set_download_payload(
+            excel_bytes,
+            f"KMN_IT_Guard_Machines_Licenses{date_tag}.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
         st.rerun()
 
     # 22. Export Machines to PDF (.pdf) with Reports Filters
@@ -471,13 +537,12 @@ def handle_component_actions(event: dict):
                 ]).lower()
             ]
         pdf_bytes = report_service.generate_machines_pdf_report(machines, start_date=start_date, end_date=end_date)
-        b64_data = base64.b64encode(pdf_bytes).decode("utf-8")
         date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
-        st.session_state["download_payload"] = {
-            "data": b64_data,
-            "filename": f"KMN_IT_Guard_Machines_Licenses_Audit{date_tag}.pdf",
-            "mime": "application/pdf"
-        }
+        _set_download_payload(
+            pdf_bytes,
+            f"KMN_IT_Guard_Machines_Licenses_Audit{date_tag}.pdf",
+            "application/pdf"
+        )
         st.rerun()
 
     # 23. Export Sales to Excel (.xlsx) with Reports Filters
@@ -486,20 +551,20 @@ def handle_component_actions(event: dict):
         start_date = payload.get("start_date") or None
         end_date = payload.get("end_date") or None
         search_q = payload.get("search") or None
-        sales_person = payload.get("sales_person") or None
+        can_see_sold_by = is_admin_user(active_user)
+        sales_person = (payload.get("sales_person") or None) if can_see_sold_by else None
         sales = sales_manager.get_all_sales_enriched(
             start_date=start_date, end_date=end_date, search=search_q, sales_person=sales_person
         )
         excel_bytes = report_service.generate_sales_excel_report(
-            sales, start_date=start_date, end_date=end_date, sales_person=sales_person
+            sales, start_date=start_date, end_date=end_date, sales_person=sales_person, include_sold_by=can_see_sold_by
         )
-        b64_data = base64.b64encode(excel_bytes).decode("utf-8")
         date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
-        st.session_state["download_payload"] = {
-            "data": b64_data,
-            "filename": f"KMN_Sales_Invoices{date_tag}.xlsx",
-            "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        }
+        _set_download_payload(
+            excel_bytes,
+            f"KMN_Sales_Invoices{date_tag}.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
         st.rerun()
 
     # 24. Export Sales to PDF (.pdf) with Reports Filters
@@ -508,20 +573,20 @@ def handle_component_actions(event: dict):
         start_date = payload.get("start_date") or None
         end_date = payload.get("end_date") or None
         search_q = payload.get("search") or None
-        sales_person = payload.get("sales_person") or None
+        can_see_sold_by = is_admin_user(active_user)
+        sales_person = (payload.get("sales_person") or None) if can_see_sold_by else None
         sales = sales_manager.get_all_sales_enriched(
             start_date=start_date, end_date=end_date, search=search_q, sales_person=sales_person
         )
         pdf_bytes = report_service.generate_sales_pdf_report(
-            sales, start_date=start_date, end_date=end_date, sales_person=sales_person
+            sales, start_date=start_date, end_date=end_date, sales_person=sales_person, include_sold_by=can_see_sold_by
         )
-        b64_data = base64.b64encode(pdf_bytes).decode("utf-8")
         date_tag = f"_{start_date}_to_{end_date}" if start_date and end_date else f"_{datetime.now().strftime('%Y%m%d')}"
-        st.session_state["download_payload"] = {
-            "data": b64_data,
-            "filename": f"KMN_Sales_Invoices_Report{date_tag}.pdf",
-            "mime": "application/pdf"
-        }
+        _set_download_payload(
+            pdf_bytes,
+            f"KMN_Sales_Invoices_Report{date_tag}.pdf",
+            "application/pdf"
+        )
         st.rerun()
 
     # 25. Clear Download Payload
@@ -557,6 +622,7 @@ def main():
     # Prepare complete enriched state package for HTML frontend
     devices = device_manager.get_all_devices_enriched()
     claims = claim_manager.get_all_claims_enriched()
+    repairs = repair_manager.get_all_repairs_enriched()
     machines = machine_manager.get_all_machines_enriched()
     sales = sales_manager.get_all_sales_enriched()
     notifications = notification_manager.get_notifications()
@@ -565,6 +631,7 @@ def main():
     claims_analytics = report_service.get_claims_analytics_summary(
         claims_list=claims, machines_list=machines
     )
+    repairs_analytics = report_service.get_repairs_analytics_summary(repairs_list=repairs)
     drive_configured = drive_service.is_configured()
     cloud_file_id = excel_db._drive_file_id or drive_service._cached_file_id
     cloud_sync_info = {
@@ -574,13 +641,15 @@ def main():
         "file_id": cloud_file_id
     }
 
-    # Consume one-shot messages
+    # Consume one-shot messages and file download payloads immediately so re-renders never duplicate them
     toast_to_send = st.session_state.get("toast")
     error_to_send = st.session_state.get("error")
+    download_to_send = st.session_state.get("download_payload")
     toast_id = f"toast_{time.time()}_{abs(hash(toast_to_send))}" if toast_to_send else None
 
     st.session_state["toast"] = None
     st.session_state["error"] = None
+    st.session_state["download_payload"] = None
 
     raw_user = st.session_state.get("user")
     current_user = permission_manager.enrich_user_session(raw_user) if raw_user else None
@@ -606,12 +675,14 @@ def main():
         "user": current_user,
         "devices": devices,
         "claims": claims,
+        "repairs": repairs,
         "machines": machines,
         "sales": sales,
         "notifications": notifications,
         "activity_logs": activity_logs,
         "analytics": analytics,
         "claims_analytics": claims_analytics,
+        "repairs_analytics": repairs_analytics,
         "sales_profiles": sales_profiles,
         "recycle_bin": recycle_bin,
         "user_permissions": user_permissions,
@@ -620,7 +691,7 @@ def main():
         "toast_id": toast_id,
         "error": error_to_send,
         "last_processed_req_id": st.session_state.get("last_processed_req_id"),
-        "download_payload": st.session_state.get("download_payload"),
+        "download_payload": download_to_send,
         "timestamp": time.time()
     }
 

@@ -20,6 +20,7 @@ from notification_manager import notification_manager
 from device_manager import device_manager
 from reports import report_service
 from claim_manager import claim_manager
+from repair_manager import repair_manager
 from machine_manager import machine_manager, mask_license_key
 from sales_manager import sales_manager
 from permission_manager import permission_manager
@@ -32,13 +33,14 @@ def test_database_initialization():
     wb = excel_db._create_empty_workbook_memory()
     assert wb is not None
     assert config.SHEET_CLAIMS in wb.sheetnames
+    assert config.SHEET_REPAIRS in wb.sheetnames
     assert config.SHEET_MACHINES in wb.sheetnames
     assert config.SHEET_SALES in wb.sheetnames
     assert config.SHEET_ACTIVITY_LOG in wb.sheetnames
     assert config.SHEET_SETTINGS in wb.sheetnames
     assert config.SHEET_USER_PERMISSIONS in wb.sheetnames
     assert config.SHEET_RECYCLE_BIN in wb.sheetnames
-    print("✓ Cloud schema initialized with all 7 sheets: Claims, Machines, Sales, Activity_Log, Settings, User_Permissions, Recycle_Bin.")
+    print("✓ Cloud schema initialized with all 8 sheets: Claims, Repairs, Machines, Sales, Activity_Log, Settings, User_Permissions, Recycle_Bin.")
 
     # Initialize in-memory database buffer for subsequent test execution
     import io
@@ -538,16 +540,20 @@ def test_filtered_reports_export():
     # 6. Sales Excel & PDF Exports with Date Range & User-wise Sales Profile Filter
     sales = sales_manager.get_all_sales_enriched(start_date=start_str, end_date=end_str, sales_person="Yohan")
     assert len(sales) == 1 and sales[0]["Sales_Person"] == "Yohan"
-    sales_excel = report_service.generate_sales_excel_report(sales, start_date=start_str, end_date=end_str, sales_person="Yohan")
+    sales_excel = report_service.generate_sales_excel_report(sales, start_date=start_str, end_date=end_str, sales_person="Yohan", include_sold_by=True)
     assert len(sales_excel) > 500
     s_wb = openpyxl.load_workbook(io.BytesIO(sales_excel))
     s_headers = [c.value for c in s_wb.active[3]]
-    assert "Warranty Coverage" in s_headers, f"Expected 'Warranty Coverage' header in Sales Excel report: {s_headers}"
-    print(f"✓ Filtered Sales Excel report generated successfully for Yohan ({len(sales_excel)} bytes, includes 'Warranty Coverage').")
+    assert "Warranty Coverage" in s_headers and "Sold By" in s_headers, f"Expected 'Warranty Coverage' & 'Sold By' headers: {s_headers}"
+    sales_excel_staff = report_service.generate_sales_excel_report(sales, start_date=start_str, end_date=end_str, include_sold_by=False)
+    s_staff_headers = [c.value for c in openpyxl.load_workbook(io.BytesIO(sales_excel_staff)).active[3]]
+    assert "Sold By" not in s_staff_headers, f"Non-admin Sales Excel must omit 'Sold By': {s_staff_headers}"
+    print(f"✓ Filtered Sales Excel report generated successfully for Yohan ({len(sales_excel)} bytes, Sold By admin-only).")
 
-    sales_pdf = report_service.generate_sales_pdf_report(sales, start_date=start_str, end_date=end_str, sales_person="Yohan")
-    assert len(sales_pdf) > 500
-    print(f"✓ Filtered Sales PDF report generated successfully for Yohan ({len(sales_pdf)} bytes).")
+    sales_pdf = report_service.generate_sales_pdf_report(sales, start_date=start_str, end_date=end_str, sales_person="Yohan", include_sold_by=True)
+    sales_pdf_staff = report_service.generate_sales_pdf_report(sales, start_date=start_str, end_date=end_str, include_sold_by=False)
+    assert len(sales_pdf) > 500 and len(sales_pdf_staff) > 500
+    print(f"✓ Filtered Sales PDF report generated successfully for Yohan ({len(sales_pdf)} bytes, Sold By admin-only).")
 
 
 def test_permissions_and_audit_recycle_bin():
@@ -648,6 +654,99 @@ def test_permissions_and_audit_recycle_bin():
     print(f"✓ Verified permissions matrix and Audit-Only Recycle Bin tracking ({len(bin_entries)} archived deletions).")
 
 
+def test_repair_management_and_14_day_sla():
+    print("\nTesting Repair Management Module (Manual Job Number, 14-Day SLA, Export & Recycle Bin)...")
+    today = date.today()
+    master_user = permission_manager.enrich_user_session({
+        "email": "admin@equipguard.io",
+        "display_name": "Master Admin",
+        "profile_name": "Admin",
+        "role": "Administrator"
+    })
+
+    # 1. Reject empty manual Job_Number
+    bad_ok, bad_msg, _ = repair_manager.add_repair({
+        "Job_Number": "",
+        "Customer_Name": "Repair Client",
+        "Customer_Contact": "0771112233",
+        "Machine_Name": "Dell Latitude 5540",
+        "Serial_Number": "SN-REP-01",
+        "Repair_Date": today.isoformat()
+    })
+    assert not bad_ok and "Job Number" in bad_msg, f"Expected Job Number error, got: {bad_msg}"
+
+    # 2. Add repair job with manual Job Number, Bill Number & Issue
+    ok, msg, rec = repair_manager.add_repair({
+        "Job_Number": "JOB-2026-001",
+        "Bill_Number": "2086",
+        "Customer_Name": "Lanka Hardware",
+        "Customer_Contact": "071 2223334",
+        "Machine_Name": "Prolink 1200VA UPS",
+        "Serial_Number": "UPS-9981",
+        "Repair_Date": (today - timedelta(days=16)).isoformat(),
+        "Issue": "No power on AC mains; suspected inverter board fault",
+        "Remarks": "Checked battery fuses"
+    }, user_email="admin@equipguard.io")
+    assert ok, f"Failed to add repair job: {msg}"
+    assert rec["Internal_Ref_ID"].startswith("REP-")
+
+    # 3. Duplicate Job Number rejected
+    dup_ok, dup_msg, _ = repair_manager.add_repair({
+        "Job_Number": "JOB-2026-001",
+        "Customer_Name": "Other",
+        "Customer_Contact": "077",
+        "Machine_Name": "PC",
+        "Serial_Number": "SN-X",
+        "Repair_Date": today.isoformat()
+    })
+    assert not dup_ok and "already exists" in dup_msg.lower()
+
+    # 4. Enforce 2-condition completion rule & SLA overdue detection
+    repairs = repair_manager.get_all_repairs_enriched(as_of_date=today)
+    target = next(r for r in repairs if r["Job_Number"] == "JOB-2026-001")
+    assert target["is_overdue"] is True and target["days_overdue"] == 2
+    assert target["Issue"] == "No power on AC mains; suspected inverter board fault"
+
+    fail_comp, fail_msg, _ = repair_manager.update_repair("JOB-2026-001", {
+        "Courier_Complete": True,
+        "Handover_Complete": False,
+        "Repair_Status": "Complete"
+    })
+    assert not fail_comp, "Repair must NOT mark Complete without both Courier + Handover Complete!"
+
+    ren_ok, ren_msg, ren_rec = repair_manager.update_repair("JOB-2026-001", {
+        "Internal_Ref_ID": rec["Internal_Ref_ID"],
+        "Original_Job_Number": "JOB-2026-001",
+        "Job_Number": "JOB-2026-001A",
+        "Courier_Tracking_ID": "DHL-REP-99",
+        "Courier_Complete": True,
+        "Handover_Complete": True,
+        "Handover_Date": today.isoformat(),
+        "Repair_Status": "Complete"
+    })
+    assert ren_ok, f"Failed to rename/complete repair: {ren_msg}"
+    assert ren_rec["Job_Number"] == "JOB-2026-001A" and ren_rec["Repair_Status"] == "Complete"
+
+    # 5. Excel & PDF export verification
+    import openpyxl, io
+    repairs_now = repair_manager.get_all_repairs_enriched(as_of_date=today)
+    rep_sum = report_service.get_repairs_analytics_summary(repairs_list=repairs_now)
+    rep_excel = report_service.generate_repairs_excel_report(repairs_now)
+    r_wb = openpyxl.load_workbook(io.BytesIO(rep_excel))
+    r_headers = [c.value for c in r_wb.active[3]]
+    assert "Job Number" in r_headers and "Repair Status" in r_headers, f"Unexpected Repair headers: {r_headers}"
+    rep_pdf = report_service.generate_repairs_pdf_report(repairs_now, rep_sum)
+    assert len(rep_pdf) > 500
+
+    # 6. Delete Repair archives to Recycle_Bin with Entity_Type == 'Repair'
+    del_ok, del_msg = repair_manager.delete_repair("JOB-2026-001A", user_email=master_user["email"], deleted_by=master_user)
+    assert del_ok, f"Failed to delete repair: {del_msg}"
+    bin_by_id = {b["Record_ID"]: b for b in excel_db.get_recycle_bin()}
+    assert "JOB-2026-001A" in bin_by_id and bin_by_id["JOB-2026-001A"]["Entity_Type"] == "Repair"
+    assert excel_db.get_repair_by_id("JOB-2026-001A") is None
+    print("✓ Repair Management CRUD, manual Job Number rename, 14-day SLA, Exports, and Recycle Bin archival passed.")
+
+
 if __name__ == "__main__":
     print("=" * 70)
     print("EQUIPGUARD AUTOMATED SYSTEM AUDIT & INTEGRITY SUITE")
@@ -661,6 +760,7 @@ if __name__ == "__main__":
         test_sales_and_claim_integration()
         test_filtered_reports_export()
         test_permissions_and_audit_recycle_bin()
+        test_repair_management_and_14_day_sla()
         test_activity_log_audit()
         test_authentication_service()
         print("\n" + "=" * 70)
