@@ -613,12 +613,28 @@ try:
     preview_rows = driver.find_element(By.ID, "report-preview-tbody").find_elements(By.TAG_NAME, "tr")
     assert len(preview_rows) == 1 and "CLM-1003" in preview_rows[0].text
 
-    # Switch to Sales dataset & filter by Yohan
-    driver.execute_script("document.getElementById('report-dataset-select').value = 'sales'; onReportDatasetChange(); document.getElementById('report-filter-sales-user').value = 'Yohan'; renderReportsView();")
+    # Switch to Sales dataset as non-admin (Yohan) -> Sold By filter & column MUST be hidden
+    driver.execute_script("document.getElementById('report-dataset-select').value = 'sales'; onReportDatasetChange();")
     time.sleep(0.3)
+    assert not driver.find_element(By.ID, "report-filter-sales-group").is_displayed(), "Non-admin MUST NOT see Sold By filter in Reports!"
+    assert "SOLD BY" not in driver.find_element(By.ID, "report-preview-thead").text.upper(), "Non-admin MUST NOT see Sold By column in Reports!"
     sales_preview = driver.find_element(By.ID, "report-preview-tbody").find_elements(By.TAG_NAME, "tr")
-    assert len(sales_preview) == 1 and "2085" in sales_preview[0].text and "Yohan" in sales_preview[0].text
-    print("✓ Reports & Export Center verified: exclusive PDF/Excel export and user-wise Sales preview.")
+    assert len(sales_preview) == 2 and "2085" in sales_preview[0].text
+    print("✓ Reports & Export Center verified for non-admin (Sold By hidden in preview & filters).")
+
+    # Verify download deduplication (calling applyServerState twice with same download_id downloads strictly once)
+    dl_count = driver.execute_script("""
+      window._testDlCount = 0;
+      const origDl = downloadBase64File;
+      window.downloadBase64File = function() { window._testDlCount++; };
+      const payload = { download_id: 'dl_test_once', data: 'QUJD', filename: 'test.pdf', mime: 'application/pdf' };
+      applyServerState({ authenticated: true, user: state.user, claims: state.claims, repairs: state.repairs, machines: state.machines, sales: state.sales, download_payload: payload });
+      applyServerState({ authenticated: true, user: state.user, claims: state.claims, repairs: state.repairs, machines: state.machines, sales: state.sales, download_payload: payload });
+      window.downloadBase64File = origDl;
+      return window._testDlCount;
+    """)
+    assert dl_count == 1, f"Expected strictly 1 download per download_id, got {dl_count}"
+    print("✓ Single-download deduplication verified.")
 
     # 8. Verify Cool Loading Card Overlay & Sleek Delete Confirmation Card
     driver.execute_script("showSyncLoadingCard('Saving Warranty Claim', 'Syncing changes with Google Drive...');")
@@ -663,6 +679,12 @@ try:
     """)
     time.sleep(0.25)
     assert not driver.find_element(By.ID, "nav-master-section").is_displayed(), "Sub-Admin must NOT see Master Admin Recycle Bin / Permissions tabs!"
+    driver.execute_script("switchTab('reports'); document.getElementById('report-dataset-select').value = 'sales'; onReportDatasetChange(); document.getElementById('report-filter-sales-user').value = 'Yohan'; renderReportsView();")
+    time.sleep(0.25)
+    assert driver.find_element(By.ID, "report-filter-sales-group").is_displayed(), "Admin MUST see Sold By filter in Reports!"
+    assert "SOLD BY" in driver.find_element(By.ID, "report-preview-thead").text.upper(), "Admin MUST see Sold By column in Reports!"
+    admin_sales_preview = driver.find_element(By.ID, "report-preview-tbody").find_elements(By.TAG_NAME, "tr")
+    assert len(admin_sales_preview) == 1 and "Yohan" in admin_sales_preview[0].text
     driver.execute_script("switchTab('sales')")
     time.sleep(0.2)
     assert "Delete" in driver.find_element(By.ID, "sales-table-body").text, "Sub-Admin with delete perm MUST see Delete button!"

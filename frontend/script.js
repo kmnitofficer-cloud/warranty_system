@@ -73,6 +73,7 @@ const state = {
   },
 
   lastSeenToastId: null,
+  lastDownloadedId: null,
   autoLoginAttempted: false,
   isStreamlitConnected: false,
   componentReady: false,
@@ -333,14 +334,14 @@ function applyServerState(serverState) {
     }
   }
 
-  // Handle direct file download requested from backend
+  // Handle direct file download once per unique payload ID (prevents duplicate downloads on re-render)
   if (serverState.download_payload && serverState.download_payload.data) {
-    downloadBase64File(
-      serverState.download_payload.data,
-      serverState.download_payload.filename,
-      serverState.download_payload.mime
-    );
-    sendToStreamlit("clear_download_payload");
+    const dl = serverState.download_payload;
+    const dlId = dl.download_id || `${dl.filename || 'file'}_${dl.data.length}_${dl.data.slice(0, 32)}`;
+    if (dlId !== state.lastDownloadedId) {
+      state.lastDownloadedId = dlId;
+      downloadBase64File(dl.data, dl.filename, dl.mime);
+    }
   }
 
   // Auto-login check if not authenticated yet and saved session token exists
@@ -2227,6 +2228,10 @@ function applyPermissionsToUI() {
   const allowExport = hasPermission("reports", "export");
   if (expExcel) expExcel.style.display = allowExport ? "" : "none";
   if (expPdf) expPdf.style.display = allowExport ? "" : "none";
+
+  const salesGrp = document.getElementById("report-filter-sales-group");
+  const repDataset = document.getElementById("report-dataset-select")?.value || "claims";
+  if (salesGrp) salesGrp.style.display = (repDataset === "sales" && isCurrentUserAdmin()) ? "block" : "none";
 }
 
 function getCurrentUserSalesProfile() {
@@ -3040,7 +3045,7 @@ function onReportDatasetChange() {
 
   if (claimsGrp) claimsGrp.style.display = (dataset === "claims" || dataset === "repairs") ? "block" : "none";
   if (machinesGrp) machinesGrp.style.display = dataset === "machines" ? "block" : "none";
-  if (salesGrp) salesGrp.style.display = dataset === "sales" ? "block" : "none";
+  if (salesGrp) salesGrp.style.display = (dataset === "sales" && isCurrentUserAdmin()) ? "block" : "none";
 
   renderReportsView();
 }
@@ -3067,7 +3072,9 @@ function getFilteredReportRows() {
   const endDate = document.getElementById("report-export-end-date")?.value || "";
   const statusFilter = document.getElementById("report-filter-claim-status")?.value || "all";
   const licFilter = document.getElementById("report-filter-machine-license")?.value || "all";
-  const salesUserFilter = document.getElementById("report-filter-sales-user")?.value || "all";
+  const salesUserFilter = isCurrentUserAdmin()
+    ? (document.getElementById("report-filter-sales-user")?.value || "all")
+    : "all";
   const searchQ = document.getElementById("report-filter-search")?.value || "";
 
   if (dataset === "claims") {
@@ -3191,10 +3198,11 @@ function renderReportsView() {
       }).join("");
     }
   } else {
-    const salesUserFilter = document.getElementById("report-filter-sales-user")?.value || "all";
+    const canSeeSoldBy = isCurrentUserAdmin();
+    const salesUserFilter = canSeeSoldBy ? (document.getElementById("report-filter-sales-user")?.value || "all") : "all";
     const salesTotalAmt = rows.reduce((sum, s) => sum + (Number(s.Total_Amount) || 0), 0);
     if (titleEl) {
-      const spLabel = salesUserFilter !== "all" ? ` (${salesUserFilter})` : " (All Profiles)";
+      const spLabel = canSeeSoldBy ? (salesUserFilter !== "all" ? ` (${salesUserFilter})` : " (All Profiles)") : "";
       titleEl.innerText = `Filtered Report Results — Sales & Billing Invoices${spLabel} • ${formatLkr(salesTotalAmt)}`;
     }
     thead.innerHTML = `
@@ -3202,7 +3210,7 @@ function renderReportsView() {
         <th>Bill #</th>
         <th>Invoice Date</th>
         <th>Time</th>
-        <th>Sold By</th>
+        ${canSeeSoldBy ? "<th>Sold By</th>" : ""}
         <th>Customer Name</th>
         <th>Products &amp; Serials</th>
         <th>Items</th>
@@ -3210,14 +3218,14 @@ function renderReportsView() {
       </tr>`;
 
     if (rows.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 30px; color: var(--text-muted);">No sales invoices match the selected filters.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="${canSeeSoldBy ? 8 : 7}" style="text-align: center; padding: 30px; color: var(--text-muted);">No sales invoices match the selected filters.</td></tr>`;
     } else {
       tbody.innerHTML = rows.map(s => `
         <tr>
           <td style="font-weight: 700; font-family: monospace; color: var(--primary);">#${escapeHtml(s.Bill_Number)}</td>
           <td>${escapeHtml(s.Invoice_Date || '—')}</td>
           <td>${escapeHtml(s.Invoice_Time || '—')}</td>
-          <td>${formatSalesPersonBadge(s.Sales_Person || 'Admin')}</td>
+          ${canSeeSoldBy ? `<td>${formatSalesPersonBadge(s.Sales_Person || 'Admin')}</td>` : ""}
           <td>${escapeHtml(s.Customer_Name)}</td>
           <td>${escapeHtml(s.Items_Summary || '—')}</td>
           <td>${escapeHtml(s.Item_Count || (s.items || []).length)}</td>
@@ -3258,12 +3266,17 @@ function setReportDatePreset(preset) {
 }
 
 function triggerReportExport(format) {
+  if (state.pendingRequestId && String(state.pendingAction || "").startsWith("export_")) {
+    return;
+  }
   const dataset = document.getElementById("report-dataset-select")?.value || "claims";
   const startDate = document.getElementById("report-export-start-date")?.value || null;
   const endDate = document.getElementById("report-export-end-date")?.value || null;
   const statusFilter = document.getElementById("report-filter-claim-status")?.value || "all";
   const licFilter = document.getElementById("report-filter-machine-license")?.value || "all";
-  const salesUserFilter = document.getElementById("report-filter-sales-user")?.value || "all";
+  const salesUserFilter = isCurrentUserAdmin()
+    ? (document.getElementById("report-filter-sales-user")?.value || "all")
+    : "all";
   const searchQ = document.getElementById("report-filter-search")?.value || "";
 
   if (dataset === "claims") {

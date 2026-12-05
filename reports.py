@@ -1195,7 +1195,8 @@ class ReportService:
         sales: List[Dict[str, Any]],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
-        sales_person: Optional[str] = None
+        sales_person: Optional[str] = None,
+        include_sold_by: bool = True
     ) -> bytes:
         """Exports sales invoices and line-item totals to a styled Excel report."""
         wb = openpyxl.Workbook()
@@ -1209,26 +1210,28 @@ class ReportService:
         zebra_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
 
         total_revenue = sum(float(s.get("Total_Amount") or 0) for s in sales)
-        sp_tag = f" • Sales Profile: {sales_person}" if sales_person and sales_person.lower() != "all" else " • Sales Profile: All"
+        sp_tag = ""
+        if include_sold_by:
+            sp_tag = f" • Sales Profile: {sales_person}" if sales_person and sales_person.lower() != "all" else " • Sales Profile: All"
 
-        ws.merge_cells("A1:K1")
+        last_col_letter = "K" if include_sold_by else "J"
+        ws.merge_cells(f"A1:{last_col_letter}1")
         ws["A1"] = f"{config.COMPANY_NAME} — Sales & Invoices Report"
         ws["A1"].font = title_font
         ws["A1"].alignment = Alignment(horizontal="left", vertical="center")
         ws.row_dimensions[1].height = 34
 
-        ws.merge_cells("A2:K2")
+        ws.merge_cells(f"A2:{last_col_letter}2")
         date_filter_str = f"Date Range: {start_date or 'Beginning'} to {end_date or 'Present'}" if (start_date or end_date) else "All Time Records"
         ws["A2"] = f"{date_filter_str}{sp_tag} • Invoices: {len(sales)} • Total Revenue: {config.DEFAULT_CURRENCY} {total_revenue:,.2f}"
         ws["A2"].font = meta_font
         ws.row_dimensions[2].height = 20
         ws.row_dimensions[3].height = 10
 
-        headers = [
-            "Bill Number",
-            "Invoice Date",
-            "Time",
-            "Sold By",
+        headers = ["Bill Number", "Invoice Date", "Time"]
+        if include_sold_by:
+            headers.append("Sold By")
+        headers.extend([
             "Customer Name",
             "Contact",
             "Items Sold (Model / Serial / Price)",
@@ -1236,7 +1239,7 @@ class ReportService:
             "Unit Price (LKR)",
             "Total Amount (LKR)",
             "Notes"
-        ]
+        ])
         ws.append(headers)
         header_row_idx = 4
         ws.row_dimensions[header_row_idx].height = 28
@@ -1246,6 +1249,10 @@ class ReportService:
             cell.font = header_font
             cell.alignment = Alignment(horizontal="center", vertical="center")
             cell.border = THIN_BORDER
+
+        unit_col = 9 if include_sold_by else 8
+        total_col = 10 if include_sold_by else 9
+        center_cols = (1, 2, 3, 4) if include_sold_by else (1, 2, 3)
 
         for idx, s in enumerate(sales, start=5):
             items_list = s.get("items") or []
@@ -1262,7 +1269,10 @@ class ReportService:
                 s.get("Bill_Number", ""),
                 str(s.get("Invoice_Date", ""))[:10],
                 s.get("Invoice_Time", ""),
-                s.get("Sales_Person", "") or "Admin",
+            ]
+            if include_sold_by:
+                row_data.append(s.get("Sales_Person", "") or "Admin")
+            row_data.extend([
                 s.get("Customer_Name", ""),
                 s.get("Customer_Contact", "") or "—",
                 s.get("Items_Summary", ""),
@@ -1270,7 +1280,7 @@ class ReportService:
                 u_price_cell,
                 float(s.get("Total_Amount") or 0.0),
                 s.get("Notes", "") or ""
-            ]
+            ])
             ws.append(row_data)
             ws.row_dimensions[idx].height = 22
 
@@ -1280,14 +1290,14 @@ class ReportService:
                 cell.font = Font(name="Calibri", size=10)
                 if idx % 2 == 0:
                     cell.fill = zebra_fill
-                if col_idx == 9:
+                if col_idx == unit_col:
                     if isinstance(u_price_cell, (int, float)):
                         cell.number_format = '#,##0.00'
                     cell.alignment = Alignment(horizontal="right", vertical="center")
-                elif col_idx == 10:
+                elif col_idx == total_col:
                     cell.number_format = '#,##0.00'
                     cell.alignment = Alignment(horizontal="right", vertical="center")
-                elif col_idx in (1, 2, 3, 4):
+                elif col_idx in center_cols:
                     cell.alignment = Alignment(horizontal="center", vertical="center")
                 else:
                     cell.alignment = Alignment(horizontal="left", vertical="center")
@@ -1311,7 +1321,8 @@ class ReportService:
         sales: List[Dict[str, Any]],
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
-        sales_person: Optional[str] = None
+        sales_person: Optional[str] = None,
+        include_sold_by: bool = True
     ) -> bytes:
         """Generates a PDF audit report of Sales Invoices."""
         buf = io.BytesIO()
@@ -1333,7 +1344,9 @@ class ReportService:
         table_cell_right = ParagraphStyle("TDR", parent=table_cell, alignment=2)
 
         total_revenue = sum(float(s.get("Total_Amount") or 0) for s in sales)
-        sp_tag = f" • Sales Profile: {sales_person}" if sales_person and sales_person.lower() != "all" else " • Sales Profile: All"
+        sp_tag = ""
+        if include_sold_by:
+            sp_tag = f" • Sales Profile: {sales_person}" if sales_person and sales_person.lower() != "all" else " • Sales Profile: All"
 
         elements = []
         elements.append(Paragraph(f"<b>{config.COMPANY_NAME}</b> — Sales & Billing Invoices Report", title_style))
@@ -1345,16 +1358,17 @@ class ReportService:
         elements.append(Paragraph("<b>Sales Invoice Ledger</b>", section_style))
         elements.append(Spacer(1, 8))
 
-        table_rows = [[
-            Paragraph("Bill #", table_header),
-            Paragraph("Date & Time", table_header),
-            Paragraph("Sold By", table_header),
+        header_row = [Paragraph("Bill #", table_header), Paragraph("Date & Time", table_header)]
+        if include_sold_by:
+            header_row.append(Paragraph("Sold By", table_header))
+        header_row.extend([
             Paragraph("Customer Name", table_header),
             Paragraph("Items, Model & Serial", table_header),
             Paragraph("Qty", table_header),
             Paragraph("Unit Price (LKR)", table_header),
             Paragraph("Total Amount (LKR)", table_header)
-        ]]
+        ])
+        table_rows = [header_row]
 
         for s in sales:
             dt_str = f"{str(s.get('Invoice_Date', ''))[:10]} {s.get('Invoice_Time', '')}".strip()
@@ -1375,16 +1389,19 @@ class ReportService:
             row = [
                 Paragraph(f"<b>{s.get('Bill_Number', '')}</b>", table_cell),
                 Paragraph(dt_str, table_cell),
-                Paragraph(f"<b>{s.get('Sales_Person') or 'Admin'}</b>", table_cell),
+            ]
+            if include_sold_by:
+                row.append(Paragraph(f"<b>{s.get('Sales_Person') or 'Admin'}</b>", table_cell))
+            row.extend([
                 Paragraph(str(s.get("Customer_Name", ""))[:20], table_cell),
                 Paragraph(str(s.get("Items_Summary", ""))[:65], table_cell),
                 Paragraph(str(s.get("Item_Count", len(items_list))), ParagraphStyle("C", parent=table_cell, alignment=1)),
                 Paragraph(u_price_str, table_cell_right),
                 Paragraph(f"<b>{config.DEFAULT_CURRENCY} {float(s.get('Total_Amount') or 0):,.2f}</b>", table_cell_right)
-            ]
+            ])
             table_rows.append(row)
 
-        col_widths = [50, 75, 58, 105, 222, 35, 85, 90]
+        col_widths = [50, 75, 58, 105, 222, 35, 85, 90] if include_sold_by else [55, 85, 120, 250, 35, 85, 90]
         t = Table(table_rows, colWidths=col_widths, repeatRows=1)
         t.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#1E293B")),

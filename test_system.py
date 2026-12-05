@@ -540,16 +540,20 @@ def test_filtered_reports_export():
     # 6. Sales Excel & PDF Exports with Date Range & User-wise Sales Profile Filter
     sales = sales_manager.get_all_sales_enriched(start_date=start_str, end_date=end_str, sales_person="Yohan")
     assert len(sales) == 1 and sales[0]["Sales_Person"] == "Yohan"
-    sales_excel = report_service.generate_sales_excel_report(sales, start_date=start_str, end_date=end_str, sales_person="Yohan")
+    sales_excel = report_service.generate_sales_excel_report(sales, start_date=start_str, end_date=end_str, sales_person="Yohan", include_sold_by=True)
     assert len(sales_excel) > 500
     s_wb = openpyxl.load_workbook(io.BytesIO(sales_excel))
     s_headers = [c.value for c in s_wb.active[3]]
-    assert "Warranty Coverage" in s_headers, f"Expected 'Warranty Coverage' header in Sales Excel report: {s_headers}"
-    print(f"✓ Filtered Sales Excel report generated successfully for Yohan ({len(sales_excel)} bytes, includes 'Warranty Coverage').")
+    assert "Warranty Coverage" in s_headers and "Sold By" in s_headers, f"Expected 'Warranty Coverage' & 'Sold By' headers: {s_headers}"
+    sales_excel_staff = report_service.generate_sales_excel_report(sales, start_date=start_str, end_date=end_str, include_sold_by=False)
+    s_staff_headers = [c.value for c in openpyxl.load_workbook(io.BytesIO(sales_excel_staff)).active[3]]
+    assert "Sold By" not in s_staff_headers, f"Non-admin Sales Excel must omit 'Sold By': {s_staff_headers}"
+    print(f"✓ Filtered Sales Excel report generated successfully for Yohan ({len(sales_excel)} bytes, Sold By admin-only).")
 
-    sales_pdf = report_service.generate_sales_pdf_report(sales, start_date=start_str, end_date=end_str, sales_person="Yohan")
-    assert len(sales_pdf) > 500
-    print(f"✓ Filtered Sales PDF report generated successfully for Yohan ({len(sales_pdf)} bytes).")
+    sales_pdf = report_service.generate_sales_pdf_report(sales, start_date=start_str, end_date=end_str, sales_person="Yohan", include_sold_by=True)
+    sales_pdf_staff = report_service.generate_sales_pdf_report(sales, start_date=start_str, end_date=end_str, include_sold_by=False)
+    assert len(sales_pdf) > 500 and len(sales_pdf_staff) > 500
+    print(f"✓ Filtered Sales PDF report generated successfully for Yohan ({len(sales_pdf)} bytes, Sold By admin-only).")
 
 
 def test_permissions_and_audit_recycle_bin():
