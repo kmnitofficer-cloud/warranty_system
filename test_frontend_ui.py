@@ -495,10 +495,40 @@ try:
     driver.execute_script("closeMachineModal()")
     time.sleep(0.3)
 
-    # 6. Switch to Sales & Billing Tab + Mini Warranty Bars + Warranty & User Filters + Invoice Preview
+    # 6. Switch to Sales & Billing Tab + Today Revenue + Mini Warranty Bars + Filters
     driver.execute_script("switchTab('sales')")
     time.sleep(0.5)
+    assert driver.find_element(By.ID, "sales-metric-revenue").text == "LKR 189,900.00"
+    assert driver.find_element(By.ID, "sales-metric-today-revenue").text == "LKR 0.00"
+    assert "0 invoices today" in driver.find_element(By.ID, "sales-metric-today-meta").text
+
+    # Temporarily inject a today-dated invoice to verify Today's Invoice Revenue isolates today from cumulative revenue
+    driver.execute_script("""
+      window._origSalesBackup = state.sales.slice();
+      state.sales = [{
+        Bill_Number: "2090",
+        Sale_ID: "SAL-TODAY",
+        Invoice_Date: getLocalTodayIso(),
+        Invoice_Time: "10:15AM",
+        Customer_Name: "Daily Check Customer",
+        Customer_Contact: "0779998888",
+        Sales_Person: "Yohan",
+        Items_Summary: "1x Today Router [Warranty: 12mo]",
+        Item_Count: 1,
+        Total_Amount: 12500.00,
+        Currency: "LKR",
+        items: [{ line_no: 1, model_name: "Today Router", item_no: "Today Router", serial_number: "RTR-01", warranty_months: 12, sub_warranties: [], quantity: 1, price: 12500.00, total: 12500.00 }]
+      }].concat(window._origSalesBackup);
+      renderSalesTable();
+    """)
+    time.sleep(0.25)
+    assert driver.find_element(By.ID, "sales-metric-today-revenue").text == "LKR 12,500.00"
+    assert "1 invoice today" in driver.find_element(By.ID, "sales-metric-today-meta").text
+    assert driver.find_element(By.ID, "sales-metric-revenue").text == "LKR 202,400.00"
     driver.save_screenshot(str(SCREENSHOTS_DIR / "12_sales_tab.png"))
+
+    driver.execute_script("state.sales = window._origSalesBackup; renderSalesTable();")
+    time.sleep(0.2)
     sales_table_body = driver.find_element(By.ID, "sales-table-body")
     sales_rows = sales_table_body.find_elements(By.TAG_NAME, "tr")
     assert len(sales_rows) == 2

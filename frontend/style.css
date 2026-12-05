@@ -987,6 +987,14 @@ footer,
   margin-bottom: 24px;
 }
 
+.sales-metrics-grid {
+  grid-template-columns: repeat(auto-fit, minmax(205px, 1fr));
+}
+
+.metric-card-today {
+  border-top: 3.5px solid var(--primary) !important;
+}
+
 @media (max-width: 1550px) {
   .metrics-grid {
     grid-template-columns: repeat(3, 1fr);

@@ -2305,6 +2305,13 @@ function renderMiniWarrantyBarsForSale(sale) {
   return rows.length > 0 ? `<div class="sale-mini-warranty-list">${rows.join("")}</div>` : "";
 }
 
+function getLocalTodayIso(targetDate = new Date()) {
+  const y = targetDate.getFullYear();
+  const m = String(targetDate.getMonth() + 1).padStart(2, "0");
+  const d = String(targetDate.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
 function renderSalesTable() {
   const tbody = document.getElementById("sales-table-body");
   const countLabel = document.getElementById("sales-count-label");
@@ -2333,11 +2340,33 @@ function renderSalesTable() {
     }
   });
 
+  // Today's Invoice Revenue (auto-resets daily at local midnight)
+  const todayLocalIso = getLocalTodayIso();
+  const todayProfileScope = userFilter !== "all"
+    ? allSales.filter(s => String(s.Sales_Person || "Admin").trim().toLowerCase() === userFilter.toLowerCase())
+    : allSales;
+  let todayRevenue = 0;
+  let todayInvoiceCount = 0;
+  todayProfileScope.forEach(s => {
+    const invDate = String(s.Invoice_Date || "").split("T")[0].trim();
+    if (invDate === todayLocalIso) {
+      todayRevenue += Number(s.Total_Amount) || 0;
+      todayInvoiceCount += 1;
+    }
+  });
+
   const metricCount = document.getElementById("sales-metric-count");
+  const metricTodayRev = document.getElementById("sales-metric-today-revenue");
+  const metricTodayMeta = document.getElementById("sales-metric-today-meta");
   const metricRev = document.getElementById("sales-metric-revenue");
   const metricItems = document.getElementById("sales-metric-items");
   const metricLatest = document.getElementById("sales-metric-latest-bill");
   if (metricCount) metricCount.innerText = kpiSource.length;
+  if (metricTodayRev) metricTodayRev.innerText = formatLkr(todayRevenue);
+  if (metricTodayMeta) {
+    const scopeTag = userFilter !== "all" ? ` • ${userFilter}` : "";
+    metricTodayMeta.innerText = `${todayLocalIso} • ${todayInvoiceCount} invoice${todayInvoiceCount === 1 ? "" : "s"} today${scopeTag}`;
+  }
   if (metricRev) metricRev.innerText = formatLkr(totalRevenue);
   if (metricItems) metricItems.innerText = totalUnits;
   if (metricLatest) metricLatest.innerText = kpiSource.length > 0 ? `#${kpiSource[0].Bill_Number}` : "—";
@@ -2450,7 +2479,7 @@ function openAddSaleModal() {
   }
 
   const now = new Date();
-  document.getElementById("form-sale-date").value = now.toISOString().substring(0, 10);
+  document.getElementById("form-sale-date").value = getLocalTodayIso(now);
   let hours = now.getHours();
   const mins = String(now.getMinutes()).padStart(2, "0");
   const ampm = hours >= 12 ? "PM" : "AM";
