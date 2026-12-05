@@ -1370,18 +1370,33 @@ function renderDashboard() {
   // 6. Render Recent Activity Timeline
   renderRecentActivityTimeline();
 
-  // 7. Render Sold Product & Sub-Part Warranty KPI + Coverage Bars
-  const warrantyEntries = collectSoldWarrantyEntries();
+  // 7. Render Sold Product & Sub-Part Warranty KPI + Coverage Bars (count products, report sub-parts separately)
+  const warrantyGroups = collectSoldWarrantyGroups();
   let greenW = 0, yellowW = 0, redW = 0;
-  warrantyEntries.forEach(e => {
-    if (e.info.color === "green") greenW++;
-    else if (e.info.color === "yellow") yellowW++;
-    else if (e.info.color === "red") redW++;
+  let subTotal = 0, subYellow = 0, subRed = 0;
+  warrantyGroups.forEach(g => {
+    const primaryInfo = g.mainInfo || (g.subParts[0] ? g.subParts[0].info : null);
+    if (primaryInfo) {
+      if (primaryInfo.color === "green") greenW++;
+      else if (primaryInfo.color === "yellow") yellowW++;
+      else if (primaryInfo.color === "red") redW++;
+    }
+    (g.subParts || []).forEach(sp => {
+      subTotal++;
+      if (sp.info && sp.info.color === "red") subRed++;
+      else if (sp.info && sp.info.color === "yellow") subYellow++;
+    });
   });
   animateCountUp("metric-active-warranties", greenW + yellowW);
   const wSumEl = document.getElementById("metric-warranties-summary");
   if (wSumEl) {
-    wSumEl.innerHTML = `<span style="color:#10B981;font-weight:700;">${greenW} Active</span> • <span style="color:#D97706;font-weight:700;">${yellowW} ≤30d</span> • <span style="color:#EF4444;font-weight:700;">${redW} Expired</span>`;
+    let subPartTag = "";
+    if (subTotal > 0) {
+      if (subRed > 0) subPartTag = ` • <span style="color:#EF4444;font-weight:700;">${subRed} Part Expired</span>`;
+      else if (subYellow > 0) subPartTag = ` • <span style="color:#D97706;font-weight:700;">${subYellow} Part ≤30d</span>`;
+      else subPartTag = ` • <span style="color:var(--text-muted);font-weight:600;">+${subTotal} Sub-Part${subTotal === 1 ? "" : "s"}</span>`;
+    }
+    wSumEl.innerHTML = `<span style="color:#10B981;font-weight:700;">${greenW} Active</span> • <span style="color:#D97706;font-weight:700;">${yellowW} ≤30d</span> • <span style="color:#EF4444;font-weight:700;">${redW} Expired</span>${subPartTag}`;
   }
   renderDashboardWarrantyMonitor();
 

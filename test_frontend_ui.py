@@ -296,8 +296,8 @@ try:
 
     active_w_el = driver.find_element(By.ID, "metric-active-warranties")
     w_sum_el = driver.find_element(By.ID, "metric-warranties-summary")
-    assert int(active_w_el.text) >= 2, f"Expected >=2 active warranties on KPI card, got {active_w_el.text}"
-    assert "Active" in w_sum_el.text and "Expired" in w_sum_el.text
+    assert active_w_el.text == "3", f"Expected 3 active warranted sold items (excluding Battery sub-part double-count), got {active_w_el.text}"
+    assert "Active" in w_sum_el.text and "1 Part Expired" in w_sum_el.text
     assert driver.find_element(By.ID, "dashboard-metric-today-revenue").text == "LKR 0.00"
     assert driver.find_element(By.ID, "dashboard-metric-total-revenue").text == "LKR 189,900.00"
     monitor_list = driver.find_element(By.ID, "sold-warranty-monitor-list")
