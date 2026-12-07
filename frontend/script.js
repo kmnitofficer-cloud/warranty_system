@@ -302,6 +302,7 @@ function applyServerState(serverState) {
   if (Array.isArray(serverState.user_permissions)) state.userPermissions = serverState.user_permissions;
   if (Array.isArray(serverState.sales_profiles)) state.salesProfiles = serverState.sales_profiles;
   if (serverState.cloud_sync) state.cloudSync = serverState.cloud_sync;
+  populateSalesProfileDropdowns();
 
   // Persist session token if authenticated
   if (state.authenticated && state.user && state.user.token) {
@@ -2234,15 +2235,59 @@ function applyPermissionsToUI() {
   if (salesGrp) salesGrp.style.display = (repDataset === "sales" && isCurrentUserAdmin()) ? "block" : "none";
 }
 
+function getAllKnownSalesProfiles() {
+  const seen = new Map();
+  const addName = (raw) => {
+    const clean = String(raw || "").trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) seen.set(key, clean);
+  };
+  (state.salesProfiles || ["Admin", "Yohan", "Imasha"]).forEach(addName);
+  const cu = state.user || {};
+  if (cu.profile_name) addName(cu.profile_name);
+  else if (cu.display_name && !String(cu.display_name).toLowerCase().includes("master admin")) addName(cu.display_name);
+  (state.sales || []).forEach(s => addName(s.Sales_Person));
+  return Array.from(seen.values());
+}
+
+function populateSalesProfileDropdowns() {
+  const profiles = getAllKnownSalesProfiles();
+  const profileOptions = profiles.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join("");
+
+  const formSelect = document.getElementById("form-sale-person");
+  if (formSelect) {
+    const prev = formSelect.value;
+    formSelect.innerHTML = profileOptions;
+    if (prev && profiles.some(p => p.toLowerCase() === prev.toLowerCase())) {
+      formSelect.value = profiles.find(p => p.toLowerCase() === prev.toLowerCase());
+    }
+  }
+
+  ["sales-filter-user", "report-filter-sales-user", "dashboard-warranty-profile"].forEach(selId => {
+    const sel = document.getElementById(selId);
+    if (!sel) return;
+    const prev = sel.value || "all";
+    sel.innerHTML = `<option value="all">All Profiles</option>${profileOptions}`;
+    const match = profiles.find(p => p.toLowerCase() === prev.toLowerCase());
+    sel.value = match || "all";
+  });
+}
+
 function getCurrentUserSalesProfile() {
   const u = state.user || {};
   const prof = String(u.profile_name || "").trim();
   if (prof) return prof;
-  const emailLow = String(u.email || "").toLowerCase();
-  const dispLow = String(u.display_name || "").toLowerCase();
-  if (emailLow.includes("yohan") || dispLow.includes("yohan")) return "Yohan";
-  if (emailLow.includes("imasha") || dispLow.includes("imasha")) return "Imasha";
-  return "Admin";
+  if (isMasterAdmin()) return "Admin";
+  const disp = String(u.display_name || "").trim();
+  if (disp && disp.toLowerCase() !== "administrator" && disp.toLowerCase() !== "master admin") {
+    return disp.replace(/\s*\(Admin\)\s*$/i, "").trim();
+  }
+  const emailLow = String(u.email || "").trim().toLowerCase();
+  if (emailLow.includes("yohan")) return "Yohan";
+  if (emailLow.includes("imasha")) return "Imasha";
+  if (emailLow.includes("admin") || emailLow.includes("officer") || !emailLow) return "Admin";
+  return emailLow.split("@")[0].replace(/[._-]+/g, " ").replace(/\b\w/g, ch => ch.toUpperCase());
 }
 
 function formatSalesPersonBadge(person) {
@@ -2251,6 +2296,17 @@ function formatSalesPersonBadge(person) {
   let style = "background: rgba(37, 99, 235, 0.12); color: #2563EB;";
   if (low === "yohan") style = "background: rgba(16, 185, 129, 0.14); color: #059669;";
   else if (low === "imasha") style = "background: rgba(139, 92, 246, 0.14); color: #7C3AED;";
+  else if (low !== "admin") {
+    const palette = [
+      "background: rgba(246, 137, 0, 0.14); color: #D97706;",
+      "background: rgba(14, 165, 233, 0.14); color: #0284C7;",
+      "background: rgba(236, 72, 153, 0.14); color: #DB2777;",
+      "background: rgba(20, 184, 166, 0.14); color: #0D9488;"
+    ];
+    let hash = 0;
+    for (let i = 0; i < low.length; i++) hash = (hash * 31 + low.charCodeAt(i)) >>> 0;
+    style = palette[hash % palette.length];
+  }
   return `<span style="display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; ${style}">${escapeHtml(p)}</span>`;
 }
 
@@ -2536,6 +2592,7 @@ function openAddSaleModal() {
   document.getElementById("form-sale-customer-name").value = "";
   document.getElementById("form-sale-customer-contact").value = "";
   document.getElementById("form-sale-notes").value = "";
+  populateSalesProfileDropdowns();
   const spGroup = document.getElementById("sale-person-group");
   const spSelect = document.getElementById("form-sale-person");
   const currentProf = getCurrentUserSalesProfile();
@@ -2575,6 +2632,7 @@ function openEditSaleModal(billNumber) {
   document.getElementById("form-sale-customer-name").value = sale.Customer_Name || "";
   document.getElementById("form-sale-customer-contact").value = sale.Customer_Contact || "";
   document.getElementById("form-sale-notes").value = sale.Notes || "";
+  populateSalesProfileDropdowns();
   const spGroup = document.getElementById("sale-person-group");
   const spSelect = document.getElementById("form-sale-person");
   if (spGroup) spGroup.style.display = isCurrentUserAdmin() ? "" : "none";

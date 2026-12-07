@@ -116,10 +116,12 @@ class PermissionManager:
                 role_level = "Admin"
             is_active = self._is_truthy(matched.get("Is_Active"), default=True)
             perms = self.normalize_permissions(matched.get("Permissions_JSON"), role_level)
+            matched_name = str(matched.get("Display_Name") or "").strip() or None
         else:
             role_level = self._default_role_for_email(email)
             is_active = True
             perms = self.normalize_permissions(None, role_level)
+            matched_name = None
 
         if not is_active:
             perms = {
@@ -132,15 +134,16 @@ class PermissionManager:
             "is_admin_role": role_level in ("Master Admin", "Admin"),
             "role_level": role_level,
             "is_active": is_active,
+            "display_name": matched_name,
             "permissions": perms,
         }
 
     def enrich_user_session(self, user_dict: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-        """Attaches live permission metadata onto a user session dictionary."""
+        """Attaches live permission metadata & configured Display_Name onto a user session dictionary."""
         if not isinstance(user_dict, dict):
             return user_dict
         access = self.get_effective_user_access(user_dict)
-        return {
+        enriched = {
             **user_dict,
             "is_master_admin": access["is_master_admin"],
             "is_admin_role": access["is_admin_role"],
@@ -148,6 +151,10 @@ class PermissionManager:
             "is_active": access["is_active"],
             "permissions": access["permissions"],
         }
+        if not access["is_master_admin"] and access.get("display_name"):
+            enriched["display_name"] = access["display_name"]
+            enriched["profile_name"] = access["display_name"]
+        return enriched
 
     def has_permission(self, user_dict: Optional[Dict[str, Any]], module: str, action: str) -> bool:
         """Strictly checks whether a user is active and permitted for `module`.`action`."""
