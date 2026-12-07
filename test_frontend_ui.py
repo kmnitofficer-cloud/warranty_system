@@ -282,6 +282,7 @@ try:
       repairs: mockRepairs,
       machines: mockMachines,
       sales: mockSales,
+      sales_profiles: ["Admin", "Yohan", "Imasha", "Gayal", "Raminthi"],
       cloud_sync: { configured: true, status: "Google Drive Active" }
     });
     """
@@ -617,6 +618,18 @@ try:
     driver.execute_script("document.getElementById('report-dataset-select').value = 'sales'; onReportDatasetChange();")
     time.sleep(0.3)
     assert not driver.find_element(By.ID, "report-filter-sales-group").is_displayed(), "Non-admin MUST NOT see Sold By filter in Reports!"
+    # Dynamic Sales Profile dropdowns include newly added users (Gayal, Raminthi)
+    for sel_id in ("form-sale-person", "sales-filter-user", "report-filter-sales-user", "dashboard-warranty-profile"):
+        opts = [o.get_attribute("value") for o in driver.find_element(By.ID, sel_id).find_elements(By.TAG_NAME, "option")]
+        assert "Gayal" in opts and "Raminthi" in opts, f"{sel_id} missing dynamic users: {opts}"
+    custom_prof = driver.execute_script("""
+      const saved = state.user;
+      state.user = { email: 'raminthi@equipguard.io', display_name: 'Raminthi', role_level: 'Staff' };
+      const res = getCurrentUserSalesProfile();
+      state.user = saved;
+      return res;
+    """)
+    assert custom_prof == "Raminthi", f"Expected Raminthi fallback profile, got {custom_prof}"
     assert "SOLD BY" not in driver.find_element(By.ID, "report-preview-thead").text.upper(), "Non-admin MUST NOT see Sold By column in Reports!"
     sales_preview = driver.find_element(By.ID, "report-preview-tbody").find_elements(By.TAG_NAME, "tr")
     assert len(sales_preview) == 2 and "2085" in sales_preview[0].text

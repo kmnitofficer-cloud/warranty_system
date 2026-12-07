@@ -595,11 +595,33 @@ def test_permissions_and_audit_recycle_bin():
     }, master_user)
     assert ok_sub, f"Failed to save Sub-Admin permissions: {msg_sub}"
 
-    admin2 = permission_manager.enrich_user_session({"email": "admin2@equipguard.io", "display_name": "Kasun (Admin 2)"})
+    admin2 = permission_manager.enrich_user_session({"email": "admin2@equipguard.io", "display_name": "Wrong Fallback"})
+    assert admin2["display_name"] == "Kasun (Admin 2)" and admin2["profile_name"] == "Kasun (Admin 2)"
     assert admin2["is_master_admin"] is False
     assert admin2["is_admin_role"] is True
     assert permission_manager.has_permission(admin2, "claims", "delete") is True
     assert permission_manager.has_permission(admin2, "sales", "delete") is True
+
+    # Newly added Staff account logs in & makes a sale -> Sales_Person tracks their Display_Name in Excel
+    ok_ram, _, _ = permission_manager.save_user_permissions({
+        "User_Email": "raminthi@equipguard.io",
+        "Display_Name": "Raminthi",
+        "Role_Level": "Staff",
+        "Is_Active": True,
+        "permissions": config.DEFAULT_PERMISSION_PRESETS["Staff"]
+    }, master_user)
+    assert ok_ram
+    ram_session = permission_manager.enrich_user_session({"email": "raminthi@equipguard.io", "display_name": "raminthi"})
+    assert ram_session["profile_name"] == "Raminthi"
+    ram_sale_ok, _, ram_sale = sales_manager.add_sale({
+        "Bill_Number": "2099-RAM",
+        "Customer_Name": "Raminthi Client",
+        "Invoice_Date": today.isoformat(),
+        "Sales_Person": ram_session["profile_name"],
+        "items": [{"model_name": "Mouse", "quantity": 1, "price": 1200.00}]
+    }, user_email="raminthi@equipguard.io")
+    assert ram_sale_ok and ram_sale["Sales_Person"] == "Raminthi"
+    excel_db.delete_sale("2099-RAM", deleted_by=master_user)
 
     # Master Admin can also configure granular staff permissions
     ok_custom, _, _ = permission_manager.save_user_permissions({
